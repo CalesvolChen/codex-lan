@@ -5,6 +5,7 @@ import {taskPreviews} from './task-previews.mjs';
 import {videoInfo,videoPoster,thumbnail} from './poster.mjs';
 import {changeArchive} from './archive.mjs';
 import {alerts,coordination,sentDraft,machine,historyDelta,trafficSample} from './coordination.mjs';
+import {applySidebar} from './sidebar.mjs';
 import {queue} from './queue.mjs';
 import {review,transfer,assemble,part} from './library.mjs';
 import {dirname} from 'node:path';
@@ -407,7 +408,8 @@ async function route(q,b,reply,r){
  }
  if(q.url==='/list'){
   const [page,pins]=await Promise.all([overview(db,available,test?[]:projects(db),answers.done),
-   test?null:call(null,null,{threadPins:true}).catch(()=>null)]);
+   test?null:call(null,null,{threadPins:true,sidebar:true,account:identity?.account,user:identity?.user}).catch(()=>null)]);
+  applySidebar(page,pins?.sidebar);
   const data=await withReadState(page);
   const order=new Map(pins?.ids?.map((id,i)=>[id,i]));
   sync.annotate(data);

@@ -273,8 +273,11 @@ final class Library {
  static void sections(Main a,LinearLayout rows,List<List<JSONObject>> ordered,boolean collapsible,
                       Runnable changed,java.util.function.BiConsumer<LinearLayout,List<JSONObject>> project){
   Map<String,List<List<JSONObject>>> sections=new LinkedHashMap<>();
-  for(List<JSONObject> g:ordered)
+  for(List<JSONObject> g:ordered){
+   // Keep the group for the pin popover and search, without a second row.
+   if(collapsible&&g.get(0).optBoolean("pinOnly"))continue;
    sections.computeIfAbsent(g.get(0).optString("section"),k->new ArrayList<>()).add(g);
+  }
   sections.forEach((name,groups)->{
    if(name.isEmpty()||!collapsible){
     if(!name.isEmpty())section(a,rows,name);

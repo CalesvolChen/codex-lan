@@ -11,14 +11,24 @@ export function groups(db){
   db('.codex-global-state',d=>{
    const read=d.prepare('SELECT value FROM settings WHERE key=?');
    const get=(k,f)=>JSON.parse(read.get(k)?.value??JSON.stringify(f));
-   for(const p of Object.values(get('local-projects',{})))names.set(p.id,p.name);
+   const local=Object.values(get('local-projects',{}));
+   for(const p of local)names.set(p.id,p.name);
+   // Unified order retains removed pins. Only trust explicit membership
+   // when the desktop pane is unavailable and there is a single profile.
+   const profiles=Object.values(get('chatgpt-sidebar-state-v2',{}));
+   if(profiles.length===1){
+    const linked=new Map(local.filter(p=>p.chatGptBacking?.projectId).map(p=>[p.chatGptBacking.projectId,p.id]));
+    for(const [i,{project}] of (profiles[0].pinnedProjects||[]).entries()){
+     const key=linked.get(project?.id);
+     if(key){pins.set(key,i);if(project.name)names.set(key,project.name)}
+    }
+   }
    for(const [host,map] of Object.entries(get('app-server-project-id-by-legacy-project-id-by-host',{}))){
     if(host.startsWith('local:'))for(const [legacy,id] of Object.entries(map))alias.set(id,legacy);
    }
    for(const [key,p] of Object.entries(get('thread-project-assignments',{})))if(p.projectKind==='local')assign.set(key,p.projectId);
    for(const t of get('projectless-thread-ids',[]))none.add(t);
    for(const [i,x] of get('unified-sidebar-pinned-order-v1',[]).entries()){
-    const k=projectKey(x);if(k)pins.set(k,i);
     if(typeof x==='string'&&x.startsWith('codex:thread:local:'))threadOrder.set(x.slice('codex:thread:local:'.length),i);
    }
    for(const [i,x] of get('unified-sidebar-project-order-v1',[]).entries()){

@@ -2,6 +2,7 @@ import {prepareHistory} from './follow-up.mjs';
 import {reflectDraft} from './composer-sync.mjs';
 import {assistantText} from './workspace.mjs';
 import {desktopReviews} from './reviews.mjs';
+import {readSidebar} from './sidebar.mjs';
 async function inside(id,previous,prompt,review,handle){
  const scripts=Array.from(document.scripts).filter(s=>/^app:\/\/-\/assets\/[a-zA-Z0-9_-]+\.[a-z0-9]+\.js$/.test(s.src)&&s.type==='module'||/^app:\/\/-\/assets\/348410\.[a-z0-9]+\.js$/.test(s.src));
  scripts.sort((a,b)=>Number(b.src.includes('/348410.'))-Number(a.src.includes('/348410.')));
@@ -26,7 +27,13 @@ async function inside(id,previous,prompt,review,handle){
    const ordered=new Set(state.serverOrderedThreadIds??[]);
    return state.threadIds.filter(key=>!ordered.has(key)||local.includes(key));
   };
-  let ids=await read();
+  let sidebar;
+  if(prompt.sidebar){
+   const auth=req('tIwb');
+   if(scope.get(auth.chatGptAuthenticatedAccountId$)!==prompt.account||scope.get(auth.o)!==prompt.user)return {error:'account changed'};
+   try{sidebar=handle(document)}catch{sidebar=[]}
+  }
+  let ids=await read().catch(e=>{if(sidebar)return [];throw e});
   if(id!==null&&typeof prompt.pin==='boolean'&&ids.includes(id)!==prompt.pin){
    const ok=await req('bEt4').L(scope,id,prompt.pin,undefined,{hostId:'local'});
    if(!ok)return {error:'pin rejected'};
@@ -37,7 +44,7 @@ async function inside(id,previous,prompt,review,handle){
    }
    if(ids.includes(id)!==prompt.pin)return {error:'pin not confirmed'};
   }
-  return {ids};
+  return {ids,sidebar};
  }
  if(id===null&&prompt?.identity){
   const auth=req('tIwb'),manager=ctx.getManagerForHost(ctx.scope,'local');
@@ -282,7 +289,7 @@ export async function call(id,previous,prompt,review,connection){
  try{
   return await new Promise((ok,fail)=>{
    const timer=setTimeout(()=>fail(Error('Timeout, do not retry')),prompt?.wav?65000:prompt?.followUpOwner||id?.create||id?.general?45000:Array.isArray(id)?2800:12000);timer.unref();
-   const send=()=>ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}}));
+   const send=()=>ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(prompt?.sidebar?readSidebar.toString():prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}}));
    if(ws.readyState===1)send();else ws.onopen=send;
    ws.onerror=()=>fail(Error('Connection failed'));
    ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id!==1)return;
