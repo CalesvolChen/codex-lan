@@ -27,6 +27,7 @@ final class Composer {
  String asked="",prediction="";
  static final int PHOTO=41,FILE=42;
  static class Part {
+  final String sendId=java.util.UUID.randomUUID().toString();
   byte[] bytes;Uri uri;String name;boolean image;
   File cameraFile;
   void discard(){if(cameraFile!=null){cameraFile.delete();cameraFile=null;}}

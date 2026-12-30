@@ -17,15 +17,15 @@ final class Handoff {
   boolean pending=a.prefs.contains("check:"+id);
   if(!pending&&(!enabled()||!ready()||"input".equals(a.activity)||"approval".equals(a.activity)))return;
   boolean conflict=a.prefs.contains("conflict:"+id);
-  String label=pending?"发送结果待核实 · 点此查询":conflict?"文字有冲突 · 点此选择版本":
+  String label=pending?"正在自动确认发送结果…":conflict?"文字有冲突 · 点此选择版本":
    failed==a.version?"文字未同步 · 点此重试":"blocked".equals(issue)?"电脑输入不同 · 已保留两端":
    "unsupported".equals(issue)?"桌面输入框不兼容 · 查看诊断":"offline".equals(issue)?"桌面同步中断 · 查看诊断":"";
   if(label.isEmpty())return;
   a.status.setText(label);a.status.setTextColor(a.AMBER);a.ui.lead(a.status,"dot",a.AMBER,9,5);
+  if(pending){a.status.setOnClickListener(null);a.status.setClickable(false);return;}
   a.status.setOnClickListener(v->a.ui.from(v,()->{
    if(!a.resumed||a.ws.locked||!id.equals(a.thread))return;
-   if(pending)a.ws.recover(id);
-   else if(conflict||"blocked".equals(issue))remote(id,false);
+   if(conflict||"blocked".equals(issue))remote(id,false);
    else if(failed==a.version){persist(true);a.refresh();}
    else a.ws.info();
   }));

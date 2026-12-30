@@ -19,13 +19,14 @@ export async function prepareHistory(manager,id,previous,cwd,authorized){
 }
 
 // A lost response after dispatch must remain pending, never retry it.
-export async function guardedFollowUp({call,id,previous,owner,valid,prompt}){
+export async function guardedFollowUp({call,id,previous,owner,valid,prompt,beforeSend}){
  let prepared;
  try{
   prepared=await call(id,previous,{prepareHistory:owner});
  }catch{return {blocked:'connection'}}
  if(prepared?.ready!==true)return {blocked:prepared?.blocked||'unavailable'};
  if(!valid())return {blocked:'changed'};
+ try{beforeSend?.()}catch{return {blocked:'unavailable'}}
  const sent=await call(id,previous,{...prompt,followUpOwner:owner});
  if(sent?.error==='target mismatch')return {blocked:'changed'};
  return sent;

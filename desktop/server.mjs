@@ -27,6 +27,7 @@ import fs from 'node:fs';
 import {groups,overview,activity,liveState,withQuestion,displayActivity} from './overview.mjs';
 import {describe,resolveReview} from './reviews.mjs';
 import {composerSync} from './composer-sync.mjs';
+import {recovery} from './send-recovery.mjs';
 import {call,follow} from './bridge.mjs';
 import {guardedFollowUp} from './follow-up.mjs';
 import {createInterface} from 'node:readline';
@@ -59,6 +60,11 @@ const record=new DatabaseSync(file('receipts.sqlite'));
 record.exec('CREATE TABLE IF NOT EXISTS sent (id TEXT PRIMARY KEY,stamp TEXT,result TEXT)');
 const answers=answerReceipts(record);
 const delivery=deliveries(record);
+const probes=recovery(record,fn=>db('thread_history_1',fn),id=>threads().some(t=>t.id===id));
+function deliveryStatus(request,device){
+ const status=delivery.status(request,device);
+ try{return probes.resolve(request,status)}catch{return status}
+}
 const desk=workspace(record),seen=new Map();
 record.exec("CREATE TABLE IF NOT EXISTS branches(child TEXT PRIMARY KEY, source TEXT, target TEXT)");
 const origin=id=>record.prepare("SELECT source,target FROM branches WHERE child=?").get(id);
@@ -163,7 +169,7 @@ async function markRead(rows){
 const watch=watcher(async()=>{if(!await identify())throw Error('offline');return sync.annotate(await withReadState(await overview(db,threads(),[],answers.done)))});
 // Only use a server-resolved workspace. Recheck account, access and turn
 // after hydration while the original per-thread claim is still held.
-function followUp(target,cur,prompt,device,response){
+function followUp(target,cur,prompt,device,response,request){
  const id=target.id,previous=cur.turn;
  if(test)return call(id,previous,prompt);
  const owner={account:identity?.account,user:identity?.user,cwd:target.cwd};
@@ -179,7 +185,8 @@ function followUp(target,cur,prompt,device,response){
   }
   return latestTurn.turn===previous&&latestTurn.status===cur.status;
  };
- return guardedFollowUp({call,id,previous,owner,valid,prompt});
+ return guardedFollowUp({call,id,previous,owner,valid,prompt,
+  beforeSend:()=>{if(request)probes.watch(request,id,prompt)}});
 }
 const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
  async state(id){
@@ -241,7 +248,7 @@ function receipt(b,device){
  const old=record.prepare('SELECT stamp,result FROM sent WHERE id=?').get(b.request);
  if(!old||old.stamp!==receiptStamp(b,create))return {confirmed:false};
  const outcome=unresolved(old.result);
- if(outcome)return outcome.state==='notSent'?delivery.status(b.request,device):outcome;
+ if(outcome)return deliveryStatus(b.request,device);
  return create?JSON.parse(old.result):{turn:old.result};
 }
 async function route(q,b,reply,r){
@@ -280,7 +287,7 @@ async function route(q,b,reply,r){
  if(!known)return reply(412);
  if(q.url==='/delivery'){
   if(typeof b.request!=='string'||!/^[-a-f0-9]{36}$/.test(b.request))return reply(400);
-  return reply(200,delivery.status(b.request,device.id));
+  return reply(200,deliveryStatus(b.request,device.id));
  }
  if(!test&&q.url!=='/receipt'){
   if(!storage)return reply(412);
@@ -695,14 +702,16 @@ async function route(q,b,reply,r){
   const clear=sentDraft(sync,b.id,b.text,b.draftRevision);
   const prompt={...settings(b),...await pack(device,b,target.cwd)};
   delivery.begin(b.request,stamp,device.id,false);
-  const sent=await followUp(target,cur,prompt,device.id,r);
+  const sent=await followUp(target,cur,prompt,device.id,r,b.request);
   // bridge.mjs returns this only before it calls sendFollowUpMessage.
   if(sent.blocked||sent.error==='target mismatch'){
+   probes.forget(b.request);
    delivery.notSent(b.request,device.id,sent.blocked||'changed');
    return reply(412);
   }
   if(!sent.turn)return reply(412);
   record.prepare('UPDATE sent SET result=? WHERE id=?').run(sent.turn,b.request);
+  probes.forget(b.request);
   const cleared=clear?.();
   if(cleared){
    watch.handoff(b.id,cleared.rev);

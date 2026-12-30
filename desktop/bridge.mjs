@@ -281,7 +281,7 @@ export async function call(id,previous,prompt,review,connection){
  const ws=connection??await socket();
  try{
   return await new Promise((ok,fail)=>{
-   const timer=setTimeout(()=>fail(Error('Timeout, do not retry')),prompt?.wav?65000:Array.isArray(id)?2800:12000);timer.unref();
+   const timer=setTimeout(()=>fail(Error('Timeout, do not retry')),prompt?.wav?65000:prompt?.followUpOwner||id?.create||id?.general?45000:Array.isArray(id)?2800:12000);timer.unref();
    const send=()=>ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}}));
    if(ws.readyState===1)send();else ws.onopen=send;
    ws.onerror=()=>fail(Error('Connection failed'));

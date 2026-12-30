@@ -19,6 +19,7 @@ public class Main extends Activity {
  static int INK,GREY,LIGHT,GREEN,WHITE;
  final CompletionBanner banners=new CompletionBanner(this);
  final Ui ui=new Ui(this);
+ final SendRecovery delivery=new SendRecovery(this);
  final Handoff handoff=new Handoff(this);
  final Transit transit=new Transit(this);
  final Board board=new Board(this);
@@ -294,11 +295,11 @@ public class Main extends Activity {
  }
  static String refusalMessage(String reason){
   switch(reason){
-   case "changed":return "会话已更新。已保留草稿，请核对最新消息后再发送。";
+   case "changed":return "会话已更新，已保留草稿。";
    case "connection":return "暂时无法连接电脑版加载历史。已保留草稿，可稍后重试。";
    case "access":return "请检查电脑端登录账号和设备授权。已保留草稿。";
    case "unavailable":return "电脑版暂时无法在后台加载历史。已保留草稿，可重试或在电脑上打开会话。";
-   default:return "电脑未加载会话或会话已更新。已保留草稿，请刷新后核对。";
+   default:return "电脑暂时无法加载会话，已保留草稿。";
   }
  }
  void submit(){
@@ -321,7 +322,7 @@ public class Main extends Activity {
   sending=true;composer.state();status.setOnClickListener(null);status.setClickable(false);status.setText("正在发送…");save();
   boolean syncSent=handoff.enabled()&&!journal.contains("conflict:"+id)&&s.equals(outgoing)&&!s.isEmpty();
   io.execute(()->{
-   String error=null;boolean pendingReceipt=false,retryable=false;JSONObject result=null;
+   String error=null;boolean retryable=false;JSONObject result=null;
    try{
     JSONArray files=Transfers.upload(this,l,parts);
     JSONObject body=new JSONObject().put("id",id).put("model",model).put("effort",effort).put("fast",fast).put("project",create?id.substring(4):"").put("turn",prev).put("status",st).put("text",outgoing.trim().isEmpty()?"":outgoing).put("files",files);
@@ -330,8 +331,11 @@ public class Main extends Activity {
     String request=journal.getString("receipt"+id,"");
     if(!request.startsWith(hash))request=hash+UUID.randomUUID().toString();
     body.put("request",request.substring(hash.length()));
-    String ticket=Workspace.obj("request",body.getString("request"),"title",caption,"at",System.currentTimeMillis()).toString();
-    if(!journal.edit().putString("receipt"+id,request).putString("check:"+id,ticket).commit())throw new java.io.IOException("storage");
+    String ticket=Workspace.obj("request",body.getString("request"),"title",caption,"draftHash",SendRecovery.digest(s),"outgoingHash",SendRecovery.digest(outgoing),"files",SendRecovery.files(parts),"at",System.currentTimeMillis()).toString();
+    if(!journal.edit().putString("receipt"+id,request).putString("check:"+id,ticket).commit()){
+     journal.edit().remove("check:"+id).remove("receipt"+id).apply();
+     throw new java.io.IOException("storage");
+    }
     if(!parts.isEmpty())l.progress=p->h.post(()->{if(version==rev&&sending)status.setText(p<100?"上传附件 "+p+"%":"等待电脑确认…");});
     try{result=l.post(create?"/create":"/send",body);}
     catch(java.io.IOException transport){
@@ -343,7 +347,7 @@ public class Main extends Activity {
        if("pending".equals(check.optString("state")))throw new java.io.IOException("pendingReceipt");
        if("delivered".equals(check.optString("state")))result=check;
       }
-      if(result==null){journal.edit().remove("check:"+id).apply();throw transport;}
+      if(result==null){journal.edit().remove("check:"+id).remove("receipt"+id).apply();throw transport;}
      }else{
      h.post(()->{if(version==rev&&sending)status.setText("正在核对发送结果…");});
      result=confirmDelivery(l,body);
@@ -352,7 +356,6 @@ public class Main extends Activity {
     if(!(result.opt("turn") instanceof String)||result.getString("turn").isEmpty()||(create&&result.optString("id").isEmpty()))throw new java.io.IOException("no receipt");
 
    }catch(Exception e){String m=e.getMessage();
-    pendingReceipt="pendingReceipt".equals(m);
     if(e instanceof Refused)journal.edit().remove("check:"+id).remove("receipt"+id).apply();
     switch(m==null?"":m){
      case "notSent":
@@ -363,12 +366,12 @@ public class Main extends Activity {
      case "storage":error="无法保存回执，已取消发送。";break;
      case "size":error="附件合计不能超过 100 MiB";break;
      case "empty":error="不能发送空文件";break;
-     case "HTTP412":error="请先在电脑核对会话是否已创建或加载。";break;
-     case "HTTP409":error="会话状态已变化，请核对后发送。";break;
-     default:error="未确认送达，请先检查记录，避免重复发送。";
+     case "HTTP412":error="电脑暂时无法打开会话，已保留草稿。";break;
+     case "HTTP409":error="会话已更新，已保留草稿。";break;
+     default:error="发送中断，已保留草稿。";
     }
    }
-   l.progress=null;JSONObject response=result;boolean pending=pendingReceipt;
+   l.progress=null;JSONObject response=result;
    String msg=error;boolean retry=retryable;h.post(()->{sending=false;if(msg==null){
      SharedPreferences.Editor done=journal.edit().remove("check:"+id).remove("receipt"+id);
      long cleared=response.optLong("clearedRev",-1);
@@ -380,11 +383,11 @@ public class Main extends Activity {
      if(msg==null)sent.delivered=true;else queue.entries.remove(sent);
      if(timeline!=null&&timeline.receipts==queue)timeline.renderReceipts();
     }
+    if(msg!=null&&journal.contains("check:"+id))delivery.scan();
     if(composer!=null)composer.state();if(version!=rev)return;if(msg!=null){
      status.setTextColor(AMBER);
      if(journal.contains("check:"+id)){
-      status.setText("发送结果待核实");
-      if(resumed&&!ws.locked)ws.deliveryDialog(id,ws.get("check:"+id),Workspace.obj("state",pending?"pending":"unknown"));
+      status.setText("正在自动确认发送结果…");
       refresh();return;
      }
      status.setText("未发送 · 已保留输入");
@@ -413,19 +416,17 @@ public class Main extends Activity {
  }
  // Never replay a send automatically. Only query the original receipt.
  JSONObject confirmDelivery(Link l,JSONObject body)throws Exception{
-  boolean pending=false;
   for(int wait:new int[]{200,700,1600}){
    Thread.sleep(wait);
    try{
     JSONObject answer=l.post("/receipt",body);
     if("notSent".equals(answer.optString("state")))throw new Refused(answer);
     if(!answer.optString("turn").isEmpty())return answer;
-    pending|=answer.optBoolean("pending");
    }catch(Refused refused){throw refused;}catch(java.io.IOException e){
     if("HTTP404".equals(e.getMessage())||"HTTP400".equals(e.getMessage()))break;
    }
   }
-  throw new java.io.IOException(pending?"pendingReceipt":"no receipt");
+  throw new java.io.IOException("no receipt");
  }
  void refresh(){load(0);}
  boolean changed;
@@ -538,7 +539,7 @@ public class Main extends Activity {
   if(screen.equals("chat")&&Workspace.current(this).equals(prefs)){save();b.putString("profile",link.pin);b.putString("last",thread);b.putString("title",title);b.putString("project",projectName);b.putString("projectKey",conversationProject);}
   if(media.cameraUri!=null){b.putString("camera",media.cameraUri.toString());b.putString("cameraThread",media.cameraThread);}super.onSaveInstanceState(b);
  }
- public void onResume(){super.onResume();resumed=true;retryStep=0;tablet.start();studio.tickProgress();h.postDelayed(()->Watch.recover(this),750);Watch.front=this;if(ws.locked)ws.authenticate(false);Watch.visible=thread;if(!thread.isEmpty())Watch.manager(this).cancel(thread,2);tick.run();}
+ public void onResume(){super.onResume();resumed=true;delivery.scan();retryStep=0;tablet.start();studio.tickProgress();h.postDelayed(()->Watch.recover(this),750);Watch.front=this;if(ws.locked)ws.authenticate(false);Watch.visible=thread;if(!thread.isEmpty())Watch.manager(this).cancel(thread,2);tick.run();}
  public void onUserInteraction(){
   super.onUserInteraction();
   if(timeline!=null&&tablet.tablet)timeline.readingStarted();

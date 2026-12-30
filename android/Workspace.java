@@ -239,7 +239,6 @@ final class Workspace {
     boolean read=a.prefs.getBoolean("readSync",true);
     a.prefs.edit().putBoolean("readSync",!read).apply();a.toast(read?"已停止自动同步阅读位置":"再次打开会话时自动接续");
    }));
-  if(a.prefs.getAll().keySet().stream().anyMatch(k->k.startsWith("check:")))m.control("|clock",this::pendingList);
   m.show();
  }
  void notifications(){
@@ -459,62 +458,9 @@ final class Workspace {
     put("overlay",value);LanRoutes.changed();a.toast(value.isEmpty()?"已恢复原地址":"已保存异地组网地址");
    }).setNegativeButton("取消",null).show();
  }
- void pendingList(LinearLayout rows){
-  ArrayList<String> ids=new ArrayList<>(),labels=new ArrayList<>();
-  for(String key:a.prefs.getAll().keySet())if(key.startsWith("check:")){
-   try{
-    JSONObject item=new JSONObject(get(key));
-    ids.add(key.substring(6));
-    labels.add(android.text.format.DateFormat.format("MM-dd HH:mm",item.optLong("at"))+"  "+item.optString("title","新对话"));
-   }catch(Exception ignored){}
-  }
-  if(ids.isEmpty()){a.toast("没有待核实消息");return;}
-  rows.addView(a.ui.heading("待核实消息",15));
-  for(int n=0;n<ids.size();n++){
-   String id=ids.get(n);
-   rows.addView(a.ui.menuRow(labels.get(n),"clock",Main.INK,()->recover(id)));
-  }
- }
  void recover(String id){
-  if(a.sending){a.toast("正在发送，请稍后核对");return;}
-  String key="check:"+id,ticket=get(key);
-  if(ticket.isEmpty())return;
-  String request;
-  try{request=new JSONObject(ticket).getString("request");}catch(Exception e){return;}
-  api("/delivery",obj("request",request),r->{
-   deliveryDialog(id,ticket,r);
-  },()->{if(a.resumed&&!locked)a.toast("回执查询未完成，已保留待核实标记");});
- }
- void deliveryDialog(String id,String ticket,JSONObject r){
-  String key="check:"+id;
-  if(ticket.isEmpty()||!ticket.equals(get(key)))return;
-  String state=r.optString("state"),target=r.optString("id",id);
-  if("notSent".equals(state)){
-   a.prefs.edit().remove(key).remove("receipt"+id).apply();
-   if(id.equals(a.thread))a.signal();
-   a.ui.withOrigin(null,()->new Prompt(a).setTitle("消息未发送").setMessage(Main.refusalMessage(r.optString("reason"))).setPositiveButton("知道了",null).show());
-   return;
-  }
-  boolean ok="delivered".equals(state);
-  Runnable clear=()->{
-   if(!ticket.equals(get(key)))return;
-   a.prefs.edit().remove(key).remove("receipt"+id).apply();
-   a.toast(ok?"已确认送达":"已移除提醒，草稿已保留");
-   if(id.equals(a.thread))a.signal();
-  };
-  String message=ok?"电脑已确认送达，请勿重复发送。":"pending".equals(state)?
-   "电脑已收到请求，还没确认消息是否发出。请先查看会话记录，避免重复发送。":"暂时无法确认是否送达，请先核对电脑上的会话记录。";
-  Prompt dialog=new Prompt(a).setTitle(ok?"消息已送达":"发送结果待核实").setMessage(message+" 草稿已保留，不会自动重发。");
-  if(ok)dialog.setPositiveButton("知道了",(d,i)->clear.run());
-  else dialog.setPositiveButton("重新查询",(d,i)->recover(id));
-  if(!target.startsWith("new:"))dialog.setNeutralButton("查看记录",(d,i)->{
-   if(target.equals(a.thread)){a.bottom();a.refresh();}else open(obj("id",target,"title","核对记录"));
-  });
-  if(!ok)dialog.setNegativeButton("已核对，移除提醒",(d,i)->a.ui.withOrigin(null,()->
-   new Prompt(a).setTitle("移除待核实提醒？").setMessage("只移除本机提醒，不会取消任务或重新发送。如果记录里已有这条消息，请勿再发。")
-    .setPositiveButton("移除提醒",(p,j)->clear.run()).setNegativeButton("取消",null).show(true)));
-  // A dismissed menu row is not a stable anchor for the next receipt dialog.
-  a.ui.withOrigin(null,()->dialog.show(true));
+  if(id.equals(a.thread)&&a.status!=null)a.status.setText("正在自动确认发送结果…");
+  a.delivery.scan();
  }
  void info(){
   java.util.function.BooleanSupplier target=a.studio.dialogTarget();

@@ -1,0 +1,80 @@
+package lan.codex.mobile;
+
+import android.content.SharedPreferences;
+import org.json.JSONObject;
+import java.util.*;
+
+final class SendRecovery {
+ final Main a;
+ boolean checking;
+ final Runnable poll=this::scan;
+ SendRecovery(Main a){this.a=a;}
+ static String digest(String text){
+  try{return android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256")
+    .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)),2);}
+  catch(Exception impossible){throw new AssertionError(impossible);}
+ }
+ void scan(){
+  a.h.removeCallbacks(poll);
+  if(!a.resumed||checking||a.link==null||a.isDestroyed())return;
+  SharedPreferences prefs=a.prefs;
+  Map<String,String> ids=new HashMap<>();
+  for(String key:prefs.getAll().keySet())if(key.startsWith("check:"))ids.put(key.substring(6),prefs.getString(key,""));
+  if(ids.isEmpty())return;
+  if(a.sending||a.ws.locked){a.h.postDelayed(poll,2000);return;}
+  checking=true;
+  Link link=a.link;
+  a.reads.execute(()->{
+   for(String id:ids.keySet()){
+    String ticket=ids.get(id);
+    if(ticket.isEmpty())continue;
+    JSONObject item;
+    try{item=new JSONObject(ticket);item.getString("request");}
+    catch(Exception invalid){item=new JSONObject();}
+    JSONObject reply=new JSONObject();
+    if(item.has("request"))try{
+     reply=link.post("/delivery",Workspace.obj("request",item.optString("request")));
+    }catch(Exception ignored){}
+    JSONObject result=reply,original=item;
+    a.h.post(()->{
+     if(!a.resumed||a.isDestroyed()||a.ws.locked||prefs!=a.prefs||link!=a.link||
+        !ticket.equals(prefs.getString("check:"+id,"")))return;
+     settle(id,original,result);
+    });
+   }
+   a.h.post(()->{checking=false;if(a.resumed)a.h.postDelayed(poll,3000);});
+  });
+ }
+ void settle(String id,JSONObject item,JSONObject reply){
+  ReceiptPolicy outcome=ReceiptPolicy.resolve(reply.optString("state"),reply.optString("turn"),
+   System.currentTimeMillis()-item.optLong("at"));
+  if(outcome==ReceiptPolicy.WAIT)return;
+  boolean ok=outcome==ReceiptPolicy.DELIVERED,refused=outcome==ReceiptPolicy.REFUSED;
+  boolean active=id.equals(a.thread)&&"chat".equals(a.screen)&&a.editor!=null;
+  SharedPreferences.Editor done=a.prefs.edit().remove("check:"+id).remove("receipt"+id);
+  String draft=a.ws.get("draft"+id),hash=item.optString("draftHash");
+  boolean same=outcome.clearDraft(hash,digest(draft),active,!active||
+   (a.handoff.ready()&&draft.contentEquals(a.editor.getText())&&!a.handoff.composing()));
+  if(same)done.remove("draft"+id).putBoolean("dirty:"+id,true);
+  done.apply();
+  if(!active)return;
+  if(same){
+   if(item.optString("outgoingHash").equals(digest(a.studio.text(draft))))a.studio.quote("");
+   a.editor.setText("");
+  }
+  if(ok&&same&&a.composer!=null&&item.optString("files").equals(files(a.composer.files))){
+   for(Composer.Part part:a.composer.files)part.discard();
+   a.composer.files.clear();a.composer.render();
+  }
+  String message=ok?"已送达电脑":refused?"未发送，已保留草稿":"未收到发送回执，已保留草稿，未自动重发";
+  a.status.setText(message);a.studio.ack(message);
+  if(ok&&id.startsWith("new:")&&!reply.optString("id").isEmpty()&&same&&a.composer!=null&&a.composer.files.isEmpty()){
+   a.chat(Workspace.obj("id",reply.optString("id"),"projectKey",id.substring(4),"title",item.optString("title")));
+  }else{a.etag="";a.signal();}
+ }
+ static String files(List<Composer.Part> parts){
+  StringBuilder ids=new StringBuilder();
+  for(Composer.Part part:parts)ids.append(part.sendId).append(',');
+  return digest(ids.toString());
+ }
+}
