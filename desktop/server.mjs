@@ -29,7 +29,7 @@ import {describe,resolveReview} from './reviews.mjs';
 import {composerSync} from './composer-sync.mjs';
 import {call,follow} from './bridge.mjs';
 import {createInterface} from 'node:readline';
-import {release,verifiedApk,schema,missing,deliveries} from './health.mjs';
+import {release,verifiedApk,schema,missing,deliveries,unresolved} from './health.mjs';
 process.chdir(import.meta.dirname);
 const build=release(fs.readFileSync('../android/AndroidManifest.xml','utf8'));
 const test=process.argv.includes('--test');
@@ -219,7 +219,8 @@ function receipt(b){
  const create=typeof b.id==='string'&&b.id.startsWith('new:');
  const old=record.prepare('SELECT stamp,result FROM sent WHERE id=?').get(b.request);
  if(!old||old.stamp!==receiptStamp(b,create))return {confirmed:false};
- if(!old.result)return {confirmed:false,pending:true};
+ const outcome=unresolved(old.result);
+ if(outcome)return outcome;
  return create?JSON.parse(old.result):{turn:old.result};
 }
 async function route(q,b,reply,r){
@@ -674,6 +675,11 @@ async function route(q,b,reply,r){
   const prompt={...settings(b),...await pack(device,b,target.cwd)};
   delivery.begin(b.request,stamp,device.id,false);
   const sent=await call(b.id,b.turn,prompt);
+  // bridge.mjs returns this only before it calls sendFollowUpMessage.
+  if(sent.error==='target mismatch'){
+   delivery.notSent(b.request,device.id);
+   return reply(412);
+  }
   if(!sent.turn)return reply(412);
   record.prepare('UPDATE sent SET result=? WHERE id=?').run(sent.turn,b.request);
   const cleared=clear?.();

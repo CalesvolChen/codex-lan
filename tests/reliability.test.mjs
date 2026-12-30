@@ -62,6 +62,15 @@ test('reopen receipt store, isolate devices and prevent duplicate dispatch',()=>
   save.run('turn','one');save.run(JSON.stringify({id:'new',turn:'2'}),'two');
   db.close();db=new DatabaseSync(join(path,'test.db'));
   const r=deliveries(db);
+  r.notSent('one','a');
+  r.notSent('three','b');
+  r.begin('blocked','stamp','a',false);
+  r.notSent('blocked','a');
+  assert.equal(r.status('blocked','a').state,'notSent');
+  assert.equal(r.status('blocked','a').pending,undefined);
+  assert.equal(r.status('three','a').pending,true);
+  assert.equal(r.status('blocked','b').state,'unknown');
+  assert.throws(()=>r.begin('blocked','stamp','a',false));
   assert.equal(r.status('one','b').state,'unknown');
   assert.equal(r.status('one','a').turn,'turn');
   assert.equal(r.status('two','a').id,'new');

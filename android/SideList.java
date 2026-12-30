@@ -105,13 +105,14 @@ final class SideList extends TabSwipe {
  Set<String> folds(){return search.length()==0?a.folded:searchFolds;}
  void updateFoldButton(){
   fold.setVisibility(filtered()||projects.isEmpty()?GONE:VISIBLE);
-  Library.foldLabel(a,fold,folds().containsAll(projects));
+  Library.foldLabel(a,fold,!Library.hasOpenProject(rows));
  }
  void toggleAll(){
   Set<String> state=folds();
-  if(state.containsAll(projects))state.removeAll(projects);else state.addAll(projects);
+  boolean expand=!Library.hasOpenProject(rows);
+  if(expand)state.removeAll(projects);else state.addAll(projects);
   if(state==a.folded)a.saveFold();
-  updateFoldButton();Library.animateProjects(rows,state);
+  Library.animateProjects(rows,expand);updateFoldButton();
  }
  void refreshOnOpen(){
   if(!a.hasSnapshot&&a.list.length()==0){
@@ -171,18 +172,15 @@ final class SideList extends TabSwipe {
    return;
   }
   if(search.length()==0)Library.extras(a,rows,groups);
-  projects.clear();projects.addAll(groups.keySet());updateFoldButton();
+  projects.clear();projects.addAll(groups.keySet());
   if(groups.isEmpty())a.add(rows,a.ui.center(search.length()>0?"没有匹配的会话":a.hasSnapshot?"暂无会话":"正在读取会话…",14,a.GREY),-1,86);
   List<List<JSONObject>> ordered=new ArrayList<>(groups.values());Library.order(ordered);
-  String section="";
-  for(List<JSONObject> g:ordered){
-   String name=g.get(0).optString("section");
-   if(!name.equals(section)){section=name;Library.section(a,rows,name);}
+  Library.sections(a,rows,ordered,search.length()==0,this::updateFoldButton,(parent,g)->{
    g.sort(Library.threadOrder(a));
-   Library.projectRow(a,rows,g,true,folds(),this::updateFoldButton,box->threads(box,g));
+   Library.projectRow(a,parent,g,true,folds(),this::updateFoldButton,box->threads(box,g));
    if(a.sidebar==this&&search.length()==0&&!a.thread.equals(located)){
     for(JSONObject row:g)if(a.thread.equals(row.optString("id"))){
-     ProjectFold group=(ProjectFold)rows.getChildAt(rows.getChildCount()-1);
+     ProjectFold group=(ProjectFold)parent.getChildAt(parent.getChildCount()-1);
      View target=group.header;
      for(int i=0;i<group.getChildCount();i++){
       View child=group.getChildAt(i);
@@ -192,7 +190,8 @@ final class SideList extends TabSwipe {
      break;
     }
    }
-  }
+  });
+  updateFoldButton();
   if(search.length()==0)a.add(rows,a.button("已归档",0,a.GREY,()->filter("archive")),-1,46);
  }
  // Position once on entry. Polling must never pull the list away from the reader.

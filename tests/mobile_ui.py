@@ -1,4 +1,4 @@
-"""Read-only UI checks except for tab navigation. Start on the phone home or split tablet view."""
+"""Read-only UI checks except for tab navigation and reversible section toggles. Start on the phone home or split tablet view."""
 import argparse
 import re
 import subprocess
@@ -14,6 +14,7 @@ parser.add_argument("--cycle", action="store_true", help="Visit tabs and restore
 parser.add_argument("--swipe", action="store_true", help="Swipe across the tab strip and list in both directions")
 parser.add_argument("--chat", action="store_true", help="Check the open chat editor and question directory without sending")
 parser.add_argument("--menus", action="store_true", help="Check simplified menus without changing settings")
+parser.add_argument("--sections", type=int, default=0, help="Collapse N expanded sections from the top and restore")
 args = parser.parse_args()
 
 
@@ -252,6 +253,53 @@ if args.chat:
     raise SystemExit(0)
 
 tabs, original, options, compose = inspect()
+if args.sections:
+    require(original, "Cannot identify active tab")
+
+    def hit(bounds):
+        x, y, r, b = bounds
+        foreground()
+        adb("shell", "input", "tap", str((x+r)//2), str((y+b)//2))
+        time.sleep(.65)
+
+    def headers():
+        # A split view can scroll to the active chat when its project becomes visible.
+        if args.layout == "tablet":
+            hit(tabs["全部"])
+        nodes = hierarchy()
+        width = box(nodes[0])[2]
+        return {n["content-desc"][2:]: (n["content-desc"][:2], box(n)) for n in nodes
+                if n["clickable"] == "true" and re.fullmatch("(收起|展开).+分区", n["content-desc"])
+                and (args.layout != "tablet" or box(n)[0] < width * .46)}
+
+    changed = []
+    try:
+        hit(tabs["全部"])
+        if original != "全部" and args.layout == "phone":
+            hit(tabs["全部"])
+        for _ in range(args.sections):
+            current = headers()
+            choices = [name for name, (action, rect) in current.items()
+                       if action == "收起" and (args.layout == "tablet" or rect[3] < compose[1])]
+            require(choices, "Expected an expanded section in view")
+            name = choices[0]
+            hit(current[name][1])
+            changed.append(name)
+            folded = headers()
+            require(all(folded.get(k, ("",))[0] == "展开" for k in changed), "Section did not collapse independently")
+        hit(tabs["最近"])
+        hit(tabs["全部"])
+        folded = headers()
+        require(all(folded.get(k, ("",))[0] == "展开" for k in changed), "Section states lost across tabs")
+    finally:
+        for name in reversed(changed):
+            current = headers()
+            if name in current and current[name][0] == "展开":
+                hit(current[name][1])
+                require(headers().get(name, ("",))[0] == "收起", "Failed to restore section")
+        if original != "全部":
+            hit(tabs[original])
+    print("PASS", args.layout, args.sections, "sections, tab persistence and restore")
 if args.cycle:
     require(original, "Cannot identify active tab")
     for title in [t for t in tabs if t != original] + [original]:

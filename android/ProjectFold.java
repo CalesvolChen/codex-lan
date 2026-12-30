@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 // Measure children at their normal height and reveal them without scaling text.
 final class ProjectFold extends LinearLayout {
  final String key;
+ Consumer<Boolean> sectionChanged;
  final ImageView arrow;
  final View header,badge;
  final String description;
@@ -23,6 +24,10 @@ final class ProjectFold extends LinearLayout {
   super(a);this.key=key;this.arrow=arrow;this.header=header;this.badge=badge;
   this.description=description;this.populate=populate;
   setOrientation(VERTICAL);
+ }
+ void toggle(boolean expand){
+  if(sectionChanged!=null)sectionChanged.accept(expand);
+  showRows(expand,true);
  }
  void showRows(boolean expand,boolean animate){
   if(animator!=null){animator.cancel();animator=null;}

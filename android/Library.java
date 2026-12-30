@@ -116,24 +116,31 @@ final class Library {
   fold.setAlpha(Math.max(0,1-position));fold.setEnabled(position==0);
  }
  void updateFoldButton(){
-  foldLabel(a,fold,a.allClosed());
+  foldLabel(a,fold,!hasOpenProject(pager.bodies[0]));
  }
  static void foldLabel(Main a,TextView button,boolean closed){
   button.setText(closed?"全部展开":"全部折叠");
   a.ui.lead(button,closed?"expand":"collapse",GREY,15,4);
  }
- void animateAll(){
-  updateFoldButton();
-  animateProjects(a.body,a.folded);
- }
- static void animateProjects(LinearLayout rows,Set<String> folds){
+ // Do not descend into a project's older conversations.
+ static boolean hasOpenProject(LinearLayout rows){
   for(int i=0;i<rows.getChildCount();i++){
    View child=rows.getChildAt(i);
-   if(child instanceof ProjectFold){
-    ProjectFold group=(ProjectFold)child;
-    boolean open=!folds.contains(group.key);
-    if(open!=group.open)group.showRows(open,true);
-   }
+   if(!(child instanceof ProjectFold))continue;
+   ProjectFold group=(ProjectFold)child;
+   if(group.open&&(group.sectionChanged==null||hasOpenProject(group)))return true;
+  }
+  return false;
+ }
+ static void animateProjects(LinearLayout rows,boolean expand){
+  for(int i=0;i<rows.getChildCount();i++){
+   View child=rows.getChildAt(i);
+   if(!(child instanceof ProjectFold))continue;
+   ProjectFold group=(ProjectFold)child;
+   if(group.sectionChanged!=null){
+    if(expand&&!group.open)group.toggle(true);
+    if(group.open)animateProjects(group,expand);
+   }else if(group.open!=expand)group.showRows(expand,true);
   }
  }
  void render(){
@@ -148,7 +155,6 @@ final class Library {
   boolean filtered=!a.query.trim().isEmpty();
   String prefix=collection();
   if(filtered)a.add(body,a.button("在消息正文中搜索",0,a.BLUE,()->a.ws.search("")),-1,46);
-  updateFoldButton();
 
   Map<String,List<JSONObject>> map=new LinkedHashMap<>();
   String query=a.query.trim().toLowerCase(Locale.ROOT);
@@ -176,12 +182,9 @@ final class Library {
    List<List<JSONObject>> groups=new ArrayList<>(map.values());
    for(List<JSONObject> g:groups)g.sort(threadOrder(a));
    order(groups);
-   String current="";
-   for(List<JSONObject> g:groups){
-    String name=g.get(0).optString("section");
-    if(!name.equals(current)){current=name;section(a,body,name);}
-    group(body,g,filtered);
-   }
+   sections(a,body,groups,!filtered&&prefix.isEmpty(),this::updateFoldButton,
+     (parent,g)->group(parent,g,filtered));
+   updateFoldButton();
   }
   if(!filtered&&!recent&&prefix.isEmpty())a.add(body,a.button("已归档",0,a.GREY,()->a.ws.filter("archive")),-1,46);
   if(flat.isEmpty()&&map.isEmpty()){
@@ -262,6 +265,33 @@ final class Library {
   TextView h=a.txt(name,13,GREY,true);h.setGravity(Gravity.CENTER_VERTICAL);a.pad(h,10,0);
   if(name.equals("置顶"))a.ui.lead(h,"pin",GREY,14,5);
   a.add(parent,h,-1,38);
+ }
+ static void sections(Main a,LinearLayout rows,List<List<JSONObject>> ordered,boolean collapsible,
+                      Runnable changed,java.util.function.BiConsumer<LinearLayout,List<JSONObject>> project){
+  Map<String,List<List<JSONObject>>> sections=new LinkedHashMap<>();
+  for(List<JSONObject> g:ordered)
+   sections.computeIfAbsent(g.get(0).optString("section"),k->new ArrayList<>()).add(g);
+  sections.forEach((name,groups)->{
+   if(name.isEmpty()||!collapsible){
+    if(!name.isEmpty())section(a,rows,name);
+    for(List<JSONObject> g:groups)project.accept(rows,g);
+    return;
+   }
+   String pref="collapsedSection:"+name;
+   LinearLayout bar=a.box(false);bar.setGravity(Gravity.CENTER_VERTICAL);a.pad(bar,10,0);
+   bar.setBackground(a.ui.touch(0,12));bar.setFocusable(true);
+   TextView title=a.txt(name,13,GREY,true);a.one(title);a.fill(bar,title);
+   ImageView arrow=a.ui.glyph("right",GREY,15);a.add(bar,arrow,24,32);
+   ProjectFold content=new ProjectFold(a,null,arrow,bar,null,name+"分区",box->{
+    for(List<JSONObject> g:groups)project.accept(box,g);
+   });
+   content.sectionChanged=open->a.prefs.edit().putBoolean(pref,!open).apply();
+   bar.setOnClickListener(v->{
+    content.toggle(!content.open);changed.run();
+   });
+   a.add(rows,bar,-1,44);a.add(rows,content,-1,-2);
+   content.showRows(!a.prefs.getBoolean(pref,false),false);
+  });
  }
  // The disclosure and the add action have disjoint touch targets.
  static void projectRow(Main a,LinearLayout parent,List<JSONObject> items,boolean compact,

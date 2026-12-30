@@ -30,6 +30,12 @@ export function missing(features){
  return Object.entries({live:'任务状态',send:'发送',stop:'停止',create:'新建',fork:'分支',dictate:'听写',answer:'问答',review:'审批'})
   .filter(([name])=>!features.includes(name)).map(([,label])=>label);
 }
+// Both receipt endpoints must distinguish a refusal from an unknown outcome.
+export function unresolved(result){
+ if(result==='')return {state:'notSent',confirmed:false};
+ if(result==null)return {state:'pending',confirmed:false,pending:true};
+ return null;
+}
 export function deliveries(db){
  db.exec('CREATE TABLE IF NOT EXISTS delivery_owner(request TEXT PRIMARY KEY,device TEXT,creating INTEGER)');
  const add=db.prepare('INSERT INTO sent VALUES (?,?,NULL)');
@@ -41,10 +47,16 @@ export function deliveries(db){
    try{add.run(request,stamp);own.run(request,device,Number(create));db.exec('COMMIT')}
    catch(e){db.exec('ROLLBACK');throw e}
   },
+  // Empty result is a definitive refusal before dispatch. NULL stays indeterminate.
+  notSent(request,device){
+   db.prepare(`UPDATE sent SET result='' WHERE id=? AND result IS NULL AND EXISTS
+    (SELECT 1 FROM delivery_owner WHERE request=sent.id AND device=? AND creating=0)`).run(request,device);
+  },
   status(request,device){
    const row=lookup.get(request,device);
    if(!row)return {state:'unknown'};
-   if(!row.result)return {state:'pending'};
+   const outcome=unresolved(row.result);
+   if(outcome)return outcome;
    return {state:'delivered',...(row.creating?JSON.parse(row.result):{turn:row.result})};
   }
  };
