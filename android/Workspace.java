@@ -183,7 +183,7 @@ final class Workspace {
   });
  }
  void settings(){
-  a.studio.menu("设置","image bell lock |monitor plus tools trash |select send monitor",new String[]{"外观","通知与电池设置","应用锁  ·  "+(get("lock").isEmpty()?"关":"开"),"连接诊断与 APK 更新","切换或添加电脑","当前设备与解除配对","清除离线记录","文字与间距","执行中发送消息\n"+followUp().label,"异地组网地址"},i->{
+  a.studio.menu("设置","image bell lock |monitor plus tools trash |select send monitor clock",new String[]{"外观","通知与电池设置","应用锁  ·  "+(get("lock").isEmpty()?"关":"开"),"连接诊断与 APK 更新","切换或添加电脑","当前设备与解除配对","清除离线记录","文字与间距","执行中发送消息\n"+followUp().label,"异地组网地址","待核实消息"},i->{
    switch(i){
     case 0:menu("外观",new String[]{"跟随系统","浅色","深色"},j->{a.save();put("theme",""+j);a.recreate();});break;
     case 1:Watch.show(a);break;
@@ -191,7 +191,7 @@ final class Workspace {
     case 3:info();break;
     case 4:computers();break;
     case 5:a.options();break;
-    case 9:overlay();break;
+    case 10:pendingList();break;case 9:overlay();break;
     case 8:followUpSettings();break;case 7:a.studio.type();break;case 6:confirm("清除这台手机上的离线记录与通知历史？",()->{clearCache();a.toast("已清除会话缓存与通知记录");});
    }
   });
@@ -344,10 +344,59 @@ final class Workspace {
     put("overlay",value);LanRoutes.changed();a.toast(value.isEmpty()?"已恢复原地址":"已保存异地组网地址");
    }).setNegativeButton("取消",null).show();
  }
+ void pendingList(){
+  ArrayList<String> ids=new ArrayList<>(),labels=new ArrayList<>();
+  for(String key:a.prefs.getAll().keySet())if(key.startsWith("check:")){
+   try{
+    JSONObject item=new JSONObject(get(key));
+    ids.add(key.substring(6));
+    labels.add(android.text.format.DateFormat.format("MM-dd HH:mm",item.optLong("at"))+"  "+item.optString("title","新对话"));
+   }catch(Exception ignored){}
+  }
+  if(ids.isEmpty()){a.toast("没有待核实消息");return;}
+  menu("待核实消息",labels.toArray(new String[0]),i->recover(ids.get(i)));
+ }
+ void recover(String id){
+  if(a.sending){a.toast("正在发送，请稍后核对");return;}
+  String key="check:"+id,ticket=get(key);
+  if(ticket.isEmpty())return;
+  String request;
+  try{request=new JSONObject(ticket).getString("request");}catch(Exception e){return;}
+  api("/delivery",obj("request",request),r->{
+   if(!ticket.equals(get(key)))return;
+   boolean ok="delivered".equals(r.optString("state"));
+   String target=r.optString("id",id);
+   String message=ok?"电脑已确认送达，请勿重复发送。":"pending".equals(r.optString("state"))?
+    "电脑已接收，结果尚未确认。请先核对会话记录，稍后可再次查询。":"没有查到回执，可能仍在传输。请先核对电脑记录。";
+   Prompt dialog=new Prompt(a).setTitle("核对发送结果").setMessage(message+" 草稿保留，不会自动重发。");
+   dialog.setPositiveButton(ok?"确认已送达":"已人工核对",(d,i)->{
+    Runnable clear=()->{if(ticket.equals(get(key))){
+     a.prefs.edit().remove(key).remove("receipt"+id).apply();a.toast("已移出待核实列表，未发送消息");
+    }};
+    if(ok)clear.run();else confirm("移除待核实标记？原任务仍可能执行，再次发送可能重复。",clear);
+   });
+   if(!target.startsWith("new:"))dialog.setNeutralButton("查看记录",(d,i)->{
+    if(target.equals(a.thread))a.refresh();else open(obj("id",target,"title","核对记录"));
+   });
+   dialog.setNegativeButton("稍后再查",null).show();
+  },()->{if(a.resumed&&!locked)a.toast("回执查询未完成，已保留待核实标记");});
+ }
  void info(){
   long start=SystemClock.elapsedRealtime();
-  api("/info",obj(),r->new Prompt(a).setTitle("连接诊断").setMessage(a.link.route+"\n证书已核对 · "+(SystemClock.elapsedRealtime()-start)+" ms\n桌面服务 "+r.optString("version")+" · "+(r.optBoolean("connected")?"已接入 Codex":"桌面不可用")+"\n"+(r.optBoolean("review")?"有审批权限":"仅会话")+"\n"+(r.optInt("code")>buildCode()?"有新版本":"当前手机版本 "+buildName()))
-   .setPositiveButton("关闭",null).setNeutralButton("下载 APK",(d,i)->a.media.fetch("/apk",obj(),"Codex-LAN.apk",false)).show());
+  api("/info",obj(),r->{
+   JSONArray issues=r.optJSONArray("issues");
+   String report="手机 "+buildName()+" · 服务 "+r.optString("version")+" · 协议 "+r.optInt("protocol",1)
+    +"\nCodex "+r.optString("desktop","未知")+" · "+(r.optBoolean("connected")?"已连接":"不可用")
+    +"\n"+(r.optBoolean("readonly")?"只读":"可读写")+" · "+(r.optBoolean("review")?"有审批权限":"仅会话");
+   if(issues!=null)for(int i=0;i<issues.length();i++)report+="\n"+issues.optString(i);
+   final String copy=report;
+   Prompt box=new Prompt(a).setTitle("连接诊断").setMessage(a.link.route+"\n证书已核对 · "+(SystemClock.elapsedRealtime()-start)+" ms\n"+report+(r.optInt("code")>buildCode()?"\n有新版本":""))
+    .setPositiveButton("关闭",null).setNegativeButton("复制脱敏报告",(d,i)->{
+     a.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Codex LAN",copy));a.toast("已复制诊断报告");
+    });
+   if(r.optInt("code")>=buildCode())box.setNeutralButton("下载 APK",(d,i)->a.media.fetch("/apk",obj(),"Codex-LAN.apk",false));
+   box.show();
+  });
  }
  SharedPreferences profiles(){return a.getSharedPreferences("computers",0);}
  void remember(Link l){

@@ -38,8 +38,15 @@ async function inside(id,previous,prompt,review,handle){
   for(const [module,key,name] of [['OO8O','y','fork'],['yy1r','g','create'],['jzIZ','$','dictate']]){
    try{if(typeof req(module)[key]==='function')features.push(name)}catch{}
   }
+  const checks={
+   live:['getWorkInProgress','getThreadListSummary','getConversationHistoryMetadata'],
+   send:['getCachedConversationMetadata','getConversationHistoryMetadata','sendFollowUpMessage'],
+   stop:['interruptConversation'],answer:['replyWithUserInputResponse'],
+   review:['getTurn','replyWithCommandExecutionApprovalDecision','replyWithFileChangeApprovalDecision','replyWithPermissionsRequestApprovalResponse']
+  };
+  for(const [name,methods] of Object.entries(checks))if(methods.every(k=>typeof manager?.[k]==='function'))features.push(name);
   return {features,account:ctx.scope.get(auth.chatGptAuthenticatedAccountId$),user:ctx.scope.get(auth.o),
-   compatible:features.includes('create')&&['getCachedConversationMetadata','getWorkInProgress','sendFollowUpMessage','interruptConversation'].every(k=>typeof manager[k]==='function')};
+   compatible:features.includes('live')&&features.includes('send')};
  }
  if(id===null&&prompt?.wav){
   const transcribe=req('jzIZ').$;

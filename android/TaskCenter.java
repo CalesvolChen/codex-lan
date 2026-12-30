@@ -102,7 +102,7 @@ final class TaskCenter extends BaseAdapter {
   tasks.sort(Comparator.comparingInt(this::group).thenComparing((x,y)->Long.compare(y.optLong("updated"),x.optLong("updated"))));
   render();
  }
- int group(JSONObject t){return Math.max(1,a.priority(a.state(t)));}
+ int group(JSONObject t){return t.has("queueIssue")?1:Math.max(1,a.priority(a.state(t)));}
  void render(){
   for(int i=0;i<tabs.length;i++){
    TextView v=tabs[i];boolean active=selected==i;
@@ -185,6 +185,10 @@ final class TaskCenter extends BaseAdapter {
    String name=t.optString("title").trim();title.setText(name.isEmpty()?"未命名任务":name);
    String label=t.optString("project","未分组");
    project.setText(label+(p==3&&(failed||stopped||"unknown".equals(state))?"  ·  "+studio.state(t):p<2?"  ·  "+a.time(t):""));
+   if(t.has("queueIssue")){
+    project.setText("队列暂停 · "+t.optString("queueIssue"));project.setTextColor(a.AMBER);
+    project.setSingleLine(false);project.setMaxLines(3);
+   }else{a.one(project);project.setTextColor(GREY);}
    extra.setTextColor(color);extra.setBackground(p<2?a.bg(ui.shade(color),13):null);a.pad(extra,p<2?10:1,p<2?5:0);
    if(p<2)extra.setText(a.caption(state));else if(p==2)time();else extra.setText(a.time(t));
   }

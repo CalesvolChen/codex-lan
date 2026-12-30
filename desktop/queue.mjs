@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
-export function queue(db,{claimed,state,deliver,authorized}){
+export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Date.now}){
  db.exec("CREATE TABLE IF NOT EXISTS queues(thread TEXT PRIMARY KEY,doc TEXT);CREATE TABLE IF NOT EXISTS queuedKeys(k TEXT PRIMARY KEY);");
+ const failures=new Map(),running=new Set();
  const read=db.prepare('SELECT doc FROM queues WHERE thread=?');
  const store=db.prepare('INSERT OR REPLACE INTO queues VALUES(?,?)');
  const load=id=>JSON.parse(read.get(id)?.doc||'null')||{revision:0,items:[],paused:false,reason:''};
@@ -36,7 +37,20 @@ export function queue(db,{claimed,state,deliver,authorized}){
   if(d.paused||!d.items.length)return;
   if(d.busy){d.busy=false;return pause(id,d,'电脑服务重启，先核对是否已送达')}
   const head=d.items[0];
-  const s=await state(id);
+  const last=failures.get(id);
+  if(last?.revision===d.revision&&last.next>now())return;
+  let timer,s;
+  try{
+   s=await Promise.race([state(id),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),timeout)})]);
+   if(!s)throw Error('offline');
+   failures.delete(id);
+  }catch{
+   if(load(id).revision!==d.revision||claimed.has(id))return;
+   const count=last?.revision===d.revision?last.count+1:1;
+   if(count>=3){failures.delete(id);return pause(id,d,'连续三次无法检查状态，请检查桌面连接后恢复')}
+   failures.set(id,{revision:d.revision,count,next:now()+2000*2**(count-1)});
+   return;
+  }finally{clearTimeout(timer)}
   if(!s||claimed.has(id)||load(id).revision!==d.revision)return;
   if(s.turn!==d.anchor){
    if(Date.now()-(d.last?.at||0)<10000)return;
@@ -56,12 +70,21 @@ export function queue(db,{claimed,state,deliver,authorized}){
   }catch{d.busy=false;pause(id,d,'送达未确认，请核对记录后再继续')}
   finally{claimed.delete(id)}
  }
- let active=false;
  async function tick(){
-  if(active)return;active=true;
-  try{
-   for(const {thread} of db.prepare("SELECT thread FROM queues WHERE json_array_length(doc,'$.items')>0 AND json_extract(doc,'$.paused')=0").all())await run(thread)
-  }finally{active=false}
+  const rows=db.prepare("SELECT thread FROM queues WHERE CASE WHEN json_valid(doc) THEN json_array_length(doc,'$.items')>0 AND json_extract(doc,'$.paused')=0 END").all();
+  await Promise.all(rows.map(async({thread})=>{
+   if(running.has(thread))return;
+   running.add(thread);
+   try{await run(thread)}catch{console.error('Queue check failed')}finally{running.delete(thread)}
+  }));
  }
- return {action,tick};
+ function issues(){
+  const result=new Map();
+  for(const {thread,doc} of db.prepare("SELECT thread,doc FROM queues").iterate()){
+   try{const d=JSON.parse(doc);if(d.paused&&d.items.length)result.set(thread,d.reason)}
+   catch{result.set(thread,'队列记录无法读取')}
+  }
+  return result;
+ }
+ return {action,tick,issues};
 }

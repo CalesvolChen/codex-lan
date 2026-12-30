@@ -274,6 +274,7 @@ public class Main extends Activity {
   if(timeline!=null)timeline.opened=opened;else ui.intro(root,0,5);
   scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if((timeline==null||timeline.stick)&&ob>b&&body.getHeight()-scroll.getScrollY()-ob+ot<dp(150))bottom();});
   refresh();
+  if(!sending&&prefs.contains("check:"+thread))ws.recover(thread);
  }
  void bottom(){if(timeline!=null)timeline.stick=true;scroll.post(()->scroll.scrollTo(0,body.getHeight()));}
  void save(){studio.remember();if(screen.equals("chat")&&editor!=null)prefs.edit().putString("draft"+thread,questions!=null&&questions.draft!=null?questions.draft:editor.getText().toString()).apply();}
@@ -287,10 +288,13 @@ public class Main extends Activity {
   if("approval".equals(activity)&&approvals.requests.length()>0)return;
   if("approval".equals(activity)||"input".equals(activity)){toast("请先在电脑处理当前请求");return;}
   if(sending||editor.getText().toString().trim().isEmpty()&&composer.files.isEmpty())return;
+  if(prefs.contains("check:"+thread)){ws.recover(thread);return;}
   boolean create=thread.startsWith("new:");
   if(!create&&turn.isEmpty()){toast("请先在电脑打开并加载此会话");return;}
   if(studio.text(editor.getText().toString()).length()>32000){toast("单条消息最多 32000 字");return;}
   boolean fast="1".equals(ws.get("fast"+thread));String model=ws.get("model"+thread),effort=ws.get("effort"+thread);String s=editor.getText().toString(),id=thread,prev=turn,st=phase;int rev=version;Link l=link;
+  SharedPreferences journal=prefs;
+  String caption=title;
   String outgoing=studio.text(s);Composer c=composer;java.util.ArrayList<Composer.Part> parts=new java.util.ArrayList<>(c.files);
   long beforeSend=timeline==null||timeline.rows.isEmpty()?-1:timeline.rows.lastKey();
   PendingMessages queue=create?null:pendingFor(id);
@@ -302,28 +306,42 @@ public class Main extends Activity {
     JSONArray files=Transfers.upload(this,l,parts);
     JSONObject body=new JSONObject().put("id",id).put("model",model).put("effort",effort).put("fast",fast).put("project",create?id.substring(4):"").put("turn",prev).put("status",st).put("text",outgoing.trim().isEmpty()?"":outgoing).put("files",files);
     String hash=android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)),2);
-    String request=ws.get("receipt"+id);
+    String request=journal.getString("receipt"+id,"");
     if(!request.startsWith(hash))request=hash+UUID.randomUUID().toString();
-    ws.put("receipt"+id,request);body.put("request",request.substring(hash.length()));
+    body.put("request",request.substring(hash.length()));
+    String ticket=Workspace.obj("request",body.getString("request"),"title",caption,"at",System.currentTimeMillis()).toString();
+    if(!journal.edit().putString("receipt"+id,request).putString("check:"+id,ticket).commit())throw new java.io.IOException("storage");
     if(!parts.isEmpty())l.progress=p->h.post(()->{if(version==rev&&sending)status.setText(p<100?"上传附件 "+p+"%":"等待电脑确认…");});
     try{result=l.post(create?"/create":"/send",body);}
     catch(java.io.IOException transport){
      String reason=transport.getMessage();
-     if(reason!=null&&reason.startsWith("HTTP4"))throw transport;
+     if(reason!=null&&reason.startsWith("HTTP4")){
+      if("HTTP409".equals(reason)||"HTTP412".equals(reason)){
+       JSONObject check=l.post("/delivery",Workspace.obj("request",body.getString("request")));
+       if("pending".equals(check.optString("state")))throw new java.io.IOException("pendingReceipt");
+       if("delivered".equals(check.optString("state")))result=check;
+      }
+      if(result==null){journal.edit().remove("check:"+id).apply();throw transport;}
+     }else{
      h.post(()->{if(version==rev&&sending)status.setText("正在核对发送结果…");});
      result=confirmDelivery(l,body);
+     }
     }
     if(!(result.opt("turn") instanceof String)||result.getString("turn").isEmpty()||(create&&result.optString("id").isEmpty()))throw new java.io.IOException("no receipt");
-    ws.put("receipt"+id,"");
-   }catch(Exception e){String m=e.getMessage();error="pendingReceipt".equals(m)?"电脑已接收请求，结果尚未确认，请核对记录，勿重复发送。":"size".equals(m)?"附件合计不能超过 100 MiB":"empty".equals(m)?"不能发送空文件":"HTTP412".equals(m)?"请先在电脑核对会话是否已创建或加载。":"HTTP409".equals(m)?"会话状态已变化，请核对后发送。":"未确认送达，请先检查记录，避免重复发送。";}
+
+   }catch(Exception e){String m=e.getMessage();error="storage".equals(m)?"无法保存回执，已取消发送。":"pendingReceipt".equals(m)?"电脑已接收请求，结果尚未确认，请核对记录，勿重复发送。":"size".equals(m)?"附件合计不能超过 100 MiB":"empty".equals(m)?"不能发送空文件":"HTTP412".equals(m)?"请先在电脑核对会话是否已创建或加载。":"HTTP409".equals(m)?"会话状态已变化，请核对后发送。":"未确认送达，请先检查记录，避免重复发送。";}
    l.progress=null;JSONObject response=result;
-   String msg=error;h.post(()->{sending=false;if(msg==null&&prefs.getString("draft"+id,"").equals(s))prefs.edit().remove("draft"+id).apply();
+   String msg=error;h.post(()->{sending=false;if(msg==null){
+     SharedPreferences.Editor done=journal.edit().remove("check:"+id).remove("receipt"+id);
+     if(journal.getString("draft"+id,"").equals(s))done.remove("draft"+id);
+     done.apply();
+    }
     if(sent!=null){
      if(msg==null)sent.delivered=true;else queue.entries.remove(sent);
      if(timeline!=null&&timeline.receipts==queue)timeline.renderReceipts();
     }
     if(composer!=null)composer.state();if(version!=rev)return;if(msg!=null){Prompt errorBox=new Prompt(this).setTitle("发送未完成").setMessage(msg).setPositiveButton("知道了",null);
-     if(msg.startsWith("未确认")||msg.startsWith("电脑已接收"))errorBox.setNeutralButton("刷新记录",(d,i)->{if(version==rev)refresh();});
+     if(msg.startsWith("未确认")||msg.startsWith("电脑已接收"))errorBox.setNeutralButton("核对回执",(d,i)->{if(version==rev){refresh();ws.recover(id);}});
      if(create)status.setText(projectName);if(resumed)errorBox.show();}else{
        studio.quote("");studio.ack("已送达电脑");for(Composer.Part p:c.files)p.discard();c.files.clear();c.prediction="";c.render();
        if(editor.getText().toString().equals(s))editor.setText("");

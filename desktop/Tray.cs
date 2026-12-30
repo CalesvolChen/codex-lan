@@ -64,6 +64,7 @@ sealed class Tray : ApplicationContext {
     string state="";
     bool paused,testing,stopping,requestPair;
     volatile bool ready;
+    volatile string release="等待服务";
     DateTime retry=DateTime.MinValue,nextCheck=DateTime.MinValue;
     NotifyIcon icon=new NotifyIcon();
     Timer timer=new Timer();
@@ -110,9 +111,13 @@ sealed class Tray : ApplicationContext {
             WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,
             RedirectStandardOutput=true,RedirectStandardError=true
         };
+        if(!testing)using(var app=Process.GetProcessById(pid)){
+            var match=System.Text.RegularExpressions.Regex.Match(app.MainModule.FileName,@"OpenAI\.Codex_([0-9.]+)_");
+            if(match.Success)psi.EnvironmentVariables["CODEX_LAN_DESKTOP_VERSION"]=match.Groups[1].Value;
+        }
         var p=new Process{StartInfo=psi};
         p.OutputDataReceived+=(s,e)=>{
-            if(p==child && e.Data!=null && e.Data.StartsWith("Codex LAN ready"))ready=true;
+            if(p==child && e.Data!=null && e.Data.StartsWith("Codex LAN ready ")){release=e.Data.Split(' ')[3];ready=true;}
         };
         p.Start();child=p;owner=pid;
         p.BeginOutputReadLine();p.BeginErrorReadLine();
@@ -234,7 +239,7 @@ sealed class Tray : ApplicationContext {
             }
             devices.Enabled=devices.DropDownItems.Count>0;
         };
-        Item(menu,"连接诊断与版本",()=>MessageBox.Show("Codex LAN 1.3.0  ·  "+Address()+":"+Port()+Environment.NewLine+info.Text+Environment.NewLine+"Codex PID "+owner+"  ·  "+(ready?"服务就绪":"服务未连接"),Name));
+        Item(menu,"连接诊断与版本",()=>MessageBox.Show("Codex LAN "+release+"  ·  "+Address()+":"+Port()+Environment.NewLine+info.Text+Environment.NewLine+"Codex PID "+owner+"  ·  "+(ready?"服务就绪":"服务未连接"),Name));
         Item(menu,"取消当前配对码",()=>Send("cancel"));
         pause=Item(menu,"暂停服务",()=>{
             paused=!paused;pause.Text=paused?"恢复服务":"暂停服务";retry=nextCheck=DateTime.MinValue;Tick();

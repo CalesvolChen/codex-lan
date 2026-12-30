@@ -7,7 +7,7 @@ if(!$Sdk){$Sdk="$env:LOCALAPPDATA\Android\Sdk"}
 if(!(Test-Path -LiteralPath "$Sdk\platforms\android-36\android.jar")){throw 'Set ANDROID_HOME or pass -Sdk with Android Platform 36 installed.'}
 $bt="$Sdk\build-tools\36.0.0"
 $jar="$Sdk\platforms\android-36\android.jar"
-$b="work\build"
+$b="work\build-$PID"
 New-Item -Force -ItemType Directory "$b\classes",dist,"$env:LOCALAPPDATA\CodexLAN"|Out-Null
 function Invoke-BuildStep($exe){ & $exe @args; if($LASTEXITCODE){throw "Failed $exe"}}
 Invoke-BuildStep "$bt\aapt2.exe" compile --dir android/res -o "$b\res.zip"
@@ -23,5 +23,11 @@ if(!(Test-Path $key)){
  [IO.File]::WriteAllText($pw,[Guid]::NewGuid().ToString('N'))
  Invoke-BuildStep keytool -genkeypair -keystore $key '-storepass:file' $pw -alias lan -keyalg RSA -keysize 3072 -dname 'CN=Codex LAN local' -validity 10000
 }
-Invoke-BuildStep "$bt\apksigner.bat" sign --ks $key --ks-pass "file:$pw" --v4-signing-enabled false --out dist/Codex-LAN.apk "$b\aligned.apk"
-Invoke-BuildStep "$bt\apksigner.bat" verify dist/Codex-LAN.apk
+Invoke-BuildStep "$bt\apksigner.bat" sign --ks $key --ks-pass "file:$pw" --v4-signing-enabled false --out "$b/Codex-LAN.apk" "$b\aligned.apk"
+Invoke-BuildStep "$bt\apksigner.bat" verify "$b/Codex-LAN.apk"
+$manifest=([xml](Get-Content android/AndroidManifest.xml -Raw)).manifest
+$package=(& "$bt\aapt2.exe" dump badging "$b/Codex-LAN.apk")[0]
+if($LASTEXITCODE -or !$package.Contains("versionCode='$($manifest.versionCode)'") -or !$package.Contains("versionName='$($manifest.versionName)'")){throw 'APK version mismatch'}
+"$($manifest.versionName) $($manifest.versionCode) $((Get-FileHash "$b/Codex-LAN.apk").Hash)" | Set-Content dist/Codex-LAN.sha256 -Encoding ascii
+Move-Item -LiteralPath "$b/Codex-LAN.apk" -Destination dist/Codex-LAN.apk -Force
+Write-Output "Build intermediates: $b"

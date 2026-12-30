@@ -25,7 +25,9 @@ import {overview,activity,liveState,withQuestion,displayActivity} from './overvi
 import {describe,resolveReview} from './reviews.mjs';
 import {call,follow} from './bridge.mjs';
 import {createInterface} from 'node:readline';
+import {release,verifiedApk,schema,missing,deliveries} from './health.mjs';
 process.chdir(import.meta.dirname);
+const build=release(fs.readFileSync('../android/AndroidManifest.xml','utf8'));
 const test=process.argv.includes('--test');
 const managed=process.argv.includes('--tray');
 const fixture=process.env.CODEX_LAN_TEST_THREAD||'sandbox-empty';
@@ -50,6 +52,7 @@ const key=fs.readFileSync(pem);
 const pin=hash(new X509Certificate(key).raw);
 const record=new DatabaseSync(file('receipts.sqlite'));
 record.exec('CREATE TABLE IF NOT EXISTS sent (id TEXT PRIMARY KEY,stamp TEXT,result TEXT)');
+const delivery=deliveries(record);
 const desk=workspace(record),seen=new Map();
 record.exec("CREATE TABLE IF NOT EXISTS branches(child TEXT PRIMARY KEY, source TEXT, target TEXT)");
 const origin=id=>record.prepare("SELECT source,target FROM branches WHERE child=?").get(id);
@@ -76,18 +79,21 @@ function db(name,fn){
  const d=new DatabaseSync(join(homedir(),'.codex',name+'.sqlite'),{readOnly:true,timeout:300});
  try{d.exec('PRAGMA query_only=ON');return fn(d)}finally{d.close()}
 }
-let identity,until=0,pending;
+let issue="",storage=false,identity,until=0,pending;
 async function identify(force=false){
  if(test)return true;
  if(!force&&Date.now()<until)return !!identity;
  if(pending)return pending;
+ storage=schema(db);
+ issue='桌面接口不可用，请检查登录和桌面版本';
  pending=call(null,null,{identity:true}).then(i=>{
   if(!i.account||!i.user)throw Error('incompatible');
+  issue='桌面账号与绑定不符或尚未绑定';
   const current=hash(JSON.stringify([i.account,i.user]));
   const anchor=file('account.sha256');
   if(i.compatible&&!fs.existsSync(anchor))fs.writeFileSync(anchor,current,{flag:'wx'});
   if(fs.readFileSync(anchor,'utf8')!==current)throw Error('account changed');
-  identity=i;until=Date.now()+2500;return true;
+  issue="";identity=i;until=Date.now()+2500;return true;
  }).catch(()=>{identity=null;until=Date.now()+1500;return false}).finally(()=>pending=null);
  return pending
 }
@@ -151,7 +157,7 @@ async function markRead(rows){
 const watch=watcher(async()=>{if(!await identify())throw Error('offline');return withReadState(await overview(db,threads()))});
 const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
  async state(id){
-  if(!await identify())return null;
+  if(!await identify()||!storage||!identity?.compatible)return null;
   const t=threads().find(t=>t.id===id);if(!t)return null;
   const cur=db('thread_history_1',d=>latest(d,id));
   const live=await liveState(threads().map(x=>x.id));if(!live)return null;
@@ -159,14 +165,14 @@ const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
   return {...cur,activity:a}
  },
  async deliver(id,turn,item){
-  if(!await identify(true)||!identity?.compatible||!devices.has(item.owner))throw Error('device');
+  if(!await identify(true)||!storage||!identity?.compatible||!devices.has(item.owner))throw Error('device');
   const cur=db('thread_history_1',d=>latest(d,id));
   if(cur.turn!==turn||cur.status==='inProgress')throw Error('stale');
   const target=threads().find(x=>x.id===id);if(!target)throw Error('missing thread');
   if(item.text.includes("【技能·")||item.text.includes("【插件·"))throw Error('direct mentions only');
   return call(id,turn,{text:item.text,items:[],...settings(item),queued:true})
  }});
-if(!test)setInterval(()=>jobs.tick().catch(()=>{}),1800).unref();
+if(!test)setInterval(()=>jobs.tick().catch(()=>console.error('Queue storage unavailable')),1800).unref();
 async function pack(device,b,cwd){
  const input=await expandMentions(b.text,cwd.replace(/^\\\\\?\\/,''),device.review,call);
  const packed=b.files?.some(f=>f.digest)?await assemble(root,device.id,input.text,b.files):prepare(root,input.text,b.files);
@@ -216,9 +222,32 @@ async function route(q,b,reply,r){
  if(q.url==='/unpair'){devices.remove(device.id);return reply(200,{removed:true})}
  if(typeof b!=='object'||!b)return reply(400);
  const known=await identify(q.url==='/mark'&&b.key==='pin'||['/archive','/quota','/create','/send','/control','/answer','/decision','/project'].includes(q.url));
- if(q.url==='/info')return reply(200,{version:'1.5.35',code:63,defaultModel:defaultModel(),features:identity?.features||[],readonly:!known||identity?.compatible===false,models:models(),review:canReview(),connected:known&&!!await liveState(threads().map(t=>t.id)),compatible:known&&identity?.compatible!==false});
+ if(q.url==='/apk'&&!test){
+  const apk=verifiedApk(build);
+  return apk?reply(200,{data:apk.toString('base64')}):reply(412);
+ }
+ if(q.url==='/info'){
+  const features=identity?.features||[],apk=!!verifiedApk(build);
+  const compatible=known&&storage&&!!identity?.compatible;
+  let connected=false;
+  try{connected=known&&storage&&!!await liveState(threads().map(t=>t.id))}catch{}
+  const issues=[issue,!storage&&'会话数据库不可用或结构不兼容',known&&!connected&&'实时状态不可用',
+   known&&missing(features).length&&('缺少接口 · '+missing(features).join('、')),!apk&&'安装包未构建或校验失败'].filter(Boolean);
+  return reply(200,{...build,code:apk?build.code:0,desktop:process.env.CODEX_LAN_DESKTOP_VERSION||'未知',issues,
+   defaultModel:defaultModel(),features,readonly:!compatible,models:models(),review:canReview(),connected,compatible});
+ }
  if(!known)return reply(412);
- if(identity?.compatible===false&&!['/list','/history','/tasks','/media','/text','/attachments','/files','/find','/branches'].includes(q.url))return reply(412);
+ if(q.url==='/delivery'){
+  if(typeof b.request!=='string'||!/^[-a-f0-9]{36}$/.test(b.request))return reply(400);
+  return reply(200,delivery.status(b.request,device.id));
+ }
+ if(!test&&q.url!=='/receipt'){
+  if(!storage)return reply(412);
+  const need=({'/create':'create','/dictate':'dictate','/answer':'answer','/decision':'review'})[q.url]||
+    (q.url==='/control'&&b.action==='stop'?'stop':null);
+  if(need&&!identity.features.includes(need))return reply(412);
+  if(!identity.compatible&&!['/list','/history','/tasks','/media','/text','/attachments','/files','/find','/branches'].includes(q.url))return reply(412);
+ }
  if(q.url==='/receipt'){
   if(typeof b.request!=='string'||!/^[-a-f0-9]{36}$/.test(b.request)||!validMessage(b))return reply(400);
   return reply(200,receipt(b));
@@ -261,7 +290,7 @@ async function route(q,b,reply,r){
   }finally{if(feeds.get(device.id)===r)feeds.delete(device.id);r.end()}
   return
  }
- if(!test&&q.url==='/apk')return reply(200,{data:fs.readFileSync('../dist/Codex-LAN.apk').toString('base64')});
+
  if(q.url==='/watch'){
   if(waiting.has(device.id)||waiting.size>=8)return reply(429);
   const socket=q.socket;
@@ -307,7 +336,7 @@ async function route(q,b,reply,r){
   if(old)return old.stamp===stamp&&old.result?reply(200,JSON.parse(old.result)):reply(409);
   if(general)fs.mkdirSync(project.rootPaths[0],{recursive:true});
   const prompt={...settings(b.model?b:defaultModel()),...await pack(device,b,project.rootPaths[0])};
-  record.prepare('INSERT INTO sent VALUES (?,?,NULL)').run(b.request,stamp);
+  delivery.begin(b.request,stamp,device.id,true);
   const result=await call({create:project.id,general,roots:project.rootPaths},null,prompt);
   if(!result.id||!result.turn)return reply(412);
   const data={id:result.id,turn:result.turn,model:prompt.model,effort:prompt.reasoningEffort};
@@ -327,7 +356,9 @@ async function route(q,b,reply,r){
    test?null:call(null,null,{threadPins:true}).catch(()=>null)]);
   const data=await withReadState(page);
   const order=new Map(pins?.ids?.map((id,i)=>[id,i]));
+  const paused=jobs.issues();
   for(const t of data.threads){
+   if(paused.has(t.id))t.queueIssue=paused.get(t.id);
    t.pin=!t.archived&&order.has(t.id);
    if(t.pin)t.threadPinOrder??=100000+order.get(t.id);
    else delete t.threadPinOrder;
@@ -391,7 +422,7 @@ async function route(q,b,reply,r){
   claimed.add(b.id);
   try{
    record.prepare('INSERT INTO sent VALUES (?,?,NULL)').run(key,stamp);
-   if(!await identify(true)||!identity?.compatible||!canReview())return reply(412);
+   if(!await identify(true)||!storage||!identity?.compatible||!canReview())return reply(412);
    const live=await liveState(threads().map(t=>t.id));
    if(!live||!canReview())return reply(412);
    const idle=db('thread_history_1',d=>{
@@ -563,13 +594,13 @@ async function route(q,b,reply,r){
    page.replyReady=page.activity==='idle';
   }
   page.live=!!live;
-  page.canReview=canReview();
+  page.canReview=canReview()&&!!identity?.features.includes('review');
   if(page.canReview&&['approval','input'].includes(page.activity)){
    const result=await call(b.id,null,null,{});
    page.reviews=(result.pending||[]).map(describe);
    if(page.reviews.length)page.activity='approval';
   }
-  if(page.activity==='input'&&page.live){
+  if(page.activity==='input'&&page.live&&identity?.features.includes('answer')){
    const {q:pending}=await currentQuestion(b.id);
    if(pending&&pending.turn===page.turn&&!record.prepare('SELECT id FROM sent WHERE id=?').get('answer:'+pending.key)){
     page.form={key:pending.key,turn:pending.turn,questions:pending.questions};
@@ -593,7 +624,7 @@ async function route(q,b,reply,r){
  claimed.add(b.id);
  try{
   const prompt={...settings(b),...await pack(device,b,target.cwd)};
-  record.prepare('INSERT INTO sent VALUES (?,?,NULL)').run(b.request,stamp);
+  delivery.begin(b.request,stamp,device.id,false);
   const sent=await call(b.id,b.turn,prompt);
   if(!sent.turn)return reply(412);
   record.prepare('UPDATE sent SET result=? WHERE id=?').run(sent.turn,b.request);
@@ -653,7 +684,7 @@ server.listen(port,addr,()=>{
   // A closed private pipe means the owning tray has exited.
   control.on('close',()=>{server.close();clearCode();record.close();process.exit(0)});
  }else if(!devices.count||process.argv.includes('--pair'))pair();else clearCode();
- console.log('Codex LAN ready',addr,port);
+ console.log('Codex LAN ready',build.version,addr,port);
 });
 
 
