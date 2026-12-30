@@ -12,7 +12,7 @@ final class ActionSheet {
  static void position(Main a,Window window,View box,android.graphics.Rect origin,float ratio,boolean tall,int maxWidth){
   android.graphics.Rect frame=new android.graphics.Rect();a.frame.getWindowVisibleDisplayFrame(frame);
   int pad=a.dp(8),gap=a.dp(6);
-  int width=Math.max(1,Math.min(frame.width()-2*pad,a.dp(maxWidth<=380?292:Math.min(maxWidth,368))));
+  int width=Math.max(1,Math.min(frame.width()-2*pad,a.dp(Math.min(maxWidth,maxWidth<=380?292:368))));
   int limit=Math.max(1,(int)(frame.height()*ratio));
   box.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
     View.MeasureSpec.makeMeasureSpec(limit,tall?View.MeasureSpec.EXACTLY:View.MeasureSpec.AT_MOST));

@@ -312,7 +312,7 @@ final class Workspace {
  }
  void stop(){
   String id=a.thread,turn=a.turn;
-  new Prompt(a).setMessage("停止「"+a.title+"」的当前轮次？")
+  new Prompt(a).setTitle("")
    .setPositiveButton("停止当前轮次",(d,i)->api("/control",obj("id",id,"turn",turn,"action","stop"),r->a.refresh()))
    .setNegativeButton("取消",null).show();
  }

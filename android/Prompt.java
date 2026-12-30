@@ -74,6 +74,8 @@ final class Prompt {
    a.add(b,button,-1,-2);
   }
   panel.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-  panel.showBody(b,dismissOnOutside,compact?380:520,.16f);return panel;
+  boolean actionsOnly=title.isEmpty()&&content==null&&message.length()==0;
+  if(actionsOnly)a.pad(panel.box,8,7);
+  panel.showBody(b,dismissOnOutside,actionsOnly?212:compact?380:520,.16f);return panel;
  }
 }
