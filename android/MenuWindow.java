@@ -40,6 +40,18 @@ final class MenuWindow extends Dialog {
   Window w=getWindow();w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
   // Keep the native window fixed. Only the menu columns change size.
   w.setLayout(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT);
+  // A full-size floating window otherwise gives the gesture bar a black backdrop.
+  w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+  w.setNavigationBarColor(Color.TRANSPARENT);
+  w.setNavigationBarDividerColor(Color.TRANSPARENT);
+  if(android.os.Build.VERSION.SDK_INT>=29)w.setNavigationBarContrastEnforced(false);
+  if(android.os.Build.VERSION.SDK_INT>=30){
+   int light=WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+   w.getInsetsController().setSystemBarsAppearance(Main.dark?0:light,light);
+  }else if(!Main.dark){
+   View decor=w.getDecorView();
+   decor.setSystemUiVisibility(decor.getSystemUiVisibility()|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+  }
   w.setDimAmount(.08f);w.setWindowAnimations(0);w.setGravity(Gravity.TOP|Gravity.LEFT);
   if(!a.ws.get("lock").isEmpty())w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   setCanceledOnTouchOutside(true);
