@@ -14,9 +14,10 @@ export function reflectDraft(id,{draft,previous,observe}){
   const c=p?.editor?.composerController;
   if(c?.view?.dom===el)controller=c;
  }
- if(!matched||!controller)return {status:'away'};
+ if(!matched)return {status:'unsupported'};
+ if(!controller||typeof controller.getPlainText!=='function'||typeof controller.setText!=='function'||typeof controller.setExternalDraft!=='function')return {status:'unsupported'};
  const c=controller,v=c.view;
- if(v.isDestroyed||!v.editable||v.composing||c.pendingSubmit||c.dictation?.active||typeof c.setExternalDraft!=='function')return {status:'busy'};
+ if(v.isDestroyed||!v.editable||v.composing||c.pendingSubmit||c.dictation?.active)return {status:'busy'};
  const plain=()=>{
   let ok=true;
   v.state.doc.descendants(n=>{if(!['paragraph','text','hard_break'].includes(n.type.name)||n.marks.length)ok=false});
@@ -43,7 +44,16 @@ export function reflectDraft(id,{draft,previous,observe}){
 
 // Only an opted-in desktop with a paired reader in this thread can start a link.
 export function composerSync({exchange,reflect,allowed,now=Date.now}){
- const links=new Map();
+ const links=new Map(),warnings=new Map();
+ function warning(id){
+  const w=warnings.get(id);
+  if(w&&w.until>now())return w.kind;
+  warnings.delete(id);return '';
+ }
+ function warn(id,kind){
+  if(warnings.size>=32)warnings.delete(warnings.keys().next().value);
+  warnings.set(id,{kind,until:now()+12000});
+ }
  let busy=false;
  function opened(id,owner,row){
   const old=links.get(id);
@@ -71,7 +81,15 @@ export function composerSync({exchange,reflect,allowed,now=Date.now}){
     if(periodic&&now()<s.next)continue;
     s.next=now()+(now()>s.activeUntil||s.away?950:0);
     if(now()>s.until||!allowed(s.owner,id)||exchange(id,{}).rev!==s.rev){links.delete(id);continue}
-    const result=await reflect(id,s);
+    let result;
+    try{result=await reflect(id,s)}catch{result={status:'offline'}}
+    if(result?.error)result={status:'unsupported'};
+    if(['unsupported','offline','blocked'].includes(result.status)){
+     warn(id,result.status);s.next=now()+2000;delete s.candidate;
+     if(result.status==='blocked'&&links.get(id)===s)links.delete(id);
+     continue;
+    }
+    if(result.status==='ok'||result.status==='edited')warnings.delete(id);
     s.away=result.status==='away';
     const current=links.get(id);
     if(!current)continue;
@@ -87,10 +105,10 @@ export function composerSync({exchange,reflect,allowed,now=Date.now}){
      const row=exchange(id,{rev:s.rev,draft:result.value});
      if(!row||row.conflict||!row.draft)links.delete(id);
      else {changed(id,s.owner,row);links.get(id).previous=row.draft}
-    }else if(result.status==='blocked'||result.status==='away'&&s.previous!==null)links.delete(id);
+    }else if(result.status==='away'&&s.previous!==null)links.delete(id);
     else delete s.candidate;
    }
   }finally{busy=false}
  }
- return {changed,opened,tick};
+ return {changed,opened,tick,warning,unsupported:()=>[...warnings.keys()].some(id=>warning(id)==='unsupported')};
 }

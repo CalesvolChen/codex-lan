@@ -15,7 +15,7 @@ public final class LanRoutes extends Application {
  public void onCreate(){
   super.onCreate();app=this;cm=getSystemService(ConnectivityManager.class);
   try{cm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback(){
-   public void onAvailable(Network n){changed();}
+   public void onAvailable(Network n){changed();Watch.networkAvailable();}
    public void onLost(Network n){changed();}
    public void onLinkPropertiesChanged(Network n,LinkProperties p){changed();}
   });}catch(RuntimeException ignored){} // polling still selects a route per connection
@@ -25,7 +25,9 @@ public final class LanRoutes extends Application {
   generation++;
   fallback.clear();
   Main a=Watch.front;
-  if(a!=null)a.h.post(()->{if(Watch.front==a&&a.resumed)a.refresh();});
+  if(a!=null){
+   a.h.removeCallbacks(a.routeRefresh);a.h.postDelayed(a.routeRefresh,300);
+  }
  }
  static boolean vpn(){
   if(cm==null)return false;

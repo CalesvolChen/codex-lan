@@ -62,3 +62,13 @@ test('desktop observation cannot overwrite divergent drafts or a newer mobile re
  x.open();await x.tick();await x.tick();assert.equal(x.text,'pc');assert.equal(x.value,'tablet');
  x.text='tablet';x.open();await x.tick();x.text='both';await x.tick();await x.tick();assert.equal(x.value,'both');
 });
+
+test('incompatible editor and transport errors are visible and recover',async()=>{
+ let status='unsupported';
+ const link=composerSync({allowed:()=>true,exchange:()=>({rev:1,draft:'a'}),
+  reflect:()=>{if(status==='offline')throw Error('offline');return {status,value:'a'}}});
+ link.changed('a','phone',{rev:1,draft:'a'});
+ await link.tick();assert.equal(link.unsupported(),true);
+ status='offline';await link.tick();assert.equal(link.warning('a'),'offline');
+ status='ok';await link.tick();assert.equal(link.warning('a'),'');assert.equal(link.unsupported(),false);
+});

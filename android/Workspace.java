@@ -405,7 +405,7 @@ final class Workspace {
    Prompt dialog=new Prompt(a).setTitle("核对发送结果").setMessage(message+" 草稿保留，不会自动重发。");
    dialog.setPositiveButton(ok?"确认已送达":"已人工核对",(d,i)->{
     Runnable clear=()->{if(ticket.equals(get(key))){
-     a.prefs.edit().remove(key).remove("receipt"+id).apply();a.toast("已移出待核实列表，未发送消息");
+     a.prefs.edit().remove(key).remove("receipt"+id).apply();a.toast(ok?"已确认送达，未重复发送":"已移出待核实列表，未发送消息");if(id.equals(a.thread))a.signal();
     }};
     if(ok)clear.run();else confirm("移除待核实标记？原任务仍可能执行，再次发送可能重复。",clear);
    });

@@ -167,7 +167,7 @@ public final class Watch extends Service {
   if(id.equals(visible)||prefs.getBoolean("mute:"+o.optString("projectKey"),false)||kind.equals("done")&&prefs.getBoolean("urgentOnly",false))return;
   NotificationChannel channel=nm.getNotificationChannel(kind);
   if(channel!=null&&channel.getImportance()==0)return;
-  if(!claim(prefs,o,reminder)||stopped||id.equals(visible))return;
+  if(!nm.areNotificationsEnabled()||!claim(prefs,o,reminder)||stopped||id.equals(visible)||prefs!=Workspace.current(this))return;
   String label=labels[Arrays.asList(kinds).indexOf(kind)];
   try{
    JSONArray log=new JSONArray().put(new JSONObject(o.toString()).put("label",label).put("when",new java.text.SimpleDateFormat("MM/dd HH:mm",Locale.CHINA).format(new Date())));
@@ -261,7 +261,12 @@ public final class Watch extends Service {
   if(a!=null&&a.prefs==prefs)a.h.post(()->{if(front==a&&a.resumed&&a.prefs==prefs){a.handoff.hint(changes);a.signal();}});
  }
  int failures;
+ static volatile Watch runningService;
  final Object retryLock=new Object();
+ static void networkAvailable(){
+  Watch service=runningService;
+  if(service!=null)synchronized(service.retryLock){service.retryLock.notifyAll();}
+ }
  final BroadcastReceiver wake=new BroadcastReceiver(){
   public void onReceive(Context c,Intent intent){
    synchronized(retryLock){retryLock.notifyAll();}
@@ -294,6 +299,7 @@ public final class Watch extends Service {
     if("HTTP401".equals(e.getMessage())){
      prefs.edit().remove(SNAP).putBoolean(ENABLED,false).apply();nm.cancelAll();stopSelf();return;
     }
+    prefs.edit().remove("heartbeat").apply();
     failures=Math.min(6,failures+1);
     android.util.Log.i("LanWatch","retry "+failures+" "+e.getClass().getSimpleName());
     if(failures>=2){
@@ -316,7 +322,7 @@ public final class Watch extends Service {
    }
   }
   registerReceiver(wake,new IntentFilter(Intent.ACTION_USER_PRESENT));
-  worker=new Thread(this::runWatch,"LanWatch");worker.start();
+  runningService=this;worker=new Thread(this::runWatch,"LanWatch");worker.start();
  }
  public int onStartCommand(Intent i,int flags,int startId){
   if(startId>1&&prefs==Workspace.current(this)&&prefs.getBoolean(ENABLED,false)){
@@ -324,6 +330,6 @@ public final class Watch extends Service {
   }
   return START_STICKY;
  }
- public void onDestroy(){stopped=true;unregisterReceiver(wake);if(worker!=null)worker.interrupt();super.onDestroy();}
+ public void onDestroy(){stopped=true;if(runningService==this)runningService=null;unregisterReceiver(wake);if(worker!=null)worker.interrupt();super.onDestroy();}
  public IBinder onBind(Intent intent){return null;}
 }

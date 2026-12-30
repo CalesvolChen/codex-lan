@@ -37,7 +37,8 @@ final class Prompt {
    TextView button=a.button(names[index],index==0?danger?a.ui.danger:INK:index==2?LIGHT:0,index==0?WHITE:danger?a.ui.danger:INK,()->{
     panel.dismiss();if(actions[index]!=null)actions[index].onClick(panel,-1-index);
    });
-   a.add(b,button,-1,48);a.gap(b,5);
+   button.setMinHeight(a.dp(48));button.setMaxLines(2);button.setGravity(Gravity.CENTER);
+   a.pad(button,12,10);a.add(b,button,-1,-2);a.gap(b,6);
   }
   panel.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
   panel.showBody(b,false);return panel;

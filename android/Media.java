@@ -268,12 +268,34 @@ final class Media {
   int rev=a.version;Link connection=a.link;
   TextView detail=a.txt(name,15,a.GREY,false);
   boolean chunked=route.equals("/media");
-  Prompt prompt=new Prompt(a).setTitle("正在下载").setView(detail).setNegativeButton("取消下载",null);
-  if(chunked)prompt.setNeutralButton("暂停并稍后续传",null);
+  boolean head=chunked&&preview&&TextHead.supported(name)&&b.optLong("size")>524288;
+  if(head)detail.setText(name+"\n"+android.text.format.Formatter.formatShortFileSize(a,b.optLong("size"))+" · 只读取开头");
+  Prompt prompt=new Prompt(a).setTitle(head?"正在读取预览":preview?"正在加载文件":"正在下载").setView(detail).setNegativeButton(head?"取消":"取消下载",null);
+  if(chunked&&!head)prompt.setNeutralButton("暂停并稍后续传",null);
   Panel progress=prompt.show();
   if(progress==null)return;
-  Transit.Job job=chunked?a.transit.new Job(name,b.optString("id",a.thread),b,false):null;
+  Transit.Job job=chunked&&!head?a.transit.new Job(name,b.optString("id",a.thread),b,false):null;
   worker.execute(()->{try{Link l=new Link(connection.base,connection.pin);l.token=connection.token;
+   if(head){
+    JSONObject first=l.post("/media",new JSONObject(b.toString()).put("offset",0));
+    byte[] data=android.util.Base64.decode(first.getString("data"),0);
+    if(data.length!=Math.min(first.getLong("size"),524288L)||!Transfers.hash(data).equals(first.getString("check")))throw new IOException("chunk");
+    String text=TextHead.decode(data);
+    a.h.post(()->{
+     if(!progress.isShowing())return;
+     progress.dismiss();if(rev!=a.version||!a.resumed||a.ws.locked)return;
+     close();Dialog d=previewDialog=new Dialog(a,a.dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+     LinearLayout box=a.box(true);box.setBackgroundColor(a.WHITE);a.pad(box,12,32);
+     LinearLayout bar=a.box(false);a.add(bar,a.ui.action("back","返回",23,a.INK,d::dismiss),44,44);
+     TextView title=a.txt(name,15,a.INK,true);a.one(title);a.fill(bar,title);
+     a.add(bar,a.button("保存全文",a.INK,a.WHITE,()->{d.dismiss();fetch(route,b,name,false);}),-2,46);
+     box.addView(bar);box.addView(a.txt("仅预览开头 · 保存后可查看完整文件",13,a.GREY,false));
+     new TextPreview(a,box,text,false);
+     if(!a.ws.get("lock").isEmpty())d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+     d.setContentView(box);d.show();
+    });
+    return;
+   }
    long start=System.currentTimeMillis();int[] first={-1};
    l.progress=p->{if(first[0]<0)first[0]=p;long ms=Math.max(1,System.currentTimeMillis()-start);long speed=b.optLong("size")*10L*(p-first[0])/ms;
     String extra=speed>0?"\n约 "+android.text.format.Formatter.formatShortFileSize(a,speed)+"/s  ·  剩余 "+(100-p)*ms/1000/Math.max(1,p-first[0])+" 秒":"";
@@ -292,7 +314,7 @@ final class Media {
    }
    byte[] data=bytes(l,route,b);
    a.h.post(()->{if(!progress.isShowing())return;progress.dismiss();if(rev==a.version&&a.resumed&&!a.ws.locked){if(preview)preview(data,name,0);else save(name,data);}});
-  }catch(Exception e){if(job!=null&&a.transit.active.contains(job))job.finish(progress.isShowing()?"下载失败":"已中断");a.h.post(()->{if(!progress.isShowing())return;progress.dismiss();if(rev==a.version&&a.resumed)a.ws.confirm("下载失败，重试？",()->fetch(route,b,name,preview));});}});
+  }catch(Exception e){if(job!=null&&a.transit.active.contains(job))job.finish(progress.isShowing()?"下载失败":"已中断");a.h.post(()->{if(!progress.isShowing())return;progress.dismiss();if(rev==a.version&&a.resumed)new Prompt(a).setTitle(preview?"预览加载失败":"下载失败").setMessage("请检查电脑连接和文件是否仍然可用。").setPositiveButton("重试",(d,i)->fetch(route,b,name,preview,images)).setNegativeButton("取消",null).show();});}});
  }
  void save(String name,byte[] bytes){
   pending=bytes;
@@ -367,13 +389,13 @@ final class Media {
     }
    }else if(n.endsWith(".md")&&bytes.length<150000){
     new TextPreview(a,box,new String(bytes,java.nio.charset.StandardCharsets.UTF_8),true);
-   }else if(n.matches(".*\\.(txt|md|json|java|ts|js|py|html|csv|xml|css|kt|cs|rs|go|mjs|jsx|tsx|vue|swift|cpp|hpp|c|h|sql|yaml|yml|ps1|sh|toml|gradle|dart|bat|cmd)")){
-    String text=new String(bytes,0,Math.min(bytes.length,150000),java.nio.charset.StandardCharsets.UTF_8);
+   }else if(TextHead.supported(name)){
+    String text=TextHead.decode(bytes);
     new TextPreview(a,box,text+(bytes.length>150000?"\n…保存查看全文":""),false);
    }else if(n.endsWith(".docx")||n.endsWith(".xlsx")||n.endsWith(".pptx")){
     a.add(box,a.button("用其他应用打开",a.LIGHT,a.INK,()->external(bytes,name)),-1,54);
    }else throw new IOException();
-  }catch(Exception e){box.addView(a.txt("无法预览，请保存后打开",15,a.GREY,false));}
+  }catch(Exception e){box.addView(a.txt("此文件无法直接预览",15,a.GREY,false));a.add(box,a.button("保存到本机",a.LIGHT,a.INK,()->save(name,bytes)),-1,48);}
   if(!a.ws.get("lock").isEmpty())d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   d.setContentView(box);d.show();
  }

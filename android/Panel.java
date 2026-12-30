@@ -15,7 +15,9 @@ final class Panel extends Dialog {
   box=a.box(true);box.setBackground(a.bg(WHITE,28));a.pad(box,12,10);
   top=a.box(true);top.setGravity(Gravity.CENTER_HORIZONTAL);
   if(!a.tablet.desktop()){View grip=new View(a);grip.setBackground(a.bg(a.ui.mix(WHITE,INK,.19f),2));a.add(top,grip,36,4);a.gap(top,6);}
-  header=a.box(false);a.space(header,10);a.fill(header,a.ui.heading(title,20));
+  header=a.box(false);a.space(header,10);
+  TextView label=a.ui.heading(title,20);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  label.setContentDescription(title);a.fill(header,label);
   close=a.ui.action("clear","关闭",21,INK,this::cancel);a.add(header,close,44,44);
   a.add(top,header,-1,-2);box.addView(top);a.gap(box,6);
  }

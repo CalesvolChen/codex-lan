@@ -67,6 +67,7 @@ def inspect():
 
     tabs = {t: one(t) for t in ("全部", "最近", "任务")}
     a, b, c = tabs.values()
+    require(any(box(n)[3] <= a[1] for n in labels("会话")), "Missing shared conversation heading")
     require(a[2] <= b[0] and b[2] <= c[0] and a[1] == b[1] == c[1], "Overlapping tabs")
     x, y, r, bottom = one("新对话")
     if tablet:

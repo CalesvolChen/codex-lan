@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
 import {queue} from '../desktop/queue.mjs';
-import {coordination,machine,historyDelta} from '../desktop/coordination.mjs';
+import {coordination,machine,historyDelta,sentDraft,alerts} from '../desktop/coordination.mjs';
 import {watcher} from '../desktop/watch.mjs';
 function fixture(){
  const db=new DatabaseSync(':memory:');
@@ -93,4 +93,31 @@ test('draft change during initial snapshot is retained',async()=>{
  const pending=watch('',()=>true);
  watch.handoff('one',4);
  assert.equal((await pending).rows[0].handoff,4);
+});
+
+test('confirmed send clears only the captured revision, not later typing',()=>{
+ const sync=fixture();
+ sync.exchange('t',{rev:0,draft:'hello'});
+ assert.equal(sentDraft(sync,'t','other',1),null);
+ assert.equal(sentDraft(sync,'t','hello',0),null);
+ const delivered=sentDraft(sync,'t','hello',1);
+ assert.equal(sync.exchange('t',{}).draft,'hello');
+ sync.exchange('t',{rev:1,draft:'next'});
+ assert.equal(delivered(),null);
+ assert.equal(sync.exchange('t',{}).draft,'next');
+ sync.exchange('t',{rev:2,draft:'hello'});
+ assert.equal(delivered(),null);
+ const ok=sentDraft(sync,'t','hello',3);
+ assert.equal(ok().draft,'');
+ assert.equal(ok(),null);
+});
+test('three devices claim one notification and one separate reminder',async()=>{
+ const db=new DatabaseSync(':memory:');
+ const a=alerts(db),event={id:'one',state:'turn|input',progressAt:123};
+ a.preference('away',true);
+ for(const reminder of [false,true]){
+  const results=await Promise.all(['phone','pad','other'].map(device=>a.claim(device,{...event,reminder},()=>false)));
+  assert.equal(results.filter(x=>x.show).length,1);
+ }
+ db.close();
 });

@@ -32,7 +32,7 @@ final class SideList extends TabSwipe {
   if(all==null)return;
   paintTab(all,view.isEmpty());paintTab(recent,view.equals("recent"));paintTab(tasks,view.equals("tasks"));
   taskOptions.setVisibility(view.equals("tasks")?VISIBLE:GONE);
-  heading.setText(view.equals("tasks")?"任务中心":archived()?"已归档":view.equals("unread")?"未读":"会话");
+  heading.setText(archived()?"已归档":view.equals("unread")?"未读":"会话");
  }
  void filter(String kind){
   if(view.equals(kind)){sc.smoothScrollTo(0,0);return;}

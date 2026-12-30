@@ -23,6 +23,18 @@ import fs from 'node:fs';
 import {execFile} from 'node:child_process';
 import {join} from 'node:path';
 
+// Capture before dispatch. A late receipt must never erase a newer edit, even
+// if the text was edited and then changed back during delivery.
+export function sentDraft(sync,id,text,revision){
+ if(!text||!Number.isSafeInteger(revision))return null;
+ const row=sync.exchange(id,{});
+ if(row.rev!==revision||row.draft!==text)return null;
+ return ()=>{
+  const cleared=sync.exchange(id,{rev:revision,draft:''});
+  return cleared&&!cleared.conflict?cleared:null;
+ };
+}
+
 export function coordination(db){
  db.exec("CREATE TABLE IF NOT EXISTS handoff(thread TEXT PRIMARY KEY, rev INTEGER NOT NULL, draft TEXT, pos INTEGER, updated INTEGER)");
  const get=db.prepare('SELECT rev,draft,pos,updated FROM handoff WHERE thread=?');

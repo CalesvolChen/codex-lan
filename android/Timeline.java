@@ -246,7 +246,8 @@ final class Timeline {
    if(y<oy&&y<a.dp(96)&&earlier.getVisibility()==View.VISIBLE&&!a.busy&&a.timeline==this&&a.ws.target<0)a.load(first);
    if(y<oy&&distance()>a.dp(40))stick=false;
    if(distance()<a.dp(24)){stick=true;if(unseen!=0){unseen=0;jump.setText("↓");jump.setTextSize(17);}}
-   scroll.removeCallbacks(trim);scroll.postDelayed(trim,100);
+   // During a long fling, restore nearby placeholders before scrolling stops.
+   if(!trimQueued){trimQueued=true;scroll.postDelayed(trim,48);}
    if(a.tablet.tablet)updateReading();a.ui.show(jump,distance()>a.dp(130));
   });
   body.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b!=ob)follow();});
@@ -399,11 +400,12 @@ final class Timeline {
    if(user)a.media.attach(row,m,false,null);
    return group;
  }
- final Runnable trim=this::window;
+ boolean trimQueued;
+ final Runnable trim=()->{trimQueued=false;window();};
  void window(){
   if(a.timeline!=this||scroll.getHeight()<1)return;
   if(a.ws.target<0&&rows.size()<24&&body.getHeight()<8*scroll.getHeight())return;
-  int height=scroll.getHeight(),top=scroll.getScrollY(),i=0;
+  int height=scroll.getHeight(),top=scroll.getScrollY(),i=0,restored=0;
   for(Map.Entry<Long,View> e:rows.entrySet()){
    i++;View old=e.getValue();if(old.getHeight()<=0)continue;
    boolean far=old.getBottom()<top-2*height||old.getTop()>top+3*height;
@@ -415,7 +417,13 @@ final class Timeline {
    if(far==(old instanceof Space))continue;
    String tag=(String)old.getTag();View v;
    if(far){v=new Space(a);v.setTag(tag);}
-   else try{v=bind(new JSONObject(tag),e.getKey(),i-1,tag);}catch(Exception err){continue;}
+   else try{
+    if(restored>=3&&e.getKey()!=a.ws.target&&(old.getBottom()<top||old.getTop()>top+height)){
+     if(!trimQueued){trimQueued=true;scroll.postOnAnimation(trim);}
+     continue;
+    }
+    v=bind(new JSONObject(tag),e.getKey(),i-1,tag);restored++;
+   }catch(Exception err){continue;}
    body.removeViewAt(i);body.addView(v,i,new LinearLayout.LayoutParams(-1,far?old.getHeight():-2));e.setValue(v);
   }
  }
@@ -525,7 +533,7 @@ final class Timeline {
    }
    if(!initial&&before==0&&old==null&&stick)a.ui.intro(row,0,6);
    if(old!=null)body.removeView(old);
-   int index=rows.isEmpty()||key>rows.lastKey()?rows.size():rows.headMap(key).size();
+   int index=rows.isEmpty()||key>rows.lastKey()?rows.size():key<rows.firstKey()?0:rows.headMap(key).size();
    body.addView(row,1+index,new LinearLayout.LayoutParams(-1,-2));rows.put(key,row);
   }
   // An older page can supply the first reply and follow-ups for the loaded tail.

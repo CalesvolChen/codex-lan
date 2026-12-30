@@ -85,6 +85,8 @@ final class Tablet implements InputManager.InputDeviceListener {
    if(a.screen.equals("list"))a.library.keyHints();
   }
   if(!active||!connected)cancelVoice();
+  if(old!=connected&&active&&connected&&a.hasWindowFocus()&&a.editor!=null&&
+     (a.getCurrentFocus()==null||a.getCurrentFocus()==a.root))focusEditor();
   if((old!=connected||was!=active)&&a.composer!=null)a.composer.layoutDock();
   if(a.editor!=null&&old!=connected&&a.editor.hasFocus()&&!a.ws.locked&&a.hasWindowFocus()){
    if(connected&&active)a.hide();
@@ -140,7 +142,7 @@ final class Tablet implements InputManager.InputDeviceListener {
   body.addView(a.txt("自动切换会跟随实体键盘的连接状态。手动选择的模式会保留到下次更改。",13,GREY,false));
   a.gap(body,16);a.line(body);a.gap(body,12);
   body.addView(a.ui.heading("键盘模式快捷键",16));a.gap(body,5);
-  String[][] keys={{"切换会话","Ctrl + P"},{"新对话","Ctrl + N"},{"聚焦输入框","Ctrl + L"},
+  String[][] keys={{"问题目录","Ctrl + J"},{"上一个问题","Ctrl + Shift + J"},{"切换会话","Ctrl + P"},{"新对话","Ctrl + N"},{"聚焦输入框","Ctrl + L"},
     {"应用预测","Tab"},{"实体键盘发送","Enter"},{"换行","Ctrl / Shift + Enter"},{"按住说话，松开识别","长按空格"},{"取消听写","Esc"},{"搜索正文","Ctrl + F"},{"快捷指令","Ctrl + K"},
     {"聚焦会话搜索","Ctrl + B"},{"显示或收起本轮详情","Ctrl + Shift + B"},
     {"翻阅消息","PgUp / PgDn"},{"回到最新消息","Ctrl + End"},{"切换模式与快捷键","Ctrl + /"}};
@@ -180,6 +182,11 @@ final class Tablet implements InputManager.InputDeviceListener {
   if(e.hasModifiers(META_CTRL_ON)&&k==KEYCODE_SLASH){if(fire)show();return true;}
   if(!active)return false;
   if(chat&&k==KEYCODE_TAB)return predictionKey(e);
+  if(chat&&a.timeline!=null&&k==KEYCODE_J&&(e.hasModifiers(META_CTRL_ON)||e.hasModifiers(META_CTRL_ON|META_SHIFT_ON))){
+   if(a.handoff.composing()||a.composer.answering())return false;
+   if(fire){if(e.isShiftPressed())a.timeline.directory.previous();else a.timeline.directory.show();}
+   return true;
+  }
   if(chat&&a.editor.hasFocus()&&(k==KEYCODE_ENTER||k==KEYCODE_NUMPAD_ENTER)){
    boolean newline=e.hasModifiers(META_CTRL_ON)||e.hasModifiers(META_SHIFT_ON);
    if(!newline&&(!connected||!e.hasNoModifiers()))return false;
@@ -239,6 +246,7 @@ final class Tablet implements InputManager.InputDeviceListener {
    if(k==KEYCODE_ESCAPE&&a.getCurrentFocus() instanceof EditText){
     if(fire){EditText field=(EditText)a.getCurrentFocus();
      if(field!=a.editor&&field.length()>0)field.setText("");
+     else if(field!=a.editor&&chat&&connected)focusEditor();
      else{a.root.requestFocus();a.hide();}
     }
     return true;

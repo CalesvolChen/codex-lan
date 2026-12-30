@@ -9,6 +9,31 @@ final class Handoff {
  final Main a;
  Handoff(Main a){this.a=a;}
  boolean applying;
+ int failed=-1;
+ String issue="";
+ void status(JSONObject page){
+  if(!page.optBoolean("same"))issue=page.optString("syncWarning");
+  String id=a.thread;
+  boolean pending=a.prefs.contains("check:"+id);
+  if(!pending&&(!enabled()||!ready()||"input".equals(a.activity)||"approval".equals(a.activity)))return;
+  boolean conflict=a.prefs.contains("conflict:"+id);
+  String label=pending?"发送结果待核实 · 点此查询":conflict?"文字有冲突 · 点此选择版本":
+   failed==a.version?"文字未同步 · 点此重试":"blocked".equals(issue)?"电脑输入不同 · 已保留两端":
+   "unsupported".equals(issue)?"桌面输入框不兼容 · 查看诊断":"offline".equals(issue)?"桌面同步中断 · 查看诊断":"";
+  if(label.isEmpty())return;
+  a.status.setText(label);a.status.setTextColor(a.AMBER);a.ui.lead(a.status,"dot",a.AMBER,9,5);
+  a.status.setOnClickListener(v->{
+   if(!a.resumed||a.ws.locked||!id.equals(a.thread))return;
+   if(pending)a.ws.recover(id);
+   else if(conflict||"blocked".equals(issue))menu();
+   else if(failed==a.version){persist(true);a.refresh();}
+   else a.ws.info();
+  });
+ }
+ void resetStatus(){
+  issue="";failed=-1;
+ }
+
  boolean composing(){return android.view.inputmethod.BaseInputConnection.getComposingSpanStart(a.editor.getText())>=0;}
  int busy=-1;
  final Runnable saveLater=()->persist(true);
@@ -68,6 +93,7 @@ final class Handoff {
     JSONObject remote=link.post("/handoff",request);
     a.h.post(()->{
      if(busy==token)busy=-1;
+     if(token==a.version)failed=-1;
      if(request.has("draft")&&!remote.optBoolean("conflict")&&prefs==a.prefs&&prefs.getBoolean("draftSync",false)&&prefs.getLong("base:"+id,0)==request.optLong("rev")){
       SharedPreferences.Editor done=prefs.edit().putLong("base:"+id,remote.optLong("rev"));
       if(text.equals(prefs.getString("draft"+id,"")))done.putBoolean("dirty:"+id,false);
@@ -85,7 +111,7 @@ final class Handoff {
      accept(id,remote);
      if(a.expectedRev>remote.optLong("rev")){long next=a.expectedRev;a.expectedRev=remote.optLong("rev");check(next);}
     });
-   }catch(Exception e){a.h.post(()->{if(busy==token)busy=-1;});}
+   }catch(Exception e){a.h.post(()->{if(busy==token)busy=-1;if(token==a.version)failed=token;});}
   });
  }
  void accept(String id,JSONObject remote){

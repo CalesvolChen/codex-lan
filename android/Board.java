@@ -91,7 +91,7 @@ final class Board {
   if(selected>=0&&list.size()>limit)a.add(root,a.button("加载更多",0,a.BLUE,()->{limit+=20;redraw.run();}),-1,48);
   if(list.isEmpty()&&a.hasSnapshot){
    a.gap(root,54);
-   String msg=!search.isEmpty()?"没有匹配的任务":selected<0?"暂无进行中的任务或未读结果":"暂无"+titles[selected]+"任务";
+   String msg=!search.isEmpty()?"没有匹配的任务":selected<0?"暂无待处理、执行中或未读任务":"暂无"+titles[selected]+"任务";
    a.add(root,a.ui.center(msg,14,GREY),-1,48);
   }
   a.gap(root,side?16:76); // Keep the last task above the home compose button.

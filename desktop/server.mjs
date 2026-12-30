@@ -2,7 +2,7 @@ import {turnFlow,commandGroup,failureSummary} from './turn-flow.mjs';
 import {branchViews,inventory,activityCard,related,usage,expandMentions} from './mobile.mjs';
 import {videoInfo,videoPoster} from './poster.mjs';
 import {changeArchive} from './archive.mjs';
-import {alerts,coordination,machine,historyDelta,trafficSample} from './coordination.mjs';
+import {alerts,coordination,sentDraft,machine,historyDelta,trafficSample} from './coordination.mjs';
 import {queue} from './queue.mjs';
 import {review,transfer,assemble,part} from './library.mjs';
 import {dirname} from 'node:path';
@@ -249,7 +249,7 @@ async function route(q,b,reply,r){
   const compatible=known&&storage&&!!identity?.compatible;
   let connected=false;
   try{connected=known&&storage&&!!await liveState(threads().map(t=>t.id))}catch{}
-  const issues=[issue,!storage&&'会话数据库不可用或结构不兼容',known&&!connected&&'实时状态不可用',
+  const issues=[issue,mirror.unsupported()&&'桌面输入框接口不兼容，已暂停该会话的电脑回显',!storage&&'会话数据库不可用或结构不兼容',known&&!connected&&'实时状态不可用',
    known&&missing(features).length&&('缺少接口 · '+missing(features).join('、')),!apk&&'安装包未构建或校验失败'].filter(Boolean);
   return reply(200,{...build,code:apk?build.code:0,desktop:process.env.CODEX_LAN_DESKTOP_VERSION||'未知',issues,
    defaultModel:defaultModel(),features,readonly:!compatible,models:models(),review:canReview(),connected,compatible});
@@ -620,6 +620,7 @@ async function route(q,b,reply,r){
   page.tokens=target.tokens_used;page.archived=!!target.archived;page.readonly=page.archived||identity?.compatible===false;
   page.model=target.model||"";page.effort=target.reasoning_effort||"";
   const handoff=sync.exchange(b.id,{});
+  page.syncWarning=mirror.warning(b.id);
   const qstate=jobs.action(b.id,{});page.handoff=handoff.rev;page.queued=qstate.items.length;page.paused=qstate.paused;
   page.step=db('thread_history_1',d=>d.prepare("SELECT item_type AS type,created_at_ms AS time FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type IN ('commandExecution','fileChange','plan','collabAgentToolCall','mcpToolCall','webSearch') ORDER BY rollout_ordinal DESC LIMIT 1").get(b.id,page.turn));
   const live=page.readonly?null:await liveState(available.map(t=>t.id));
@@ -664,12 +665,19 @@ async function route(q,b,reply,r){
  if(!cur.turn||cur.turn!==b.turn||cur.status!==b.status||claimed.has(b.id))return reply(409);
  claimed.add(b.id);
  try{
+  const clear=sentDraft(sync,b.id,b.text,b.draftRevision);
   const prompt={...settings(b),...await pack(device,b,target.cwd)};
   delivery.begin(b.request,stamp,device.id,false);
   const sent=await call(b.id,b.turn,prompt);
   if(!sent.turn)return reply(412);
   record.prepare('UPDATE sent SET result=? WHERE id=?').run(sent.turn,b.request);
-  reply(200,{turn:sent.turn});
+  const cleared=clear?.();
+  if(cleared){
+   watch.handoff(b.id,cleared.rev);
+   mirror.changed(b.id,device.id,cleared);
+   void mirror.tick().catch(()=>{});
+  }
+  reply(200,{turn:sent.turn,clearedRev:cleared?.rev});
  }finally{claimed.delete(b.id)}
 }
 function listener(allowed,overlay=false){
