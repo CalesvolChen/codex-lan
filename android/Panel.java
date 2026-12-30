@@ -1,12 +1,11 @@
 package lan.codex.mobile;
 
-import android.app.Dialog;
 import android.view.*;
 import android.widget.*;
 import static lan.codex.mobile.Main.*;
 
 // A pinned, draggable header above either a scrolling list or compact controls.
-final class Panel extends Dialog {
+final class Panel extends PopupDialog {
  final Main a;
  final LinearLayout box,top,header;
  final ImageView close;

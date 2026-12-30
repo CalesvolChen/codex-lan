@@ -135,10 +135,11 @@ final class Composer {
   if(answering)next=a.questions.last()?"send":"right";
   String mode=next+(answering?"-answer":"")+(running?"-running":"");
   if(!action.equals(mode)||enabled!=a.send.isEnabled()){
+   boolean changed=!action.equals(mode);
    action=mode;a.send.setEnabled(enabled);
    a.send.setImageDrawable(a.ui.icon(next,a.WHITE,22));
-   if(a.send.isAttachedToWindow()&&android.animation.ValueAnimator.areAnimatorsEnabled()){
-    a.send.setScaleX(.85f);a.send.setScaleY(.85f);a.send.animate().scaleX(1).scaleY(1).setDuration(155);
+   if(changed&&a.send.isAttachedToWindow()&&android.animation.ValueAnimator.areAnimatorsEnabled()){
+    a.send.setScaleX(.9f);a.send.setScaleY(.9f);a.send.animate().scaleX(1).scaleY(1).setInterpolator(Ui.EASE).setDuration(150);
    }
    String desc=a.sending||queueing?"正在发送":stop?"停止当前任务":pending?"查看待处理请求":running?modePref.label:"发送消息";
    if(answering)desc=a.questions.last()?"发送自定义回答":"使用自定义回答并继续";

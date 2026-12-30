@@ -108,11 +108,28 @@ final class Ui {
   a.add(row,glyph("search",GREY,20),22,42);a.space(row,9);
   e.setSingleLine();e.setTextSize(15);a.fill(row,e);
   ImageView x=action("clear","清空搜索",18,GREY,clear);a.add(row,x,40,42);
-  x.setVisibility(e.length()>0?View.VISIBLE:View.GONE);
+  // Reserve the clear button slot so the text and caret never reflow as it fades.
+  x.setVisibility(e.length()>0?View.VISIBLE:View.INVISIBLE);
+  x.setAlpha(e.length()>0?1:0);
   e.addTextChangedListener(new android.text.TextWatcher(){
    public void beforeTextChanged(CharSequence s,int p,int b,int c){}
    public void onTextChanged(CharSequence s,int p,int b,int c){}
-   public void afterTextChanged(android.text.Editable s){show(x,s.length()>0);}
+   boolean visible=e.length()>0;
+   public void afterTextChanged(android.text.Editable s){
+    boolean next=s.length()>0;if(next==visible)return;
+    visible=next;x.animate().cancel();x.setEnabled(next);
+    if(!x.isAttachedToWindow()||!ValueAnimator.areAnimatorsEnabled()){
+     x.setAlpha(next?1:0);x.setScaleX(1);x.setScaleY(1);
+     x.setVisibility(next?View.VISIBLE:View.INVISIBLE);return;
+    }
+    if(next){
+     if(x.getVisibility()!=View.VISIBLE){x.setScaleX(.84f);x.setScaleY(.84f);}
+     x.setVisibility(View.VISIBLE);
+    }
+    float scale=next?1:.84f;
+    x.animate().alpha(next?1:0).scaleX(scale).scaleY(scale).setDuration(next?140:100)
+     .setInterpolator(EASE).withEndAction(()->{if(!visible)x.setVisibility(View.INVISIBLE);});
+   }
   });
   return row;
  }

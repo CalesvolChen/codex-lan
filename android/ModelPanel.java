@@ -51,7 +51,7 @@ final class ModelPanel {
   chooser.show();
  }
  ModelPanel(Main a,JSONArray data){
-  this.a=a;ui=a.ui;origin=ui.origin;thread=a.thread;panel=new android.app.Dialog(a);panel.requestWindowFeature(Window.FEATURE_NO_TITLE);
+  this.a=a;ui=a.ui;origin=ui.origin;thread=a.thread;panel=new PopupDialog(a);panel.requestWindowFeature(Window.FEATURE_NO_TITLE);
   list=new ScrollView(a);model=a.txt("",14,GREY,false);a.one(model);
   rows=a.box(true);bar=new EffortBar(a);level=a.txt("",16,a.BLUE,true);
   fast=ui.action("bolt","快速模式",22,GREY,()->{

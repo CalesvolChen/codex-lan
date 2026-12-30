@@ -107,7 +107,9 @@ final class ActionSheet {
    window.setDimAmount(.08f);window.setWindowAnimations(0);d.setCanceledOnTouchOutside(outside);
    android.graphics.Rect origin=ui.origin;
    Runnable position=()->position(a,window,box,origin,ratio,tall,maxWidth,!(d instanceof Panel&&((Panel)d).verticalOnly));
-   position.run();d.show();ui.intro(box,0,window.getAttributes().y==0?0:4);
+   position.run();
+   if(d instanceof PopupDialog)((PopupDialog)d).reveal(box,origin);
+   else d.show();
    // Keep the popover attached when the keyboard opens or closes.
    android.view.ViewTreeObserver.OnGlobalLayoutListener listener=new android.view.ViewTreeObserver.OnGlobalLayoutListener(){
     final android.graphics.Rect last=new android.graphics.Rect(),now=new android.graphics.Rect();

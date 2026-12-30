@@ -1,5 +1,4 @@
 package lan.codex.mobile;
-import android.app.Dialog;
 import android.graphics.*;
 import android.graphics.drawable.ColorDrawable;
 import android.view.*;
@@ -10,7 +9,7 @@ import static lan.codex.mobile.Main.*;
 final class AttachMenu {
  static void show(Main a,View anchor,IntConsumer select){
   a.studio.close();
-  Dialog d=a.studio.sheet=new Dialog(a);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+  PopupDialog d=new PopupDialog(a);a.studio.sheet=d;d.requestWindowFeature(Window.FEATURE_NO_TITLE);
   LinearLayout box=a.box(true);box.setBackground(a.bg(a.ui.panel,23));a.pad(box,8,7);
   String[] names={"拍照","上传照片","上传文件"},icons={"camera","image","file"};
   for(int n=0;n<3;n++){
@@ -25,7 +24,8 @@ final class AttachMenu {
   Rect frame=new Rect();anchor.getWindowVisibleDisplayFrame(frame);
   w.setGravity(Gravity.TOP|Gravity.LEFT);WindowManager.LayoutParams lp=w.getAttributes();
   lp.x=Math.max(0,pos[0]-frame.left);lp.y=Math.max(0,pos[1]-frame.top-a.dp(191));w.setAttributes(lp);
-  d.show();w.setLayout(Math.min(a.dp(205),frame.width()-a.dp(24)), -2);a.ui.intro(box,0,9);
+  w.setLayout(Math.min(a.dp(205),frame.width()-a.dp(24)), -2);
+  d.reveal(box,new Rect(pos[0],pos[1],pos[0]+anchor.getWidth(),pos[1]+anchor.getHeight()));
  }
 
 }

@@ -188,7 +188,20 @@ if args.menus:
         tap("外观与显示")
         verify(["主题", "阅读样式", "跟随系统", "浅色", "深色", "标准", "舒展", "大字", "紧凑"] +
                (["平板交互与快捷键", "消息与同步", "会话筛选"] if args.layout == "tablet" else []), [], window)
-        back()
+        if args.layout == "phone":
+            columns = [box(n) for n in hierarchy() if n["class"] == "android.widget.FrameLayout"
+                       and n["clickable"] == "true" and box(n) != window]
+            require(len(columns) == 1, "Missing phone menu")
+            x, y, r, b = columns[0]
+            start, mid = x + (r-x)//6, (y+b)//2
+            # A short drag rebounds, a longer one returns exactly one level.
+            for distance, expected in [((r-x)//8, "阅读样式"), ((r-x)*2//3, "外观与显示")]:
+                foreground()
+                adb("shell", "input", "swipe", str(start), str(mid), str(start+distance), str(mid), "180")
+                time.sleep(.45)
+                verify([expected], [] if expected == "阅读样式" else ["阅读样式"], window)
+        else:
+            back()
         back()
         back()
     print("PASS", args.layout, "chat menus" if args.chat else "home, settings, sync, appearance")

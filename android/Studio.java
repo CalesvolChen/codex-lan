@@ -46,6 +46,7 @@ final class Studio {
  void init(){scale=a.prefs.getInt("scale",0);leading=a.prefs.getInt("leading",0);}
  void close(){if(sheet!=null)sheet.dismiss();sheet=null;}
  void detach(){
+  a.h.removeCallbacks(hideReceipt);if(receipt!=null)receipt.animate().cancel();
   stopClock();close();model=progress=quote=receipt=null;reference="";needle="";
  }
  void release(){close();}
@@ -146,8 +147,21 @@ final class Studio {
  }
  void quote(String s){reference=s;if(a.composer!=null&&a.composer.voice!=null)a.composer.voice.refreshMode();quote.setText(s.isEmpty()?"":QuotedText.preview(s));a.ui.show(quote,!s.isEmpty());}
  String text(String draft){return reference.isEmpty()?draft:"> "+reference.replace("\n","\n> ")+"\n\n"+draft;}
+ final Runnable hideReceipt=this::fadeReceipt;
+ void fadeReceipt(){
+  TextView v=receipt;if(v==null)return;
+  if(!android.animation.ValueAnimator.areAnimatorsEnabled()){v.setVisibility(View.GONE);return;}
+  v.animate().alpha(0).translationY(a.dp(4)).setDuration(130).setInterpolator(Ui.EASE)
+   .withEndAction(()->v.setVisibility(View.GONE));
+ }
  void ack(String s){
-  if(receipt==null)return;TextView v=receipt;v.setText(s);a.ui.show(v,true);a.h.postDelayed(()->v.setVisibility(View.GONE),2200);
+  TextView v=receipt;if(v==null)return;
+  a.h.removeCallbacks(hideReceipt);v.animate().cancel();v.setText(s);
+  if(v.getVisibility()!=View.VISIBLE){v.setAlpha(0);v.setTranslationY(a.dp(5));v.setVisibility(View.VISIBLE);}
+  if(android.animation.ValueAnimator.areAnimatorsEnabled())
+   v.animate().alpha(1).translationY(0).setDuration(Ui.MOTION_MS).setInterpolator(Ui.EASE);
+  else{v.setAlpha(1);v.setTranslationY(0);}
+  a.h.postDelayed(hideReceipt,2200);
  }
  boolean canQueue(){
   return a.composer.files.isEmpty()&&!a.editor.getText().toString().matches("(?s).*【(技能|插件)·.*");

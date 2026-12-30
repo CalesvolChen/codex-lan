@@ -1,6 +1,5 @@
 package lan.codex.mobile;
 
-import android.app.Dialog;
 import android.graphics.*;
 import android.graphics.drawable.ColorDrawable;
 import android.view.*;
@@ -10,7 +9,7 @@ import android.animation.ValueAnimator;
 import static lan.codex.mobile.Main.*;
 
 // One modal window owns the entire path. Pages retain their scroll views on back.
-final class MenuWindow extends Dialog {
+final class MenuWindow extends PopupDialog {
  final Studio studio;
  final Main a;
  final Rect anchor,bounds=new Rect();
@@ -36,7 +35,7 @@ final class MenuWindow extends Dialog {
   super(s.a);studio=s;a=s.a;anchor=a.ui.origin==null?null:new Rect(a.ui.origin);
   requestWindowFeature(Window.FEATURE_NO_TITLE);
   surface=new FrameLayout(a);surface.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-  surface.setOnClickListener(v->dismiss());setContentView(surface);
+  surface.setOnClickListener(v->cancel());setContentView(surface);
   Window w=getWindow();w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
   // Keep the native window fixed. Only the menu columns change size.
   w.setLayout(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT);
@@ -79,9 +78,13 @@ final class MenuWindow extends Dialog {
    p.selected.setBackground(a.ui.touch(0,12));p.selected.setSelected(false);p.selected=null;
   }
  }
+ @Override void fadeChildren(float value){
+  for(int i=1;i<columns.size();i++)columns.get(i).setAlpha(value);
+ }
  void back(){
+  if(closing())return;
   generation++;
-  if(path.size()<2){dismiss();return;}
+  if(path.size()<2){cancel();return;}
   Page parent=path.get(path.size()-2);
   boolean replace=last().slot==parent.slot;
   trim(parent);render(replace?-1:0);
@@ -92,7 +95,7 @@ final class MenuWindow extends Dialog {
   picking=page;waiting=false;generation++;
   try{a.ui.from(row,run);}finally{picking=null;}
   if(last()==page&&isShowing()){
-   if(!waiting)dismiss();
+   if(!waiting)cancel();
   }
  }
  // Ignore delayed submenu replies if their parent has changed or closed.
@@ -100,7 +103,7 @@ final class MenuWindow extends Dialog {
   if(picking==null)return open;
   int ticket=generation;Page parent=picking;waiting=true;
   return ()->{
-   if(!isShowing()||ticket!=generation||last()!=parent)return;
+   if(closing()||!isShowing()||ticket!=generation||last()!=parent)return;
    picking=parent;
    try{open.run();}finally{picking=null;}
    if(last()==parent){trim(parent);render(0);}
@@ -108,7 +111,7 @@ final class MenuWindow extends Dialog {
  }
  void push(Page page){
   path.add(page);render(1);
-  if(!isShowing())show();
+  if(!isShowing())reveal(columns.get(0),anchor);
  }
  void render(int motion){
   if(resize!=null)resize.cancel();
@@ -174,8 +177,13 @@ final class MenuWindow extends Dialog {
   // Never replay the entrance animation on the panel or on retained ancestors.
   if(motion!=0&&isShowing()&&ValueAnimator.areAnimatorsEnabled()){
    View content=last().box;
-   content.animate().cancel();content.setTranslationX(a.dp(motion*12));
-   content.animate().translationX(0).setDuration(Ui.MOTION_MS).setInterpolator(Ui.EASE);
+   int shift=motion*14;
+   if(motion>0&&path.size()>1){
+    Page parent=path.get(path.size()-2);
+    if(last().slot!=parent.slot)shift=last().x>parent.x?-10:10;
+   }
+   content.animate().cancel();content.setTranslationX(a.dp(shift));content.setAlpha(.72f);
+   content.animate().translationX(0).alpha(1).setDuration(Ui.MOTION_MS).setInterpolator(Ui.EASE);
   }
  }
  void place(FrameLayout col,Page page,boolean animate){
@@ -197,6 +205,7 @@ final class MenuWindow extends Dialog {
   }
  }
  @Override public boolean dispatchTouchEvent(MotionEvent event){
+  if(closing())return true;
   int action=event.getActionMasked();
   if(action==MotionEvent.ACTION_DOWN){startX=event.getX();startY=event.getY();swiping=false;}
   float dx=event.getX()-startX,dy=Math.abs(event.getY()-startY);
@@ -205,7 +214,16 @@ final class MenuWindow extends Dialog {
    super.dispatchTouchEvent(cancel);cancel.recycle();swiping=true;
   }
   if(swiping){
-   if(action==MotionEvent.ACTION_UP&&dx>a.dp(52)&&dx>dy*1.4f)back();
+   View content=last().box;
+   if(action==MotionEvent.ACTION_MOVE&&ValueAnimator.areAnimatorsEnabled()){
+    float fraction=Math.max(0,Math.min(1,dx/a.dp(100)));
+    content.animate().cancel();content.setTranslationX(a.dp(30)*fraction);content.setAlpha(1-.24f*fraction);
+   }
+   if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+    swiping=false;
+    if(action==MotionEvent.ACTION_UP&&dx>a.dp(52)&&dx>dy*1.4f)back();
+    else content.animate().translationX(0).alpha(1).setDuration(130).setInterpolator(Ui.EASE);
+   }
    return true;
   }
   return super.dispatchTouchEvent(event);

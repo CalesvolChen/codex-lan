@@ -69,6 +69,7 @@ final class Prompt {
    boolean danger=clear||"停止当前轮次".equals(name)||"解除配对".equals(name);
    TextView button=a.ui.menuRow(name,clear?"trash":icon,danger?a.ui.danger:INK,()->{
     if(!panel.isShowing())return;
+    if(index==1&&"取消".equals(name)&&actions[index]==null&&dismissOnOutside){panel.cancel();return;}
     panel.dismiss();if(actions[index]!=null)actions[index].onClick(panel,-1-index);
    });
    a.add(b,button,-1,-2);
