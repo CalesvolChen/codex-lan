@@ -12,12 +12,12 @@ final class Library {
  final Main a;
  final Ui ui;
  LinearLayout tabs,pinned;
- TextView fold;
+ TextView fold,floating;ImageView taskCompose;
  int page;boolean canFold;
  HomePager pager;
  final Set<String> searchFolds=new HashSet<>();
  Library(Main owner){a=owner;ui=a.ui;}
- void detach(){a.root.setPadding(0,0,0,0);tabs=pinned=null;fold=null;pager=null;canFold=false;}
+ void detach(){a.root.setPadding(0,0,0,0);tabs=pinned=null;fold=floating=null;taskCompose=null;pager=null;canFold=false;}
  void attach(){
   page=a.ws.folder.isEmpty()&&"tasks".equals(a.ws.get("orderList"))?2:"recent".equals(a.ws.get("orderList"))?1:0;
   LinearLayout controls=a.box(true);a.pad(controls,18,0);a.root.addView(controls,1,new LinearLayout.LayoutParams(-1,-2));a.gap(controls,9);
@@ -50,6 +50,10 @@ final class Library {
   a.root.addView(viewport,index,slot);
   pager=new HomePager(this);viewport.addView(pager,new FrameLayout.LayoutParams(-1,-1));
   if(!wide){
+   floating=create;
+   taskCompose=ui.action("compose","新对话",21,INK,()->Composer.projects(a));
+   a.add(section,taskCompose,44,44);
+   indicate(page);
    create.setElevation(a.dp(2));
    FrameLayout.LayoutParams button=new FrameLayout.LayoutParams(-2,a.dp(48),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
    button.bottomMargin=a.dp(11);
@@ -57,7 +61,7 @@ final class Library {
    viewport.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
     if(a.eSearch!=e)return;
     boolean compact=a.root.getHeight()<a.dp(465);
-    create.setVisibility(compact&&e.hasFocus()?View.GONE:View.VISIBLE);
+    create.setVisibility(page==2||compact&&e.hasFocus()?View.GONE:View.VISIBLE);
     section.setVisibility(compact&&e.hasFocus()?View.GONE:View.VISIBLE);
    });
   }
@@ -90,12 +94,12 @@ final class Library {
    if(on)title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
    title.setGravity(Gravity.CENTER);a.add(tab,title,64,43);
    View marker=new View(a);if(on)marker.setBackground(a.bg(INK,2));a.add(tab,marker,26,3);
-   tab.setSelected(on);tab.setBackground(ui.touch(0,12));
+   tab.setFocusable(true);tab.setSelected(on);tab.setBackground(ui.touch(0,12));
    tab.setOnClickListener(v->{
     a.hide();
     if(pager.dragging)return;
     if(!a.ws.folder.isEmpty()){
-     a.ws.folder="";pager.select(target);a.scroll.scrollTo(0,0);render();
+     a.ws.folder="";pager.select(target);a.scroll.scrollTo(0,0);render();a.etag="";a.refresh();
     }else if(on&&pager.animation==null)a.scroll.smoothScrollTo(0,0);
     else pager.settle(target);
    });
@@ -110,6 +114,11 @@ final class Library {
    LinearLayout tab=(LinearLayout)tabs.getChildAt(i);
    ((TextView)tab.getChildAt(0)).setTextColor(ui.mix(INK,GREY,Math.min(1,Math.abs(position-i))));
    if(tab.isSelected())tab.getChildAt(1).setTranslationX((position-i)*a.dp(64));
+  }
+  if(taskCompose!=null){
+   boolean tasks=position>=1.5f;
+   taskCompose.setVisibility(tasks?View.VISIBLE:View.GONE);
+   floating.setVisibility(tasks||a.root.getHeight()<a.dp(465)&&a.eSearch.hasFocus()?View.GONE:View.VISIBLE);
   }
   fold.setVisibility(canFold&&position<1?View.VISIBLE:View.GONE);
   fold.setAlpha(Math.max(0,1-position));fold.setEnabled(position==0);

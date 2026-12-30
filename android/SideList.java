@@ -29,10 +29,11 @@ final class SideList extends LinearLayout {
  void paintTabs(){
   if(all==null)return;
   paintTab(all,view.isEmpty());paintTab(recent,view.equals("recent"));paintTab(tasks,view.equals("tasks"));
-  heading.setText(archived()?"已归档":view.equals("unread")?"未读":"会话");
+  heading.setText(view.equals("tasks")?"任务中心":archived()?"已归档":view.equals("unread")?"未读":"会话");
  }
  void filter(String kind){
   if(view.equals(kind)){sc.smoothScrollTo(0,0);return;}
+  a.hide();
   boolean fetch=archived()||"archive".equals(kind);
   positions.put(view,sc.getScrollY());
   view=kind;sig="";paintTabs();

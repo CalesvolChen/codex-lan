@@ -89,7 +89,14 @@ final class Studio {
  void menu(String title,String icons,String[] names,Consumer<Integer> pick){ActionSheet.open(this,title,names,pick,icons);}
  void hub(){
   if(!a.resumed||w.locked||a.isFinishing())return;
-  close();a.hide();new TaskCenter(this).open();
+  close();a.hide();
+  if(a.sidebar!=null&&a.tablet.split()){a.sidebar.filter("tasks");return;}
+  if(a.screen.equals("list")&&a.library.pager!=null){
+   if(!w.folder.isEmpty()){w.folder="";a.library.pager.select(2);a.renderList();a.etag="";a.refresh();}
+   else a.library.pager.settle(2);
+   return;
+  }
+  new TaskCenter(this).open();
  }
  String state(JSONObject t){
   String s=a.state(t);if(!s.equals("idle"))return a.caption(s);

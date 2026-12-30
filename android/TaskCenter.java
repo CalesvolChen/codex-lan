@@ -38,7 +38,7 @@ final class TaskCenter extends BaseAdapter {
     if(selected==index)return;
     selected=index;render();list.setSelection(0);ui.intro(list,0,4);
    });
-   t.setTextSize(14);t.setMinHeight(a.dp(38));a.fill(filters,t);
+   a.one(t);t.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);t.setMinHeight(a.dp(44));a.fill(filters,t);
   }
   panel.box.addView(filters,ui.inset(-2,6,3));panel.box.addView(message);
   list.setDivider(null);list.setSelector(android.R.color.transparent);list.setVerticalScrollBarEnabled(false);
@@ -165,13 +165,13 @@ final class TaskCenter extends BaseAdapter {
   final TextView title=a.txt("",16,INK,true),project=a.txt("",13,GREY,false),extra=a.txt("",13,GREY,true);
   JSONObject task;
   TaskRow(){
-   view.setTag(this);view.setBackground(ui.touch(0,16));a.pad(view,10,11);view.setMinimumHeight(a.dp(68));
-   a.add(view,icon,36,36);a.space(view,12);
+   view.setTag(this);view.setBackground(ui.touch(0,16));a.pad(view,6,11);view.setMinimumHeight(a.dp(68));
+   a.add(view,icon,30,30);a.space(view,9);
    LinearLayout info=a.box(true);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
    a.one(project);title.setLineSpacing(a.dp(2),1.08f);
-   a.add(info,title,-2,-2);a.gap(info,4);info.addView(project);a.fill(view,info);a.space(view,8);
+   a.add(info,title,-1,-2);a.gap(info,4);info.addView(project);a.fill(view,info);a.space(view,8);
    extra.setGravity(Gravity.CENTER);extra.setFontFeatureSettings("tnum");a.add(view,extra,-2,-2);
-   view.setOnClickListener(v->{panel.dismiss();a.ws.open(task);a.ws.notice=a.thread;});
+   view.setOnClickListener(v->{panel.dismiss();a.board.open(task);a.ws.notice=a.thread;});
   }
   void bind(JSONObject t){
    task=t;String state=a.state(t),status=t.optString("status");
@@ -189,7 +189,7 @@ final class TaskCenter extends BaseAdapter {
     project.setText("队列暂停 · "+t.optString("queueIssue"));project.setTextColor(a.AMBER);
     project.setSingleLine(false);project.setMaxLines(3);
    }else{a.one(project);project.setTextColor(GREY);}
-   extra.setTextColor(color);extra.setBackground(p<2?a.bg(ui.shade(color),13):null);a.pad(extra,p<2?10:1,p<2?5:0);
+   extra.setMaxWidth(a.dp(82));a.one(extra);extra.setTextColor(color);extra.setBackground(p<2?a.bg(ui.shade(color),13):null);a.pad(extra,p<2?10:1,p<2?5:0);
    if(p<2)extra.setText(a.caption(state));else if(p==2)time();else extra.setText(a.time(t));
   }
   void time(){
