@@ -502,13 +502,13 @@ public class Main extends Activity {
  }
  public void onDestroy(){studio.release();version++;media.close();if(figures!=null)figures.shutdown();if(dictation!=null)dictation.cancel();media.posters.pool.shutdownNow();media.worker.shutdownNow();events.shutdownNow();reads.shutdownNow();previews.shutdownNow();io.shutdown();super.onDestroy();}
  public void onBackPressed(){
-  if(screen.equals("list")&&library.page==2&&query.isEmpty()&&board.selected>=0){
-   board.selected=-1;board.limit=12;renderList();scroll.scrollTo(0,0);return;
+  if(screen.equals("list")&&library.page==2&&query.isEmpty()&&(board.selected>=0||board.project)){
+   board.selected=-1;board.project=false;board.limit=12;renderList();scroll.scrollTo(0,0);return;
   }
   if(screen.equals("bench")){home();return;}if(screen.equals("pair")&&link!=null&&!link.token.isEmpty()){home();return;}if(screen.equals("chat")&&tablet.split()){
    if(sidebar!=null&&sidebar.search.length()>0){sidebar.search.setText("");return;}
-   if(sidebar!=null&&sidebar.view.equals("tasks")&&board.selected>=0){
-    board.selected=-1;board.limit=12;sidebar.sig="";sidebar.update();sidebar.sc.scrollTo(0,0);return;
+   if(sidebar!=null&&sidebar.view.equals("tasks")&&(board.selected>=0||board.project)){
+    board.selected=-1;board.project=false;board.limit=12;sidebar.sig="";sidebar.update();sidebar.sc.scrollTo(0,0);return;
    }
    if(sidebar!=null&&sidebar.filtered()){sidebar.filter("");return;}
    save();moveTaskToBack(true);return;

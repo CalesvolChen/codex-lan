@@ -13,7 +13,7 @@ public class Base64 {
 }
 "@ | Set-Content "$dir/Base64.java"
 'package android.os; public class SystemClock {public static long elapsedRealtime(){return System.nanoTime()/1000000;}}' | Set-Content "$dir/SystemClock.java"
-javac --release 11 -encoding UTF-8 -cp $JsonJar -d $dir "$dir/Base64.java" "$dir/SystemClock.java" "$root/android/Changes.java" "$root/android/TransferWire.java" "$PSScriptRoot/WireFixture.java"
+javac --release 11 -encoding UTF-8 -cp $JsonJar -d $dir "$dir/Base64.java" "$dir/SystemClock.java" "$root/android/TaskScope.java" "$root/android/Changes.java" "$root/android/TransferWire.java" "$PSScriptRoot/WireFixture.java"
 if($LASTEXITCODE){throw 'compile failed'}
 java -cp "$JsonJar;$dir" lan.codex.mobile.WireFixture
 if($LASTEXITCODE){throw 'wire checks failed'}

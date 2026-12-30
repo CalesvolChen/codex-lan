@@ -257,7 +257,7 @@ final class Workspace {
      JSONObject item=row(id);
      if(item.optBoolean("unread")&&state.equals(item.optString("turn")+"|"+item.optString("status"))){
       try{item.put("unread",false);}catch(JSONException ignored){}
-      if(a.sidebar!=null)a.sidebar.update();
+      if(a.sidebar!=null){a.sidebar.sig="";a.sidebar.update();}
       if(a.screen.equals("list"))a.renderList();
      }
     });

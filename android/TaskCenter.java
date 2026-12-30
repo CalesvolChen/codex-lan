@@ -17,7 +17,7 @@ final class TaskCenter extends BaseAdapter {
  final ImageView refresh;
  final TextView message;
  final TextView[] tabs=new TextView[4];
- final String[] names={"全部","待处理","执行中","未读"};
+ final String[] names={"当前","待处理","执行中","未读"};
  final ArrayList<JSONObject> tasks=new ArrayList<>(),unread=new ArrayList<>();
  final ArrayList<Object> rows=new ArrayList<>();
  int selected;
@@ -96,13 +96,13 @@ final class TaskCenter extends BaseAdapter {
   tasks.clear();unread.clear();
   if(data!=null)for(int i=0;i<data.length();i++){
    JSONObject t=data.optJSONObject(i);if(t==null)continue;
-   if(!t.optString("folder").isEmpty()&&group(t)==3)continue;
+   if(TaskScope.archived(t))continue;
    tasks.add(t);if(t.optBoolean("unread"))unread.add(t);
   }
   tasks.sort(Comparator.comparingInt(this::group).thenComparing((x,y)->Long.compare(y.optLong("updated"),x.optLong("updated"))));
   render();
  }
- int group(JSONObject t){return t.has("queueIssue")?1:Math.max(1,a.priority(a.state(t)));}
+ int group(JSONObject t){return Math.max(1,a.priority(a.state(t)));}
  void render(){
   for(int i=0;i<tabs.length;i++){
    TextView v=tabs[i];boolean active=selected==i;
@@ -115,15 +115,15 @@ final class TaskCenter extends BaseAdapter {
   if(offline){message.setText("未能同步，点右上角刷新");a.pad(message,0,6);}
   rows.clear();
   int[] count=new int[4];
-  for(JSONObject t:tasks)count[group(t)]++;
+  for(JSONObject t:tasks)if(selected!=0||TaskScope.visible(t))count[group(t)]++;
   int prev=0;
   for(JSONObject t:tasks){
    int g=group(t);
-   if(selected==3?!t.optBoolean("unread"):selected!=0&&selected!=g)continue;
+   if(selected==0?!TaskScope.visible(t):selected==3?!t.optBoolean("unread"):selected!=g)continue;
    if(selected==3){
     if(rows.isEmpty())rows.add("未读任务");
    }else if(g!=prev){
-    rows.add(new String[]{"","等你处理","正在执行","最近任务"}[g]+(g==3?"":"  "+count[g]));prev=g;
+    rows.add(new String[]{"","等你处理","正在执行","已完成未读"}[g]+(g==3?"":"  "+count[g]));prev=g;
    }
    rows.add(t);
   }

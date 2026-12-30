@@ -30,6 +30,16 @@ public class WireFixture {
   check(Changes.reminder("a|input",1,300001,false)&&!Changes.reminder("a|approval",1,300000,false)&&!Changes.reminder("a|approval",1,500001,true),"remind once");
   check("done".equals(Changes.event("a|running","a|done",false))&&Changes.event("a|done","a|done",false).isEmpty(),"catch up and dedup");
   check(Changes.event("","a|done",true).isEmpty(),"no old completions on first connection");
+  for(String state:new String[]{"approval","input","running"})
+   check(TaskScope.visible(obj("activity",state,"status","inProgress")),state);
+  JSONObject result=obj("activity","idle","status","completed","unread",true);
+  check(TaskScope.visible(result),"unread completion visible");
+  result.put("unread",false);
+  check(!TaskScope.visible(result),"read completion removed");
+  for(String status:new String[]{"failed","interrupted","unknown"})
+   check(!TaskScope.visible(obj("status",status,"unread",true,"queued",1,"queueIssue","paused")),status+" excluded");
+  check(!TaskScope.visible(obj("activity","running","folder","archive")),"hidden task excluded");
+  check(!TaskScope.visible(obj("status","completed","unread",true,"archived",true)),"archived completion excluded");
   Link l=new Link();new Random(7).nextBytes(l.source);l.offset=524288;
   upload(l,obj("size",l.source.length,"digest",hash(l.source)),new ByteArrayInputStream(l.source),new byte[524288],null);
   check(l.offset==l.source.length,"upload resume");

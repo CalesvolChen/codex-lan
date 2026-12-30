@@ -16,6 +16,7 @@ final class SideList extends LinearLayout {
  boolean filtered(){return !view.isEmpty();}
  final Map<String,Integer> positions=new HashMap<>();
  TextView all,recent,tasks;
+ final ImageView taskOptions;
  TextView tab(String label,String kind){
   TextView tab=a.button(label,0,a.GREY,()->filter(kind));
   tab.setTextSize(15);a.one(tab);tab.setFocusable(true);
@@ -29,6 +30,7 @@ final class SideList extends LinearLayout {
  void paintTabs(){
   if(all==null)return;
   paintTab(all,view.isEmpty());paintTab(recent,view.equals("recent"));paintTab(tasks,view.equals("tasks"));
+  taskOptions.setVisibility(view.equals("tasks")?VISIBLE:GONE);
   heading.setText(view.equals("tasks")?"任务中心":archived()?"已归档":view.equals("unread")?"未读":"会话");
  }
  void filter(String kind){
@@ -60,6 +62,7 @@ final class SideList extends LinearLayout {
   }
   fold=a.button("",0,a.GREY,this::toggleAll);fold.setTextSize(13);a.pad(fold,9,0);
   fold.setVisibility(GONE);a.add(bar,fold,-2,44);a.space(bar,4);
+  taskOptions=a.ui.action("tools","任务选项",20,a.INK,a.board::options);taskOptions.setVisibility(GONE);a.add(bar,taskOptions,44,44);
   a.add(bar,a.ui.action("compose","新对话",22,a.INK,()->{close();Composer.projects(a);}),44,44);
   a.add(this,bar,-1,50);a.gap(this,6);
   if(a.tablet.split()){
