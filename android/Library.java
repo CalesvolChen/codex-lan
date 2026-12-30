@@ -196,10 +196,10 @@ final class Library {
   }
   a.gap(body,76); // Scroll the last row fully above the floating button.
  }
- // Older servers only expose turn start. Never break ties with live activity.
+ // Match the desktop catalog. Older servers and cached lists lack recencyAt.
  static final Comparator<JSONObject> RECENT_ORDER=Comparator
-   .comparingLong((JSONObject t)->t.optLong("lastUserAt",TaskFeed.millis(t.optLong("started"))))
-   .reversed().thenComparing(t->t.optString("id"));
+   .comparingLong((JSONObject t)->t.optLong("recencyAt",TaskFeed.millis(t.optLong("updated"))))
+   .thenComparingLong(t->t.optLong("createdAt")).reversed().thenComparing(t->t.optString("id"));
  static Comparator<JSONObject> threadOrder(Main a){
   return Comparator.comparingInt((JSONObject o)->o.optBoolean("pin")?o.optInt("threadPinOrder",-1):Integer.MAX_VALUE)
    .thenComparingInt(o->a.priority(a.state(o)));

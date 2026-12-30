@@ -25,7 +25,7 @@ import {homedir,networkInterfaces} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import fs from 'node:fs';
-import {groups,overview,activity,liveState,withQuestion,displayActivity} from './overview.mjs';
+import {groups,overview,activity,liveState,withQuestion,displayActivity,recentColumns} from './overview.mjs';
 import {describe,resolveReview} from './reviews.mjs';
 import {composerSync} from './composer-sync.mjs';
 import {recovery} from './send-recovery.mjs';
@@ -112,7 +112,7 @@ async function identify(force=false){
 }
 function threads(includeArchived=false,extraId=null){
  if(!test&&!identity)return [];
- return db('state_5',d=>d.prepare(`SELECT id,archived,project_id,COALESCE(NULLIF(name,''),title) AS title,updated_at,model,tokens_used,reasoning_effort,cwd FROM threads
+ return db('state_5',d=>d.prepare(`SELECT id,archived,project_id,COALESCE(NULLIF(name,''),title) AS title,updated_at,${recentColumns(d)},model,tokens_used,reasoning_effort,cwd FROM threads
  WHERE source='vscode' AND (archived=0 OR ?=1 OR id=?) AND (? IS NULL OR id=?)
  AND (?=1 OR (creator_account_id=? AND creator_user_id=?))
  ORDER BY updated_at DESC`).all(includeArchived?1:0,extraId,test?fixture:null,test?fixture:null,test?1:0,identity?.account??null,identity?.user??null));
