@@ -6,6 +6,7 @@ import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
 import android.os.*;
 import android.view.*;
+import android.view.inputmethod.*;
 import android.widget.*;
 import org.json.*;
 import java.io.*;
@@ -25,6 +26,35 @@ final class Media {
  Media(Main a){this.a=a;}
  EditText editor(){
   EditText e=new EditText(a){
+   private boolean sendPrediction(){
+    return this==a.editor&&hasFocus()&&a.composer!=null&&a.composer.sendPrediction();
+   }
+   @Override public InputConnection onCreateInputConnection(EditorInfo info){
+    InputConnection base=super.onCreateInputConnection(info);
+    if(base==null||a.tablet.tablet)return base;
+    return new InputConnectionWrapper(base,false){
+     private boolean enter(CharSequence text){
+      return ("\n".contentEquals(text)||"\r\n".contentEquals(text)||"\r".contentEquals(text))&&sendPrediction();
+     }
+     @Override public boolean commitText(CharSequence text,int cursor){
+      return enter(text)||super.commitText(text,cursor);
+     }
+     @Override public boolean commitText(CharSequence text,int cursor,TextAttribute attributes){
+      return enter(text)||super.commitText(text,cursor,attributes);
+     }
+     @Override public boolean performEditorAction(int action){
+      if((action==EditorInfo.IME_ACTION_SEND||action==EditorInfo.IME_ACTION_DONE||
+          action==EditorInfo.IME_ACTION_UNSPECIFIED)&&sendPrediction())return true;
+      return super.performEditorAction(action);
+     }
+    };
+   }
+   @Override public boolean onKeyDown(int key,KeyEvent e){
+    if(key==KeyEvent.KEYCODE_ENTER&&e.hasNoModifiers()&&!e.isCanceled()&&e.getRepeatCount()==0
+       &&(e.getDeviceId()==KeyCharacterMap.VIRTUAL_KEYBOARD||(e.getFlags()&KeyEvent.FLAG_SOFT_KEYBOARD)!=0)
+       &&sendPrediction())return true;
+    return super.onKeyDown(key,e);
+   }
    @Override protected void onSelectionChanged(int start,int end){
     super.onSelectionChanged(start,end);
     if(a.editor==this&&a.composer!=null)a.composer.picker.changed();

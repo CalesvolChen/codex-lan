@@ -64,11 +64,26 @@ final class Composer {
    }
   });
  }
+ boolean visiblePrediction(){
+  if(a.composer!=this||a.editor.length()!=0||prediction.isEmpty()||!files.isEmpty()
+     ||a.sending||queueing||a.mobile.readonly||a.dictation!=null||answering()
+     ||!a.editor.isEnabled()||!"idle".equals(a.activity)||!asked.equals(a.turn))return false;
+  String hint=!a.tablet.tablet&&!a.editor.hasFocus()?prediction:prediction+"  "+predictionKeys();
+  return TextUtils.equals(hint,a.editor.getHint());
+ }
  void fillVisiblePrediction(){
-  if(a.sending||queueing||a.mobile.readonly||a.dictation!=null||answering()||!files.isEmpty()
-     ||!a.editor.isEnabled()||!"idle".equals(a.activity)||!asked.equals(a.turn)
-     ||prediction.isEmpty()||!TextUtils.equals(prediction+"  "+predictionKeys(),a.editor.getHint()))return;
+  if(visiblePrediction())fillPrediction(a.editor.getText());
+ }
+ boolean phonePrediction(){
+  return !a.tablet.tablet&&visiblePrediction()&&id.equals(a.thread)&&!asked.isEmpty()
+    &&"completed".equals(a.phase)&&a.liveKnown&&!a.prefs.contains("check:"+id);
+ }
+ boolean sendPrediction(){
+  if(!phonePrediction()||!a.resumed||a.ws.locked||!a.hasWindowFocus()||!a.editor.isShown()
+     ||a.handoff.composing())return false;
   fillPrediction(a.editor.getText());
+  a.submit();
+  return true;
  }
  boolean insertingPrediction;
  void acceptPrediction(){
@@ -85,7 +100,8 @@ final class Composer {
   hint();
  }
  String predictionKeys(){
-  return a.tablet.tablet&&a.tablet.connected&&a.tablet.active?"Tab 编辑 · 回车发送":"空格";
+  if(!a.tablet.tablet)return "空格编辑 · 回车发送";
+  return a.tablet.connected&&a.tablet.active?"Tab 编辑 · 回车发送":"空格";
  }
  // One full-width editor above a fixed bottom toolbar. Keep its IME connection intact.
  void layoutDock(){
@@ -128,16 +144,17 @@ final class Composer {
   boolean running="running".equals(a.activity);
   boolean pending="input".equals(a.activity)||"approval".equals(a.activity);
   boolean stop=running&&a.editor.length()==0&&files.isEmpty();
-  boolean enabled=!queueing&&!a.mobile.readonly&&!a.sending&&(stop||pending||!a.editor.getText().toString().trim().isEmpty()||!files.isEmpty());
+  boolean predicted=phonePrediction();
+  boolean enabled=!queueing&&!a.mobile.readonly&&!a.sending&&(stop||pending||predicted||!a.editor.getText().toString().trim().isEmpty()||!files.isEmpty());
   if(answering)enabled=!a.questions.offline&&!a.questions.posting&&!a.mobile.readonly&&!a.editor.getText().toString().trim().isEmpty();
   boolean empty=a.editor.length()==0&&files.isEmpty();
   (voice==null?mic:voice).setVisibility(a.sending?View.GONE:View.VISIBLE);
-  a.send.setVisibility(!a.tablet.tablet&&empty&&!pending&&!running&&!a.sending?View.GONE:View.VISIBLE);
+  a.send.setVisibility(!a.tablet.tablet&&empty&&!predicted&&!pending&&!running&&!a.sending?View.GONE:View.VISIBLE);
   boolean follow=running&&!stop&&!a.sending&&!queueing;
   Workspace.FollowUp modePref=follow?a.ws.followUp():Workspace.FollowUp.APPEND;
   String next=a.sending||queueing?"more":stop?"stop":pending?"right":modePref.icon;
   if(answering)next=a.questions.last()?"send":"right";
-  String mode=next+(answering?"-answer":"")+(running?"-running":"");
+  String mode=next+(answering?"-answer":"")+(running?"-running":"")+(predicted?"-prediction":"");
   if(!action.equals(mode)||enabled!=a.send.isEnabled()){
    boolean changed=!action.equals(mode);
    action=mode;a.send.setEnabled(enabled);
@@ -146,6 +163,7 @@ final class Composer {
     a.send.setScaleX(.9f);a.send.setScaleY(.9f);a.send.animate().scaleX(1).scaleY(1).setInterpolator(Ui.EASE).setDuration(150);
    }
    String desc=a.sending||queueing?"正在发送":stop?"停止当前任务":pending?"查看待处理请求":running?modePref.label:"发送消息";
+   if(predicted)desc="发送预测内容";
    if(answering)desc=a.questions.last()?"发送自定义回答":"使用自定义回答并继续";
    a.send.setContentDescription(desc);
    a.send.setTooltipText(follow?null:desc);
@@ -177,7 +195,7 @@ final class Composer {
  void resize(){
   EditText e=a.editor;
   if(e==null||e.getWidth()<1||a.composer!=this)return;
-  boolean predicted=e.length()==0&&e.hasFocus()&&!prediction.isEmpty()&&files.isEmpty();
+  boolean predicted=e.length()==0&&(e.hasFocus()||!a.tablet.tablet)&&!prediction.isEmpty()&&files.isEmpty();
   CharSequence text=e.length()>0?e.getText():predicted?e.getHint():"";
   int width=e.getWidth()-e.getPaddingLeft()-e.getPaddingRight();
   if(width<1||text==null)return;
@@ -199,7 +217,7 @@ final class Composer {
   growing.start();
  }
  void hint(){
-  a.editor.post(()->{if(a.composer==this)resize();});
+  a.editor.post(()->{if(a.composer==this){resize();state();}});
   if(answering()){a.editor.setHint(a.questions.last()?"输入或听写回答":"输入或听写，继续下一题");return;}
   String shortText=prediction.trim();
   if(shortText.isEmpty()||!files.isEmpty()){
@@ -207,6 +225,7 @@ final class Composer {
    a.editor.setHint(prompt);return;
   }
   if(!a.editor.hasFocus()){
+   if(!a.tablet.tablet){a.editor.setHint(shortText);return;}
    int width=a.editor.getWidth()-a.editor.getPaddingLeft()-a.editor.getPaddingRight();
    if(width<=0){a.editor.setHint("问问 Codex");return;}
    a.editor.setHint(TextUtils.ellipsize(shortText.replace('\n',' '),a.editor.getPaint(),width,TextUtils.TruncateAt.END));return;

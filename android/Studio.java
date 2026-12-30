@@ -177,6 +177,7 @@ final class Studio {
  }
  void send(){
   if(a.sending||a.composer.queueing)return;
+  if(a.composer.sendPrediction())return;
   if(a.composer.answering()||!"running".equals(a.activity)){a.submit();return;}
   if(a.editor.length()==0&&a.composer.files.isEmpty()){w.stop();return;}
   if(a.prefs.contains("check:"+a.thread)){w.recover(a.thread);return;}
