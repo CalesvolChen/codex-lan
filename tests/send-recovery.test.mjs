@@ -1,11 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {createHash} from 'node:crypto';
 import {deliveries} from '../desktop/health.mjs';
 import {recovery} from '../desktop/send-recovery.mjs';
 import {guardedFollowUp} from '../desktop/follow-up.mjs';
 
-function setup(){
+function setup(prompt='hello'){
  const db=new DatabaseSync(':memory:');
  db.exec('CREATE TABLE sent(id TEXT PRIMARY KEY,stamp TEXT,result TEXT);CREATE TABLE thread_items(thread_id,turn_id,item_type,rollout_ordinal,created_at_ms,item_json)');
  const receipts=deliveries(db);
@@ -16,7 +17,7 @@ function setup(){
   db.prepare('INSERT INTO thread_items VALUES(?,?,?,?,?,?)').run(id,'turn'+(++pos),type,pos,at,JSON.stringify({content:[{type:'text',text},...images.map(path=>({type:'localImage',path}))]}));
  }
  add('hello');
- open().watch('key','thread',{text:'hello',items:[]});
+ open().watch('key','thread',{text:prompt,items:[]});
  const query=(device='owner',visible=true)=>open(visible).resolve('key',receipts.status('key',device));
  return {db,query,add,receipts};
 }
@@ -39,6 +40,31 @@ test('ignore stale, late, partial and different attachment matches, and later du
   add(text,opts);add('hello');
   assert.equal(query().state,'pending');db.close();
  }
+});
+test('recover across trailing LF, CRLF and CR on either side without changing the prompt',()=>{
+ for(const [sent,stored] of [['正文','正文\n'],['hello\r\n','hello'],['A\nB\r','A\nB\n\n'],['x \n','x \r\n']]){
+  const {db,add,query}=setup(sent);
+  add(stored);
+  assert.deepEqual(query(),{state:'delivered',turn:'turn2'});
+  db.close();
+ }
+});
+test('keep leading and internal line breaks, spaces, tabs and images significant',()=>{
+ for(const text of ['\nhello','hel\nlo','hello \n','hello\t',' hello']){
+  const {db,add,query}=setup('hello\n');
+  add(text);
+  assert.equal(query().state,'pending');db.close();
+ }
+ const {db,add,query}=setup();
+ add('hello\n',{images:['file']});
+ assert.equal(query().state,'pending');db.close();
+});
+test('preserve exact matches for pending probes written before normalization',()=>{
+ const {db,add,query}=setup();
+ const legacy=createHash('sha256').update(JSON.stringify(['hello\n',[]])).digest('hex');
+ db.prepare('UPDATE send_probe SET digest=?').run(legacy);
+ add('hello\n');
+ assert.equal(query().state,'delivered');db.close();
 });
 test('failed capture stops before dispatch',async()=>{
  let calls=0;
