@@ -98,6 +98,7 @@ final class Workspace {
   infoState=infoRow(facts,"running","状态");
   body.addView(facts);a.gap(body,8);
   String id=a.thread;
+  if(a.mobile.continuity!=null)a.add(body,a.button("轻量交接",0,a.BLUE,()->{sheet.dismiss();a.mobile.continuity.preview();}),-1,46);
   a.add(body,a.button("复制会话 ID",0,a.BLUE,()->a.copyText(id)),-1,46);
   sheet.setOnDismissListener(d->{if(infoPanel==sheet){infoPanel=null;infoState=infoModel=null;}});
   refreshInfo();sheet.showBody(body,true);

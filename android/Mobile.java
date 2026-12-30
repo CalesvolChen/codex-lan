@@ -19,7 +19,9 @@ final class Mobile {
  boolean expanded,readonly;
  String stamp="";
  long changed;
+ Continuity continuity;
  void detach(){
+  continuity=null;
   remember();
   removeRail();summary=null;expanded=readonly=false;stamp="";shownCard="";activityBox=details=null;stepStatus=null;
  }
@@ -47,6 +49,7 @@ final class Mobile {
   summary.setTextSize(13);summary.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(summary,16,a.tablet.tablet?6:9);
   summary.setMinimumHeight(a.dp(a.tablet.tablet?40:44));activityBox.addView(summary,-1,-2);activityBox.addView(details);
   activityBox.setVisibility(View.GONE);a.root.addView(activityBox,a.ui.inset(-2,a.tablet.tablet?12:14,a.tablet.tablet?4:2));
+  continuity=new Continuity(a);
   addRail();
  }
  int width(){return a.getResources().getConfiguration().screenWidthDp;}
@@ -208,6 +211,7 @@ final class Mobile {
    if(row.optBoolean("archived")!=archived)row.put("archived",archived).put("folder",archived?"archive":"");
   }catch(JSONException ignored){}
   readonly=r.optBoolean("readonly");a.composer.state();
+  if(continuity!=null)continuity.update();
   JSONObject card=r.optJSONObject("card");if(card==null){activityBox.setVisibility(View.GONE);return;}
   if(!stamp.equals(card.toString())){changed=System.currentTimeMillis();stamp=card.toString();}
   int files=card.optInt("files"),count=card.optInt("count"),fail=card.optInt("fail");

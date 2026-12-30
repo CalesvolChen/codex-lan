@@ -1,4 +1,5 @@
 import {turnFlow,commandGroup,failureSummary} from './turn-flow.mjs';
+import {continuity} from './continuity.mjs';
 import {inventory,activityCard,related,usage,expandMentions} from './mobile.mjs';
 import {taskPreviews} from './task-previews.mjs';
 import {videoInfo,videoPoster,thumbnail} from './poster.mjs';
@@ -454,6 +455,7 @@ async function route(q,b,reply,r){
   if(folder&&projects(db).some(p=>p.rootPaths.some(x=>x.toLowerCase()===folder.toLowerCase())))target={...target,projectFiles:true};
  }
  if(q.url==='/files')return reply(200,related(db,target,b,root,media));
+ if(q.url==='/continuity')return reply(200,await continuity(db,b.id,b.preview===true));
  if(q.url==='/usage')return reply(200,usage(db,b.id));
  if(!test&&q.url==='/modes')return reply(200,await call(b.id,null,{modes:true}));
  if(!test&&q.url==='/goal'){
