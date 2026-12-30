@@ -278,14 +278,20 @@ export async function call(id,previous,prompt,review,connection){
 
 
 
-export async function follow(id,turn,write,active){
+export async function follow(id,turn,write,active,isQuestion){
  const ws=await socket();
  try{
-  let prev='',heartbeat=0;
+  let prev='',heartbeat=0,previousRaw='',hidden=false;
   const until=Date.now()+22000;
   while(active()&&Date.now()<until){
    const {text:raw='',end}=await call(id,turn,{stream:true},null,ws);
-   const text=assistantText(raw,!end);
+   const candidate=assistantText(raw,!end);
+   // The desktop response drops the question metadata. Never stream its fallback Markdown.
+   if(candidate!==previousRaw||end||Date.now()>heartbeat){
+    hidden=!!candidate&&isQuestion?.(candidate);
+    previousRaw=candidate;
+   }
+   const text=hidden?'':candidate;
    if(!active())return;
    if(text!==prev||end||Date.now()>heartbeat){
     const append=text.startsWith(prev);

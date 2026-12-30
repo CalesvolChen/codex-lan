@@ -9,7 +9,7 @@ final class ReplyRow extends LinearLayout {
  final Timeline timeline;
  final Main a;
  final String flow;
- final boolean progress,user;
+ final boolean progress,user,questionOnly;
  final long pos,first,last;
  final LinearLayout content;
  TextView disclosure;
@@ -27,6 +27,7 @@ final class ReplyRow extends LinearLayout {
  }
  ReplyRow(Timeline timeline,JSONObject message,String stamp){
   super(timeline.a);this.timeline=timeline;a=timeline.a;setOrientation(VERTICAL);setTag(stamp);
+  questionOnly=message.optBoolean("questionOnly");
   flow=message.optString("flow");progress=message.optBoolean("progress");user=message.optBoolean("user");
   pos=message.optLong("pos");first=message.optLong("flowStart",-1);last=message.optLong("flowEnd",-1);
   if(message.has("workMs")){
@@ -57,7 +58,7 @@ final class ReplyRow extends LinearLayout {
   }else content=a.box(true);
   content.setGravity(user?Gravity.END:Gravity.START);
   content.setPadding(progress?a.dp(14):0,a.dp(8),0,a.dp(user?34:8));
-  if(!user&&!progress&&pos==last&&first>=0){
+  if(!questionOnly&&!user&&!progress&&pos==last&&first>=0){
    TextView result=a.txt("最终回复",12,a.GREEN,true);
    result.setGravity(Gravity.CENTER_VERTICAL);a.ui.lead(result,"check",a.GREEN,15,5);
    a.add(content,result,-2,26);a.gap(content,3);
@@ -82,7 +83,7 @@ final class ReplyRow extends LinearLayout {
   }
   Long next=timeline.prompts.higher(pos),prev=timeline.rows.lowerKey(pos);
   boolean preview=next!=null&&next<last&&(pos==first||prev!=null&&timeline.prompts.contains(prev));
-  content.setVisibility(open||user||pos==last||preview?VISIBLE:GONE);
+  content.setVisibility(!questionOnly&&(open||user||pos==last||preview)?VISIBLE:GONE);
  }
  @Override protected void onMeasure(int widthSpec,int heightSpec){
   if(user){

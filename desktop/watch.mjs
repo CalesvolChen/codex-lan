@@ -16,7 +16,7 @@ export function watcher(read){
   return result;
  }
  return async function wait(tag,connected){
-  const until=Date.now()+19000;
+  const until=Date.now()+12000;
   while(connected()){
    const page=await snapshot();
    if(page.tag!==tag)return page;

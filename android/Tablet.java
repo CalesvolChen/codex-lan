@@ -12,7 +12,8 @@ import static lan.codex.mobile.Main.*;
 // The Pad's pogo keyboard is reported as internal. Do not filter by isExternal().
 final class Tablet implements InputManager.InputDeviceListener {
  final Main a;
- Tablet(Main owner){a=owner;}
+ final SpaceHold spaceHold;
+ Tablet(Main owner){a=owner;spaceHold=new SpaceHold(a);}
  InputManager inputs;
  SharedPreferences settings;
  boolean tablet,connected,active;
@@ -59,7 +60,7 @@ final class Tablet implements InputManager.InputDeviceListener {
   a.h.removeCallbacks(rescan);a.h.postDelayed(rescan,200);
  }
  public void onInputDeviceAdded(int id){changed();}
- public void onInputDeviceRemoved(int id){changed();}
+ public void onInputDeviceRemoved(int id){if(spaceHold.field!=null&&spaceHold.device==id)cancelVoice();changed();}
  public void onInputDeviceChanged(int id){changed();}
  boolean physical(){
   for(int id:inputs.getInputDeviceIds()){
@@ -138,10 +139,11 @@ final class Tablet implements InputManager.InputDeviceListener {
   a.gap(body,16);a.line(body);a.gap(body,12);
   body.addView(a.ui.heading("键盘模式快捷键",16));a.gap(body,5);
   String[][] keys={{"切换会话","Ctrl + P"},{"新对话","Ctrl + N"},{"聚焦输入框","Ctrl + L"},
-    {"实体键盘发送","Enter"},{"换行","Ctrl / Shift + Enter"},{"按住说话，松开识别","Ctrl + M"},{"取消听写","Esc"},{"搜索正文","Ctrl + F"},{"快捷指令","Ctrl + K"},
+    {"实体键盘发送","Enter"},{"换行","Ctrl / Shift + Enter"},{"按住说话，松开识别","长按空格"},{"取消听写","Esc"},{"搜索正文","Ctrl + F"},{"快捷指令","Ctrl + K"},
     {"聚焦会话搜索","Ctrl + B"},{"显示或收起本轮详情","Ctrl + Shift + B"},
     {"翻阅消息","PgUp / PgDn"},{"回到最新消息","Ctrl + End"},{"切换模式与快捷键","Ctrl + /"}};
   for(String[] pair:keys){
+   if((!connected||!active)&&(pair[1].equals("长按空格")||pair[0].equals("取消听写")))continue;
    LinearLayout line=a.box(false);a.fill(line,a.txt(pair[0],14,INK,false));
    TextView key=a.txt(pair[1],13,GREY,true);key.setBackground(a.ui.border(a.ui.soft,a.ui.line,7));a.pad(key,9,3);
    line.addView(key);a.add(body,line,-1,32);
@@ -150,23 +152,10 @@ final class Tablet implements InputManager.InputDeviceListener {
   p.showBody(body,true);
  }
  void cancelVoice(){
+  spaceHold.clear();
   if(a.dictation!=null&&a.dictation.keyboard)a.dictation.cancel();
  }
- boolean voiceKey(KeyEvent e){
-  int k=e.getKeyCode();
-  if(k!=KEYCODE_M&&k!=KEYCODE_ESCAPE)return false;
-  Dictation d=a.dictation;
-  if(d!=null&&d.keyboard){
-   if(k==KEYCODE_ESCAPE||e.isCanceled())cancelVoice();
-   else if(e.getAction()==ACTION_UP&&!d.stop)d.finish(false);
-   return true;
-  }
-  if(k!=KEYCODE_M||!active||!connected||!e.hasModifiers(META_CTRL_ON)||
-     (e.getFlags()&FLAG_SOFT_KEYBOARD)!=0||a.ws.locked||!a.resumed||!a.hasWindowFocus()||
-     a.editor==null||!a.editor.hasFocus()||BaseInputConnection.getComposingSpanStart(a.editor.getText())>=0)return false;
-  if(e.getAction()==ACTION_DOWN&&!e.isCanceled()&&e.getRepeatCount()==0)Dictation.hold(a);
-  return true;
- }
+ boolean voiceKey(KeyEvent e){return tablet&&spaceHold.handle(e);}
  boolean dispatch(KeyEvent e){
   if(!tablet||a.ws.locked||!a.resumed||!a.hasWindowFocus()||(!a.screen.equals("chat")&&!a.screen.equals("list")))return false;
   boolean down=e.getAction()==ACTION_DOWN;
@@ -183,7 +172,11 @@ final class Tablet implements InputManager.InputDeviceListener {
     if(newline){
      int x=a.editor.getSelectionStart(),y=a.editor.getSelectionEnd();
      if(x>=0&&y>=0)a.editor.getText().replace(Math.min(x,y),Math.max(x,y),"\n");
-    }else submit();
+    }else{
+     if(e.isFromSource(InputDevice.SOURCE_KEYBOARD)&&e.getDeviceId()!=KeyCharacterMap.VIRTUAL_KEYBOARD
+        &&a.composer!=null&&a.editor.length()==0&&physical())a.composer.fillVisiblePrediction();
+     submit();
+    }
    }
    return true;
   }

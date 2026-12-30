@@ -30,3 +30,12 @@ export function validate(q,body){
  }
  return a.join('').length>12000?400:200;
 }
+
+// The live response may lag behind a submitted answer. A user row resolves the
+// form, but only another agent row supersedes the question's fallback text.
+export function questionStream(d,id,turn,text){
+ const row=d.prepare("SELECT item_json FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type='agentMessage' ORDER BY rollout_ordinal DESC LIMIT 1").get(id,turn);
+ if(!row?.item_json)return false;
+ const item=JSON.parse(row.item_json);
+ return !!item.questions?.length&&item.text?.slice(0,65000).trim()===text.trim();
+}

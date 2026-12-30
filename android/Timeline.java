@@ -11,6 +11,10 @@ final class Timeline {
  static final class ChatScroll extends ScrollView {
   Timeline owner;
   ChatScroll(Main a){super(a);}
+  @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+   super.onLayout(changed,l,t,r,b);
+   if(owner!=null&&owner.a.tablet.tablet)owner.updateReading();
+  }
   @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
    super.onSizeChanged(w,h,oldW,oldH);
    if(owner!=null&&w!=oldW){
@@ -68,6 +72,8 @@ final class Timeline {
    boolean handled=super.dispatchTouchEvent(event);
    if(owner!=null&&(!handled||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)){
     owner.dragging=false;owner.stick=owner.distance()<owner.a.dp(44);
+    // TextView posts performClick after UP. Let it run before rebinding.
+    if(action==MotionEvent.ACTION_UP)owner.lastMotion=android.os.SystemClock.uptimeMillis();
    }
    return handled;
   }
@@ -211,15 +217,47 @@ final class Timeline {
   tail=a.box(true);tail.setVisibility(View.GONE);a.add(body,tail,-1,-2);
   a.gap(tail,10);liveBody=a.box(true);a.add(tail,liveBody,-1,-2);
   TextView dot=a.txt("正在生成",12,a.GREY,false);a.ui.lead(dot,"dot",a.GREEN,10,5);a.pad(dot,0,11);tail.addView(dot);
+  receipts=a.link==null?new PendingMessages():a.pendingFor(a.thread);
+  renderReceipts();
   if(scroll instanceof ChatScroll)((ChatScroll)scroll).owner=this;
   scroll.setOnScrollChangeListener((View v,int x,int y,int ox,int oy)->{
    if(dragging||!stick||y<oy)lastMotion=android.os.SystemClock.uptimeMillis();
    if(y<oy&&y<a.dp(96)&&earlier.getVisibility()==View.VISIBLE&&!a.busy&&a.timeline==this&&a.ws.target<0)a.load(first);
    if(y<oy&&distance()>a.dp(40))stick=false;
    if(distance()<a.dp(24)){stick=true;if(unseen!=0){unseen=0;jump.setText("↓");jump.setTextSize(17);}}
-   scroll.removeCallbacks(trim);scroll.postDelayed(trim,100);a.ui.show(jump,distance()>a.dp(130));
+   scroll.removeCallbacks(trim);scroll.postDelayed(trim,100);
+   if(a.tablet.tablet)updateReading();a.ui.show(jump,distance()>a.dp(130));
   });
   body.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b!=ob)follow();});
+  if(a.tablet.tablet)readingStarted();
+ }
+ // HyperOS can consume the entire first gesture to undim the display.
+ // Only real interaction renews this window, never polling or streaming.
+ long readingUntil;
+ final Runnable releaseReading=()->scrollKeep(false);
+ void scrollKeep(boolean keep){
+  if(scroll.getKeepScreenOn()!=keep)scroll.setKeepScreenOn(keep);
+ }
+ void readingStarted(){
+  if(!a.tablet.tablet)return;
+  readingUntil=android.os.SystemClock.uptimeMillis()+180000;
+  a.h.removeCallbacks(releaseReading);
+  a.h.postDelayed(releaseReading,180000);
+  updateReading();
+ }
+ void updateReading(){
+  if(a.timeline==this&&a.resumed&&a.hasWindowFocus()&&android.os.SystemClock.uptimeMillis()<readingUntil){
+   int top=scroll.getScrollY(),bottom=top+scroll.getHeight();
+   for(View v:rows.values()){
+    if(!(v instanceof ReplyRow)||v.getBottom()<=top||v.getTop()>=bottom)continue;
+    CommandGroup g=((ReplyRow)v).commands;
+    if(g!=null&&g.isShown()){
+     int y=v.getTop()+g.getTop()+g.header.getTop();
+     if(y<bottom&&y+g.header.getHeight()>top){scrollKeep(true);return;}
+    }
+   }
+  }
+  scrollKeep(false);
  }
  int distance(){return body.getHeight()-scroll.getHeight()-scroll.getScrollY();}
  void follow(){if(stick&&!dragging)scroll.post(()->{if(stick&&!dragging)scroll.scrollTo(0,body.getHeight());});}
@@ -241,6 +279,7 @@ final class Timeline {
   if(current!=null)show(current);
  }
  void stop(){
+  readingUntil=0;a.h.removeCallbacks(releaseReading);scrollKeep(false);
   generation++;active="";draft=null;dragging=false;
   if(history!=null){history=null;a.etag="";}
   queued=false;a.h.removeCallbacks(settle);
@@ -275,8 +314,9 @@ final class Timeline {
   history=()->sync(page,0,keys);
   if(!queued)flush();
  }
- LinearLayout bind(JSONObject m,long key,int i,String stamp){
-   ReplyRow group=new ReplyRow(this,m,stamp);LinearLayout row=group.content;
+ ReplyRow bind(JSONObject m,long key,int i,String stamp){
+   ReplyRow group=new ReplyRow(this,m,stamp);if(group.questionOnly)return group; // Keep command and timing anchors.
+   LinearLayout row=group.content;
    boolean user=m.optBoolean("user"),progress=m.optBoolean("progress");
    String s=m.optString("text");row.setGravity(user?Gravity.END:Gravity.START);
 
@@ -358,7 +398,8 @@ final class Timeline {
   }
  }
  int unseen;
- LinearLayout pending;
+ final PendingMessages receipts;
+ final Map<PendingMessages.Entry,LinearLayout> waiting=new LinkedHashMap<>();
  void userBubble(LinearLayout row,String text,long key){
   QuotedText part=QuotedText.split(text);
   TextView t=a.txt(part.body,ReplyRow.font(a)+a.studio.scale,a.INK,true);
@@ -390,14 +431,15 @@ final class Timeline {
   }
   bubble.setBackground(a.bg(a.LIGHT,22));a.pad(bubble,16,11);a.add(row,bubble,-2,-2);
  }
- void delivered(String text,int attachments){
-  pending=a.box(true);pending.setGravity(Gravity.END);a.pad(pending,8,12);
-  if(!text.trim().isEmpty()){
-   userBubble(pending,text,-1);
+ void renderReceipts(){
+  for(PendingMessages.Entry entry:receipts.entries){
+   if(!entry.delivered||waiting.containsKey(entry))continue;
+   LinearLayout pending=a.box(true);pending.setGravity(Gravity.END);a.pad(pending,8,12);
+   if(!entry.original.trim().isEmpty())userBubble(pending,entry.original,-1);
+   String label=(entry.attachments>0?entry.attachments+" 个附件 · ":"")+"已送达电脑 · 等待同步";
+   TextView info=a.txt(label,12,a.GREY,false);a.pad(info,6,6);a.add(pending,info,-2,-2);
+   waiting.put(entry,pending);body.addView(pending,body.indexOfChild(tail));
   }
-  String label=(attachments>0?attachments+" 个附件 · ":"")+"已送达 · 正在同步";
-  TextView info=a.txt(label,12,a.GREY,false);a.pad(info,6,6);a.add(pending,info,-2,-2);
-  body.addView(pending,1);follow();
  }
  void sync(JSONObject page,long before){sync(page,before,stamps(page));}
  void sync(JSONObject page,long before,String[] keys){
@@ -423,7 +465,14 @@ final class Timeline {
    }
   }
   if(messages.length()>start){
-   if(pending!=null){body.removeView(pending);pending=null;}
+   if(before==0&&!receipts.entries.isEmpty()){
+    for(int i=0;i<messages.length();i++){
+     JSONObject m=messages.optJSONObject(i);
+     if(!m.optBoolean("user"))continue;
+     LinearLayout confirmed=waiting.remove(receipts.confirm(m.optLong("pos"),m.optString("text")));
+     if(confirmed!=null)body.removeView(confirmed);
+    }
+   }
    long low=messages.optJSONObject(start).optLong("pos");
    if(initial||low<=first){first=low;earlier.setVisibility(start>0||page.optBoolean("more")?View.VISIBLE:View.GONE);}
   }
@@ -435,8 +484,17 @@ final class Timeline {
    JSONObject m=messages.optJSONObject(i);long key=m.optLong("pos");
    if(m.optBoolean("user"))prompts.add(key);else prompts.remove(key);
    View old=rows.get(key);String stamp=keys[i];if(old!=null&&stamp.equals(old.getTag()))continue;
-   LinearLayout row=bind(m,key,i,stamp);
-   if(!initial&&before==0&&old==null&&!stick&&!rows.isEmpty()&&key>rows.lastKey()&&!m.optBoolean("user")&&!m.optBoolean("progress")){
+   ReplyRow row=bind(m,key,i,stamp);
+   // A poll can replace the row just after UP. Keep the disclosure for
+   // the same turn/message and fetch fresh details for its current range.
+   if(old instanceof ReplyRow&&row.commands!=null){
+    ReplyRow prior=(ReplyRow)old;
+    if(prior.commands!=null&&prior.commands.expanded&&prior.commands.isShown()&&prior.flow.equals(row.flow)){
+     if(row.first>=0)expanded.add(row.flow);
+     row.paint();row.commands.setExpanded(true);
+    }
+   }
+   if(!initial&&before==0&&old==null&&!stick&&!rows.isEmpty()&&key>rows.lastKey()&&!row.questionOnly&&!m.optBoolean("user")&&!m.optBoolean("progress")){
     jump.setText("↓"+Math.min(++unseen,99));jump.setTextSize(14);
     if(unseen==1)row.addView(a.txt("────   新消息   ────",12,a.GREEN,true),0);
    }
@@ -479,6 +537,9 @@ final class Timeline {
   follow();
  }
  void connect(){
+  if("input".equals(a.activity)||a.questions.form!=null){
+   generation++;active="";draft=null;hideTail();return;
+  }
   if(!a.resumed||!a.phase.equals("inProgress")||a.turn.isEmpty()||a.turn.equals(active)||a.turn.equals(completed))return;
   if(!active.isEmpty()&&!a.turn.equals(active)){draft=null;hideTail();}
   int ticket=++generation;String turn=active=a.turn,id=a.thread;Link link=a.link;

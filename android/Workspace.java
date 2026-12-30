@@ -245,9 +245,7 @@ final class Workspace {
   if(!a.resumed||locked||a.turn.isEmpty())return;
   if(notice.equals(id)){
    notice="";
-   if("approval".equals(a.activity)&&a.approvals.requests.length()>0)a.approvals.show(0);
-   else if("input".equals(a.activity)&&a.questions.form!=null)a.questions.open();
-   else if("idle".equals(a.activity))a.editor.requestFocus();
+   if("idle".equals(a.activity))a.editor.requestFocus();
   }
   if(seen.equals(id+state))return;
   seen=id+state;Link l=a.link;

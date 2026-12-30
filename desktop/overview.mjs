@@ -66,6 +66,15 @@ export function activity(meta,live){
  if(item.flags.includes('waitingOnUserInput')||item.pending)return 'input';
  return item.running?'running':'idle';
 }
+// A persistent turn can remain steerable after the final answer. Only change
+// presentation, never the turn status used for sends, approvals or queue delivery.
+export function displayActivity(d,meta,state){
+ if(state!=='running'||meta.status!=='inProgress')return state;
+ const last=d.prepare(`SELECT CASE WHEN item_type='agentMessage'
+   THEN json_extract(item_json,'$.phase') END AS phase FROM thread_items
+   WHERE thread_id=? AND turn_id=? ORDER BY rollout_ordinal DESC LIMIT 1`).get(meta.id,meta.turn);
+ return last?.phase==='final_answer'?'idle':state;
+}
 let last,expires=0;
 export function liveState(ids){
  const now=Date.now();
@@ -82,8 +91,9 @@ export async function overview(db,threads,projects=[]){
   const read=d.prepare('SELECT turn_id AS turn,status,started_at AS started,duration_ms AS durationMs,completed_at AS finished FROM thread_turns WHERE thread_id=? ORDER BY rollout_ordinal DESC LIMIT 1');
   return threads.map(t=>{
    const meta=read.get(t.id)||{turn:'',status:'unknown'};
+   const current={...meta,id:t.id};
    return {id:t.id,archived:!!t.archived,title:t.title?.slice(0,100)||'未命名对话',...group(t),effort:t.reasoning_effort,model:t.model||'',updated:t.updated_at,...meta,
-    activity:t.archived?'idle':withQuestion(d,{...meta,id:t.id},activity({...meta,id:t.id},live))};
+    activity:t.archived?'idle':displayActivity(d,current,withQuestion(d,current,activity(current,live)))};
   });
  });
  return {threads:data,live:!!live,...(projects.length?{sidebar:projects.map(p=>group({project_id:p.id}))}:{})};

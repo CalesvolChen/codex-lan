@@ -18,6 +18,7 @@ final class Composer {
  String id;
  ImageView plus,mic;
  VoiceControl voice;
+ SpaceRecorder recorder;
  boolean voiceDirect(){return "send".equals(a.ws.get("keyboardVoice"));}
  void voiceStatus(){if(voice!=null)voice.update();}
  final ArrayList<Part> files=new ArrayList<>();
@@ -40,7 +41,9 @@ final class Composer {
   mic=a.ui.action("mic","听写",22,a.INK,()->{
    if(a.dictation!=null&&a.dictation.keyboard)a.dictation.cancel();else Dictation.begin(a);
   });
-  if(a.tablet.tablet){voice=new VoiceControl(this);a.add(dock,voice,-2,44);}
+  if(a.tablet.tablet){
+   recorder=new SpaceRecorder(a);a.add(surface,recorder,-1,56);
+   voice=new VoiceControl(this);a.add(dock,voice,-2,44);}
   else a.add(dock,mic,44,44);
   a.editor.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
    if(a.composer==this&&r-l!=or-ol)v.post(()->{if(a.composer==this)hint();});
@@ -50,22 +53,41 @@ final class Composer {
    public void onTextChanged(CharSequence s,int start,int before,int count){}
    public void afterTextChanged(Editable s){
     if(a.composer==Composer.this){state();resize();}
-    if(insertingDictation)return;
+    if(insertingDictation||insertingPrediction||answering())return;
     if("/".contentEquals(s)&&a.composer==Composer.this){s.clear();a.editor.post(()->{if(a.composer==Composer.this)a.mobile.commands();});return;}
     if(s.toString().endsWith("@")&&!a.thread.startsWith("new:")&&a.composer==Composer.this)a.files.find();
-    if(" ".contentEquals(s)&&!prediction.isEmpty()&&files.isEmpty()){
-     String text=prediction;prediction="";s.replace(0,1,text);Selection.setSelection(s,s.length());
-    }
+    if(a.composer==Composer.this&&!a.tablet.spaceHold.observing)acceptPrediction();
    }
   });
  }
+ void fillVisiblePrediction(){
+  if(a.sending||queueing||a.mobile.readonly||a.dictation!=null||answering()||!files.isEmpty()
+     ||!a.editor.isEnabled()||!"idle".equals(a.activity)||!asked.equals(a.turn)
+     ||prediction.isEmpty()||!TextUtils.equals(prediction+"  "+predictionKeys(),a.editor.getHint()))return;
+  fillPrediction(a.editor.getText());
+ }
+ boolean insertingPrediction;
+ void acceptPrediction(){
+  Editable s=a.editor.getText();
+  if(" ".contentEquals(s)&&!prediction.isEmpty()&&files.isEmpty()){
+   fillPrediction(s);
+  }
+ }
+ void fillPrediction(Editable s){
+  String text=prediction;prediction="";
+  insertingPrediction=true;
+  try{s.replace(0,s.length(),text);Selection.setSelection(s,s.length());}finally{insertingPrediction=false;}
+  hint();
+ }
+ String predictionKeys(){
+  return a.tablet.tablet&&a.tablet.connected&&a.tablet.active?"空格编辑 · 回车发送":"空格";
+ }
  // One full-width editor above a fixed bottom toolbar. Keep its IME connection intact.
  void layoutDock(){
-  if(!a.tablet.tablet)return;
   LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)surface.getLayoutParams();
-  voiceStatus();
+  voiceStatus();hint();
   int margin=12;
-  if(a.mobile.panel==null){
+  if(a.tablet.tablet&&a.mobile.panel==null){
    int width=a.mobile.width()-(a.sidebar==null?0:a.mobile.leftWidth());
    // Pad 7 Pro floating language switch reaches 71 dp in from the screen edge.
    // Keep the entire card clear even when touch mode was selected manually.
@@ -73,7 +95,8 @@ final class Composer {
    if(a.tablet.landscape())margin=Math.max(margin,(width-760)/2);
   }
   int px=a.dp(margin);
-  for(View item:new View[]{a.mobile.activityBox,a.studio.quote,a.studio.progress}){
+  for(View item:new View[]{a.mobile.activityBox,a.studio.quote,a.studio.progress,a.studio.receipt,
+    a.questions==null?null:a.questions.banner,a.approvals==null?null:a.approvals.banner}){
    if(item==null)continue;
    LinearLayout.LayoutParams bar=(LinearLayout.LayoutParams)item.getLayoutParams();
    if(bar.leftMargin!=px||bar.rightMargin!=px){
@@ -87,19 +110,28 @@ final class Composer {
  }
  boolean queueing,insertingDictation;
  String action="";
+ boolean answering(){return a.questions!=null&&a.questions.form!=null;}
  void state(){
   if(a.send==null||a.composer!=this)return;
+  boolean answering=answering();
+  boolean reviewing=a.approvals!=null&&a.approvals.banner.getVisibility()==View.VISIBLE;
+  surface.setVisibility(reviewing||answering&&!a.questions.customAllowed()?View.GONE:View.VISIBLE);
+  plus.setVisibility(answering?View.GONE:View.VISIBLE);
+  row.setVisibility(answering?View.GONE:View.VISIBLE);
+  if(voice!=null)voice.refreshMode();
   boolean running="running".equals(a.activity);
   boolean pending="input".equals(a.activity)||"approval".equals(a.activity);
   boolean stop=running&&a.editor.length()==0&&files.isEmpty();
   boolean enabled=!queueing&&!a.mobile.readonly&&!a.sending&&(stop||pending||!a.editor.getText().toString().trim().isEmpty()||!files.isEmpty());
+  if(answering)enabled=!a.questions.posting&&!a.mobile.readonly&&!a.editor.getText().toString().trim().isEmpty();
   boolean empty=a.editor.length()==0&&files.isEmpty();
   (voice==null?mic:voice).setVisibility(a.sending?View.GONE:View.VISIBLE);
   a.send.setVisibility(!a.tablet.tablet&&empty&&!pending&&!running&&!a.sending?View.GONE:View.VISIBLE);
   boolean follow=running&&!stop&&!a.sending&&!queueing;
   Workspace.FollowUp modePref=follow?a.ws.followUp():Workspace.FollowUp.APPEND;
   String next=a.sending||queueing?"more":stop?"stop":pending?"right":modePref.icon;
-  String mode=next+(running?"-running":"");
+  if(answering)next=a.questions.last()?"send":"right";
+  String mode=next+(answering?"-answer":"")+(running?"-running":"");
   if(!action.equals(mode)||enabled!=a.send.isEnabled()){
    action=mode;a.send.setEnabled(enabled);
    a.send.setImageDrawable(a.ui.icon(next,a.WHITE,22));
@@ -107,6 +139,7 @@ final class Composer {
     a.send.setScaleX(.85f);a.send.setScaleY(.85f);a.send.animate().scaleX(1).scaleY(1).setDuration(155);
    }
    String desc=a.sending||queueing?"正在发送":stop?"停止当前任务":pending?"查看待处理请求":running?modePref.label:"发送消息";
+   if(answering)desc=a.questions.last()?"发送自定义回答":"使用自定义回答并继续";
    a.send.setContentDescription(desc);
    a.send.setTooltipText(follow?null:desc);
    a.send.setOnLongClickListener(follow?v->{a.studio.chooseFollowUp();return true;}:null);
@@ -160,24 +193,27 @@ final class Composer {
  }
  void hint(){
   a.editor.post(()->{if(a.composer==this)resize();});
+  if(answering()){a.editor.setHint(a.questions.last()?"输入或听写回答":"输入或听写，继续下一题");return;}
   String shortText=prediction.trim();
   if(shortText.isEmpty()||!files.isEmpty()){
-   a.editor.setHint("running".equals(a.activity)?a.ws.followUp().hint:"问问 Codex");return;
+   String prompt="running".equals(a.activity)?a.ws.followUp().hint:"问问 Codex";
+   a.editor.setHint(prompt);return;
   }
   if(!a.editor.hasFocus()){
    int width=a.editor.getWidth()-a.editor.getPaddingLeft()-a.editor.getPaddingRight();
    if(width<=0){a.editor.setHint("问问 Codex");return;}
    a.editor.setHint(TextUtils.ellipsize(shortText.replace('\n',' '),a.editor.getPaint(),width,TextUtils.TruncateAt.END));return;
   }
-  SpannableString hint=new SpannableString(shortText+"  空格");
-  hint.setSpan(new android.text.style.ReplacementSpan(){
-   public int getSize(android.graphics.Paint p,CharSequence t,int i,int j,android.graphics.Paint.FontMetricsInt fm){return (int)(p.measureText("空格")*.77f)+a.dp(12);}
+  String keys=predictionKeys();
+  SpannableString hint=new SpannableString(shortText+"  "+keys);
+  hint.setSpan(a.tablet.tablet&&a.tablet.connected&&a.tablet.active?new PredictionKeys(a):new android.text.style.ReplacementSpan(){
+   public int getSize(android.graphics.Paint p,CharSequence t,int i,int j,android.graphics.Paint.FontMetricsInt fm){return (int)(p.measureText(keys)*.77f)+a.dp(12);}
    public void draw(android.graphics.Canvas c,CharSequence t,int i,int j,float x,int top,int y,int bottom,android.graphics.Paint p){
     android.graphics.Paint ink=new android.graphics.Paint(p);ink.setTextSize(p.getTextSize()*.77f);
     ink.setColor(a.LIGHT);c.drawRoundRect(x,y+ink.ascent()-a.dp(2),x+getSize(p,t,i,j,null),y+ink.descent()+a.dp(2),a.dp(5),a.dp(5),ink);
-    ink.setColor(a.GREY);c.drawText("空格",x+a.dp(6),y,ink);
+    ink.setColor(a.GREY);c.drawText(keys,x+a.dp(6),y,ink);
    }
-  },hint.length()-2,hint.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  },hint.length()-keys.length(),hint.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
   a.editor.setHint(hint);
   a.editor.requestLayout();
  }

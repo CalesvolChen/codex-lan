@@ -28,7 +28,7 @@ final class Media {
    // Hardware Enter may be consumed or converted into committed text by the IME.
    // Use the same guarded handler before IME dispatch, only in the conversation editor.
    @Override public boolean onKeyPreIme(int key,KeyEvent e){
-    if(a.editor==this&&a.tablet.voiceKey(e))return true;
+    if(a.editor==this&&a.tablet.tablet&&a.tablet.spaceHold.beforeIme(e))return true;
     if((key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER)
       &&a.editor==this&&a.tablet.active&&a.tablet.connected
       &&(e.getFlags()&KeyEvent.FLAG_SOFT_KEYBOARD)==0&&a.tablet.dispatch(e))return true;

@@ -173,7 +173,7 @@ final class Studio {
  String stepName(String s){
   switch(s){case "commandExecution":return "命令";case "fileChange":return "文件变更";case "collabAgentToolCall":return "子任务";case "plan":return "计划";case "webSearch":return "搜索";case "mcpToolCall":return "工具";default:return s;}
  }
- void quote(String s){reference=s;quote.setText(s.isEmpty()?"":QuotedText.preview(s));a.ui.show(quote,!s.isEmpty());}
+ void quote(String s){reference=s;if(a.composer!=null&&a.composer.voice!=null)a.composer.voice.refreshMode();quote.setText(s.isEmpty()?"":QuotedText.preview(s));a.ui.show(quote,!s.isEmpty());}
  String text(String draft){return reference.isEmpty()?draft:"> "+reference.replace("\n","\n> ")+"\n\n"+draft;}
  void ack(String s){
   if(receipt==null)return;TextView v=receipt;v.setText(s);a.ui.show(v,true);a.h.postDelayed(()->v.setVisibility(View.GONE),2200);

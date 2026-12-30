@@ -204,26 +204,45 @@ public final class Watch extends Service {
   Main a=front;
   if(a!=null&&a.prefs==prefs)a.h.post(()->{if(front==a&&a.resumed)a.refresh();});
  }
+ int failures;
+ final Object retryLock=new Object();
+ final BroadcastReceiver wake=new BroadcastReceiver(){
+  public void onReceive(Context c,Intent intent){
+   synchronized(retryLock){retryLock.notifyAll();}
+  }
+ };
  void runWatch(){
-  String tag="";int delay=2;
   while(!stopped){
    try{
     if(!nm.areNotificationsEnabled()||!prefs.getBoolean(ENABLED,false)){stopSelf();return;}
     Link link=new Link(prefs.getString("host",""),prefs.getString("pin",""));
     link.token=prefs.getString("key","");
+    long route=LanRoutes.generation;
     link.request("/events",new JSONObject(),page->{
      if(stopped||prefs!=Workspace.current(this))return false;
-     try{delta(page);status("已连接电脑 · 正在接收任务提醒");return true;}catch(Exception e){return false;}
-    });delay=2;Thread.sleep(1500);
+     try{
+      delta(page);
+      failures=0; // A healthy feed may never return from request().
+      status("已连接电脑 · 正在接收任务提醒");return true;
+     }catch(Exception e){return false;}
+    });
+    if(stopped||prefs!=Workspace.current(this))return;
+    if(route!=LanRoutes.generation)continue;
+    throw new java.io.EOFException();
    }catch(Exception e){
     if(stopped)return;
     if("HTTP401".equals(e.getMessage())){
      prefs.edit().remove(SNAP).putBoolean(ENABLED,false).apply();nm.cancelAll();stopSelf();return;
     }
-    try{Link l=new Link(prefs.getString("host",""),prefs.getString("pin",""));l.token=prefs.getString("key","");Link.discover(prefs,l);}catch(Exception ignored){}
-    status("等待电脑连接 · 自动重试");
-    try{Thread.sleep(1000L*delay);}catch(InterruptedException ex){return;}
-    delay=Math.min(30,delay*2);
+    failures=Math.min(6,failures+1);
+    android.util.Log.i("LanWatch","retry "+failures+" "+e.getClass().getSimpleName());
+    if(failures>=2){
+     status("等待电脑连接 · 自动重试");
+     try{Link l=new Link(prefs.getString("host",""),prefs.getString("pin",""));l.token=prefs.getString("key","");Link.discover(prefs,l);}catch(Exception ignored){}
+    }
+    try{synchronized(retryLock){
+     if(!stopped)retryLock.wait(Math.min(30000L,1000L<<(failures-1)));
+    }}catch(InterruptedException ex){return;}
    }
   }
  }
@@ -235,6 +254,7 @@ public final class Watch extends Service {
     PeerAlerts peer=new PeerAlerts(this,pin);new Thread(peer::run,"OtherPC").start();
    }
   }
+  registerReceiver(wake,new IntentFilter(Intent.ACTION_USER_PRESENT));
   worker=new Thread(this::runWatch,"LanWatch");worker.start();
  }
  public int onStartCommand(Intent i,int flags,int startId){
@@ -243,6 +263,6 @@ public final class Watch extends Service {
   }
   return START_STICKY;
  }
- public void onDestroy(){stopped=true;if(worker!=null)worker.interrupt();super.onDestroy();}
+ public void onDestroy(){stopped=true;unregisterReceiver(wake);if(worker!=null)worker.interrupt();super.onDestroy();}
  public IBinder onBind(Intent intent){return null;}
 }

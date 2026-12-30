@@ -86,10 +86,11 @@ public class Main extends Activity {
   banners.clear();
   drawerGesture.reset();mobile.detach();mobile.notes="";
   if(composer!=null&&!sending)for(Composer.Part p:composer.files)p.discard();
+  tablet.spaceHold.clear();
   if(dictation!=null)dictation.cancel();
   if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();timeline=null;}
-  if(questions!=null){questions.close();questions=null;}
-  ws.closeInfo();studio.detach();studio.last=null;ws.target=-1;ws.offset=0;ws.seen="";if(ws.drawer!=null)ws.drawer.dismiss();composer=null;if(approvals!=null){approvals.close();approvals=null;}hide();version++;busy=false;media.reset();screen=mode;Watch.visible="";
+  questions=null;
+  ws.closeInfo();studio.detach();studio.last=null;ws.target=-1;ws.offset=0;ws.seen="";if(ws.drawer!=null)ws.drawer.dismiss();composer=null;approvals=null;hide();version++;busy=false;media.reset();screen=mode;Watch.visible="";
   if(mode.equals("chat")&&mobile.showLeft()){
    if(sidebar==null){sidebar=new SideList(this);frame.addView(sidebar,0,new LinearLayout.LayoutParams(dp(mobile.leftWidth()),-1));}
   }else if(sidebar!=null){frame.removeView(sidebar);sidebar=null;}
@@ -171,7 +172,7 @@ public class Main extends Activity {
    return;
   }
   if(n==Dictation.HOLD_REQUEST){
-   toast(g.length>0&&g[0]==0?"请重新按住 Ctrl + M 说话":"听写需要麦克风权限");return;
+   toast(g.length>0&&g[0]==0?"请重新长按空格说话":"听写需要麦克风权限");return;
   }
   if(n==Dictation.REQUEST){
    if(g.length>0&&g[0]==0){int rev=version;h.post(()->{if(version==rev&&resumed&&!ws.locked&&editor!=null)Dictation.begin(this);});}else toast("听写需要麦克风权限");
@@ -275,11 +276,15 @@ public class Main extends Activity {
   refresh();
  }
  void bottom(){if(timeline!=null)timeline.stick=true;scroll.post(()->scroll.scrollTo(0,body.getHeight()));}
- void save(){studio.remember();if(screen.equals("chat")&&editor!=null)prefs.edit().putString("draft"+thread,editor.getText().toString()).apply();}
+ void save(){studio.remember();if(screen.equals("chat")&&editor!=null)prefs.edit().putString("draft"+thread,questions!=null&&questions.draft!=null?questions.draft:editor.getText().toString()).apply();}
+ final java.util.Map<String,PendingMessages> outbox=new java.util.HashMap<>();
+ PendingMessages pendingFor(String id){
+  return outbox.computeIfAbsent(link.pin+":"+id,k->new PendingMessages());
+ }
  void submit(){
   if(mobile.readonly){toast("只读模式");return;}
-  if("input".equals(activity)&&questions.form!=null){questions.open();return;}
-  if("approval".equals(activity)&&approvals.requests.length()>0){approvals.show(0);return;}
+  if("input".equals(activity)&&questions.form!=null){questions.sendText();return;}
+  if("approval".equals(activity)&&approvals.requests.length()>0)return;
   if("approval".equals(activity)||"input".equals(activity)){toast("请先在电脑处理当前请求");return;}
   if(sending||editor.getText().toString().trim().isEmpty()&&composer.files.isEmpty())return;
   boolean create=thread.startsWith("new:");
@@ -287,6 +292,9 @@ public class Main extends Activity {
   if(studio.text(editor.getText().toString()).length()>32000){toast("单条消息最多 32000 字");return;}
   boolean fast="1".equals(ws.get("fast"+thread));String model=ws.get("model"+thread),effort=ws.get("effort"+thread);String s=editor.getText().toString(),id=thread,prev=turn,st=phase;int rev=version;Link l=link;
   String outgoing=studio.text(s);Composer c=composer;java.util.ArrayList<Composer.Part> parts=new java.util.ArrayList<>(c.files);
+  long beforeSend=timeline==null||timeline.rows.isEmpty()?-1:timeline.rows.lastKey();
+  PendingMessages queue=create?null:pendingFor(id);
+  PendingMessages.Entry sent=create?null:queue.add(outgoing,parts.size(),beforeSend);
   sending=true;composer.state();status.setText("正在发送…");save();
   io.execute(()->{
    String error=null;JSONObject result=null;
@@ -310,6 +318,10 @@ public class Main extends Activity {
    }catch(Exception e){String m=e.getMessage();error="pendingReceipt".equals(m)?"电脑已接收请求，结果尚未确认，请核对记录，勿重复发送。":"size".equals(m)?"附件合计不能超过 100 MiB":"empty".equals(m)?"不能发送空文件":"HTTP412".equals(m)?"请先在电脑核对会话是否已创建或加载。":"HTTP409".equals(m)?"会话状态已变化，请核对后发送。":"未确认送达，请先检查记录，避免重复发送。";}
    l.progress=null;JSONObject response=result;
    String msg=error;h.post(()->{sending=false;if(msg==null&&prefs.getString("draft"+id,"").equals(s))prefs.edit().remove("draft"+id).apply();
+    if(sent!=null){
+     if(msg==null)sent.delivered=true;else queue.entries.remove(sent);
+     if(timeline!=null&&timeline.receipts==queue)timeline.renderReceipts();
+    }
     if(composer!=null)composer.state();if(version!=rev)return;if(msg!=null){Prompt errorBox=new Prompt(this).setTitle("发送未完成").setMessage(msg).setPositiveButton("知道了",null);
      if(msg.startsWith("未确认")||msg.startsWith("电脑已接收"))errorBox.setNeutralButton("刷新记录",(d,i)->{if(version==rev)refresh();});
      if(create)status.setText(projectName);if(resumed)errorBox.show();}else{
@@ -318,10 +330,10 @@ public class Main extends Activity {
        if(create){
         String key=response.optString("id");ws.put("model"+key,response.optString("model",model));ws.put("effort"+key,response.optString("effort",effort));ws.put("fast"+key,fast?"1":"");ws.put("fast"+id,"");ws.put("model"+id,"");ws.put("effort"+id,"");
         prefs.edit().putString("draft"+key,editor.getText().toString()).apply();
-        try{chat(new JSONObject().put("id",key).put("projectKey",id.substring(4)).put("title",s.isEmpty()?"附件":s));timeline.delivered(s,parts.size());}catch(Exception ex){home();}
+        try{chat(new JSONObject().put("id",key).put("projectKey",id.substring(4)).put("title",s.isEmpty()?"附件":s));timeline.receipts.add(outgoing,parts.size(),-1).delivered=true;timeline.renderReceipts();}catch(Exception ex){home();}
         return;
        }
-       bottom();}refresh();});
+       etag="";bottom();}refresh();});
   });
  }
  // Never replay a send automatically. Only query the original receipt.
@@ -386,7 +398,7 @@ public class Main extends Activity {
        sidebar.refreshOnOpen();
      }
     });
-   }catch(Exception e){if(rev!=version)return;if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException){l.base=prefs.getString("host",l.base);Link.discover(prefs,l);}h.post(()->{if(rev!=version)return;busy=false;if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.unavailable();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 正在重连");});}
+   }catch(Exception e){if(rev!=version)return;if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException){l.base=prefs.getString("host",l.base);Link.discover(prefs,l);}h.post(()->{if(rev!=version)return;busy=false;if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.unavailable();if(composer!=null)composer.state();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 正在重连");});}
   });
  }
  final Runnable tick=new Runnable(){public void run(){if(!resumed)return;banners.poll();refresh();h.postDelayed(this,"running".equals(activity)&&screen.equals("chat")?2300:prefs.getBoolean(Watch.ENABLED,false)?11000:4500);}};
@@ -396,8 +408,16 @@ public class Main extends Activity {
   if(media.cameraUri!=null){b.putString("camera",media.cameraUri.toString());b.putString("cameraThread",media.cameraThread);}super.onSaveInstanceState(b);
  }
  public void onResume(){super.onResume();resumed=true;tablet.start();studio.tickProgress();h.postDelayed(()->Watch.recover(this),750);Watch.front=this;if(ws.locked)ws.authenticate(false);Watch.visible=thread;if(!thread.isEmpty())Watch.manager(this).cancel(thread,2);tick.run();}
- public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(!focus)tablet.cancelVoice();if(focus)h.postDelayed(()->Watch.recover(this),750);}
- public void onPause(){tablet.stop();if(media.previewDialog instanceof ClipPlayer)((ClipPlayer)media.previewDialog).pause();banners.stop();mobile.remember();if(Watch.front==this)Watch.front=null;if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();}if(questions!=null)questions.close();Watch.visible="";if(dictation!=null)dictation.background();if(approvals!=null)approvals.close();resumed=false;studio.stopClock();save();h.removeCallbacks(tick);super.onPause();}
+ public void onUserInteraction(){
+  super.onUserInteraction();
+  if(timeline!=null&&tablet.tablet)timeline.readingStarted();
+ }
+ public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);
+  if(timeline!=null&&tablet.tablet){
+   if(focus)timeline.readingStarted();else timeline.scrollKeep(false);
+  }
+  if(!focus)tablet.cancelVoice();if(focus)h.postDelayed(()->Watch.recover(this),750);}
+ public void onPause(){tablet.spaceHold.clear();tablet.stop();if(media.previewDialog instanceof ClipPlayer)((ClipPlayer)media.previewDialog).pause();banners.stop();mobile.remember();if(Watch.front==this)Watch.front=null;if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();}Watch.visible="";if(dictation!=null)dictation.background();resumed=false;studio.stopClock();save();h.removeCallbacks(tick);super.onPause();}
  protected void onStop(){super.onStop();if(!ws.get("lock").isEmpty()){ws.locked=true;frame.setVisibility(View.INVISIBLE);if(ws.drawer!=null)ws.drawer.dismiss();studio.close();if(files.document!=null)files.document.dismiss();media.reset();}}
  public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);tablet.changed();}
  public boolean dispatchKeyEvent(KeyEvent e){return tablet.voiceKey(e)||tablet.dispatch(e)||super.dispatchKeyEvent(e);}

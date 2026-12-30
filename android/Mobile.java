@@ -212,7 +212,7 @@ final class Mobile {
   if(!stamp.equals(card.toString())){changed=System.currentTimeMillis();stamp=card.toString();}
   int files=card.optInt("files"),count=card.optInt("count"),fail=card.optInt("fail");
   boolean run="running".equals(a.activity);
-  if(!run&&"completed".equals(r.optString("status")))fail=0;
+  if(!run&&("completed".equals(r.optString("status"))||r.optBoolean("replyReady")))fail=0;
   String badge=(files>0?files+" 个文件  +"+card.optInt("plus")+"  −"+card.optInt("minus")+"   ":"")+(fail>0?fail+" 步异常   ":"")+(card.optInt("agents")>0?card.optInt("agents")+" 次协作":"");
   String header=archived?"已归档 · 取消归档后可继续对话":readonly?"只读 · 请检查桌面版本":r.optBoolean("inherited")?"分支 · 已继承源会话上下文":run?timedHeader(card):badge.isEmpty()?"本轮动态  ·  "+count+" 步":badge.trim();
 

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {projectFile} from './library.mjs';
 import path from 'node:path';
-import {homedir} from 'node:os';
+import {homedir,tmpdir} from 'node:os';
 export function models(){
  try{return JSON.parse(fs.readFileSync(path.join(homedir(),'.codex','models_cache.json'),'utf8')).models.filter(m=>m.visibility==='list').map(m=>({model:m.slug,fast:!!m.service_tiers?.some(t=>t.id==='priority'),levels:m.supported_reasoning_levels.map(l=>l.effort)}))}
  catch{return []}
@@ -119,24 +119,50 @@ function imageHeader(file,video=false){
   return /^(89504e470d0a1a0a|ffd8ff|474946383[79]61|52494646........57454250)/.test(header.toString('hex'));
  }finally{fs.closeSync(fd)}
 }
+// Only a structured desktop paste may reference Temp. Never resolve a
+// clipboard path from Markdown, the attachment preamble or an assistant reply.
+const clipboardName=/^codex-clipboard-[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\.(?:png|jpe?g|webp|gif)$/i;
+function clipboardImage(file){
+ if(!file||!path.isAbsolute(file)||!clipboardName.test(path.basename(file)))return;
+ const dir=path.dirname(file).toLowerCase();
+ if(dir!==path.resolve(tmpdir()).toLowerCase()&&
+   (!process.env.LOCALAPPDATA||dir!==path.resolve(process.env.LOCALAPPDATA,'Temp').toLowerCase()))return;
+ const p=path.resolve(file);
+ try{
+  const stat=fs.lstatSync(p);
+  if(!stat.isFile()||stat.nlink!==1||stat.size>16777216||
+     fs.realpathSync.native(p).toLowerCase()!==p.toLowerCase()||!imageHeader(p))return;
+  return {name:path.basename(p),size:stat.size,path:p};
+ }catch{return;}
+}
 export function media(m,t,root){
  const links=[];
  const cwd=t.cwd.startsWith('\\\\?\\')?t.cwd.slice(4):t.cwd;
  const dirs=[path.join(root,'attachments'),...(/^[a-z]:[\\/]/i.test(cwd)?[path.join(cwd,'outputs')]:[])];
- const values=m.type==='userMessage'?m.content?.map(c=>c.type==='localImage'?c.path:c.type==='text'?c.text:'')||[]:[m.text];
- for(const v of values){
+ const user=m.type==='userMessage';
+ for(const item of user?m.content||[]:[{type:'text',text:m.text}]){
+  const local=user&&item.type==='localImage';
+  const v=local?item.path:item.type==='text'?item.text:'';
+  if(local){
+   const image=clipboardImage(v);
+   if(image){links.push(image);continue;}
+  }
   if(!v)continue;
-  const paths=Array.from(v.matchAll(/\]\(([^)\r\n]{1,500})\)/g),x=>x[1]);
-  if(m.content?.some(c=>c.type==='localImage'&&c.path===v))paths.push(v);
-  for(let p of paths.slice(0,20))try{
-   const source=p;
+  const paths=Array.from(v.matchAll(/\]\(([^)\r\n]{1,500})\)/g),x=>({
+   path:x[1],embedded:/!\[[^\]\r\n]*$/.test(v.slice(Math.max(0,x.index-512),x.index))
+  }));
+  if(local)paths.push({path:v});
+  for(const {path:source,embedded} of paths.slice(0,20))try{
+   let p=source;
    p=decodeURIComponent(p.replace(/^<(.+)>$/,'$1')).replace(/^\/([A-Za-z]:)/,'$1');
    if(m.type==='agentMessage'&&/^[a-z]:[\\/]/i.test(cwd)&&!p.split(/[\\/]/).some(s=>s==='..')&&!/^(?:[\\/]{2}|[a-z]+:\/\/)/i.test(p)){
     const base=path.resolve(cwd),resolved=path.resolve(base,p);
     if(resolved.startsWith(base+path.sep)&&!dirs.some(d=>resolved.startsWith(path.resolve(d)+path.sep))){
      const relative=path.relative(base,resolved).replaceAll('\\','/');
      const video=/\.(mp4|m4v|mov|webm)$/i.test(p),image=/\.(png|jpe?g|gif|webp)$/i.test(p);
-     if(video||image&&(!path.isAbsolute(p)||source.startsWith("<"))||t.projectFiles){
+     // Embedded images have the same project boundary whether the
+     // destination is relative, angle-bracketed or a Windows drive path.
+     if(video||image&&(embedded||!path.isAbsolute(p)||source.startsWith("<"))||t.projectFiles){
       const item=projectFile(base,relative);
       if((video||image)&&!imageHeader(resolved,video))continue;
       links.push({...item,source,projectDoc:!image&&!video});continue;

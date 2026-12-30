@@ -12,13 +12,17 @@ final class Dictation {
  final Main a;
  final Composer owner;
  final int start,end;
- final String original,thread;
+ final String original,thread,answerContext;
  String capturedTurn="",capturedActivity="";
  boolean direct,sendOnRelease;
  boolean eligible(){
-  return original.isEmpty()&&owner.files.isEmpty()&&a.studio.reference.isEmpty()&&!owner.queueing&&
-    !a.mobile.readonly&&!a.sending&&!a.ws.locked&&a.resumed&&thread.equals(a.thread)&&
-    (thread.startsWith("new:")||a.liveKnown&&!a.turn.isEmpty()&&("idle".equals(a.activity)||"running".equals(a.activity)));
+  return thread.equals(a.thread)&&original.isEmpty()&&canSend(a,owner);
+ }
+ static boolean canSend(Main a,Composer owner){
+  String thread=a.thread;
+  return a.editor!=null&&a.editor.length()==0&&owner.files.isEmpty()&&a.studio.reference.isEmpty()&&!owner.queueing&&
+    !a.mobile.readonly&&!a.sending&&!a.ws.locked&&a.resumed&&
+    (thread.startsWith("new:")||a.liveKnown&&!a.turn.isEmpty()&&("idle".equals(a.activity)||"running".equals(a.activity)||"input".equals(a.activity)&&owner.answering()&&a.questions.customAllowed()&&!a.questions.posting));
  }
  void background(){sendOnRelease=false;if(!uploading)cancel();}
  void select(boolean send){
@@ -42,7 +46,7 @@ final class Dictation {
   a.dictation=new Dictation(a,true);a.dictation.capture();
  }
  Dictation(Main a,boolean keyboard){
-  this.keyboard=keyboard;
+  this.keyboard=keyboard;answerContext=a.questions==null?"":a.questions.context();
   this.a=a;thread=a.thread;owner=a.composer;direct=keyboard?owner.voiceDirect():"send".equals(a.ws.get("dictationAction"));link=a.link;original=a.editor.getText().toString();
   int i=Math.max(0,a.editor.getSelectionStart()),j=Math.max(0,a.editor.getSelectionEnd());
   start=Math.min(i,j);end=Math.max(i,j);view=keyboard?null:new VoicePanel(this);
@@ -115,7 +119,7 @@ final class Dictation {
  void sample(int bytes,int level){
   if(cancelled)return;
   size=bytes;peak=Math.max(peak,level);
-  if(keyboard){if(bytes%(RATE*2)==0)owner.voiceStatus();return;}
+  if(keyboard){owner.recorder.sample(this,level);return;}
   if(view.holding&&!view.discard&&bytes%(RATE*2)==0)view.note.setText("上滑取消  ·  "+bytes/(RATE*2)+" / 60 秒");
  }
  void finished(boolean failed){
@@ -136,7 +140,7 @@ final class Dictation {
     a.h.post(()->{
      if(cancelled)return;
      if(text.trim().isEmpty()){failedUpload("未听清，请重新按住说话");return;}
-     if(owner!=a.composer||a.link!=link||!original.equals(a.editor.getText().toString())){
+     if(owner!=a.composer||!answerContext.equals(a.questions==null?"":a.questions.context())||a.link!=link||!original.equals(a.editor.getText().toString())){
       cancel();a.toast("草稿已变化，未覆盖原文");return;
      }
      boolean send=sendOnRelease&&(keyboard?a.hasWindowFocus()&&a.editor.hasFocus():view.panel.isShowing())&&eligible()&&capturedTurn.equals(a.turn)&&capturedActivity.equals(a.activity);

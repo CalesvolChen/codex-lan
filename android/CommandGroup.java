@@ -18,19 +18,23 @@ final class CommandGroup extends LinearLayout {
  CommandGroup(ReplyRow owner,int count,long end){
   super(owner.a);this.owner=owner;this.a=owner.a;this.count=count;this.end=end;
   setOrientation(VERTICAL);
-  header=a.txt("已运行 "+count+" 条命令",13,a.GREY,false);
-  a.pad(header,10,0);
+  header=a.txt("已运行 "+count+" 条命令",12,a.GREY,false);
+  header.setMinWidth(a.dp(156));
+  header.setPadding(0,0,a.dp(8),0);
   header.setGravity(Gravity.CENTER_VERTICAL);header.setFocusable(true);
-  header.setBackground(a.ui.touch(a.LIGHT,12));header.setCompoundDrawablePadding(a.dp(8));
+  header.setBackground(a.ui.touch(0,8));header.setCompoundDrawablePadding(a.dp(4));
   a.add(this,header,-2,36);
   list=a.box(true);list.setBackground(a.ui.border(a.ui.soft,a.ui.line,12));
   a.pad(list,6,4);a.add(this,list,-1,-2);
   header.setOnClickListener(v->{
    preservePosition();
-   expanded=!expanded;paint();
-   if(expanded&&!requested){requested=true;load(list,0,null);}
+   setExpanded(!expanded);
   });
   paint();
+ }
+ void setExpanded(boolean open){
+  expanded=open;paint();
+  if(open&&!requested){requested=true;load(list,0,null);}
  }
  // Keep the viewport stable through both the placeholder and asynchronous result.
  void preservePosition(){
@@ -57,8 +61,7 @@ final class CommandGroup extends LinearLayout {
  }
  void paint(){
   list.setVisibility(expanded?VISIBLE:GONE);
-  header.setCompoundDrawablesRelativeWithIntrinsicBounds(a.ui.icon("terminal",a.GREY,16),null,
-    a.ui.icon(expanded?"down":"right",a.GREY,12),null);
+  a.ui.lead(header,expanded?"down":"right",a.GREY,12,4);
   header.setContentDescription(header.getText()+(expanded?"，收起命令":"，展开命令"));
  }
  void load(LinearLayout box,int offset,Long detail){

@@ -7,7 +7,7 @@ import {review,transfer,assemble,part} from './library.mjs';
 import {dirname} from 'node:path';
 import {workspace,models,defaultModel,settings,find,tasks,media,assistantText} from './workspace.mjs';
 import {createSocket} from 'node:dgram';
-import {question,batch,validate} from './answers.mjs';
+import {question,batch,validate,questionStream} from './answers.mjs';
 import {watcher} from './watch.mjs';
 import {wav} from './dictation.mjs';
 let dictating=false;
@@ -21,7 +21,7 @@ import {homedir,networkInterfaces} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import fs from 'node:fs';
-import {overview,activity,liveState,withQuestion} from './overview.mjs';
+import {overview,activity,liveState,withQuestion,displayActivity} from './overview.mjs';
 import {describe,resolveReview} from './reviews.mjs';
 import {call,follow} from './bridge.mjs';
 import {createInterface} from 'node:readline';
@@ -112,7 +112,7 @@ function history(id,before,t,offset=0,anchor){
   const messages=page.map((r,index)=>{
    const m=JSON.parse(r.item_json);
    let text=m.type==='userMessage'?m.content?.map(c=>c.type==='text'?c.text:c.type==='localImage'||c.type==='image'?'〔图片〕':'').join('\n'):assistantText(m.text);
-   if(m.questions?.length)text=m.questions.map(q=>[q.title,...(q.options||[]).map(x=>'• '+x)].join('\n')).join('\n\n');
+   const questionOnly=m.type==='agentMessage'&&!!m.questions?.length;
    if(m.type==='userMessage'&&text?.startsWith('<send_user_message_question_reply>')){
     try{text=JSON.parse(text.slice(text.indexOf('>')+1,text.lastIndexOf('</'))).map(x=>x.answer).join('\n')}catch{}
    }
@@ -125,7 +125,7 @@ function history(id,before,t,offset=0,anchor){
     }
     return {name:f.name,size:f.size,fileName:f.fileName,source:f.source,...info};
    });
-   return {...flow.get(r.pos),...timing,time:r.created_at_ms,files,id:m.id,pos:r.pos,user:m.type==='userMessage',text:(text||'〔非文本消息〕').slice(offset,offset+65000),total:text?.length||0,progress:m.phase==='commentary'};
+   return {...flow.get(r.pos),...timing,...(questionOnly?{questionOnly:true}:{}),time:r.created_at_ms,files,id:m.id,pos:r.pos,user:m.type==='userMessage',text:(text||'〔非文本消息〕').slice(offset,offset+65000),total:text?.length||0,progress:m.phase==='commentary'};
   });
   const meta=latest(d,id);return {...meta,messages,more,question:withQuestion(d,{...meta,id},null)==="input"};
  });
@@ -496,7 +496,8 @@ async function route(q,b,reply,r){
   r.flushHeaders();
   try{
    await follow(b.id,b.turn,v=>{r.write(JSON.stringify(v)+'\n');return !r.destroyed},
-    ()=>!r.destroyed&&!r.writableEnded&&!!devices.find(auth));
+    ()=>!r.destroyed&&!r.writableEnded&&!!devices.find(auth),
+    text=>db('thread_history_1',d=>questionStream(d,b.id,b.turn,text)));
   }finally{
    if(streams.get(device.id)===r)streams.delete(device.id);
    r.end();
@@ -557,6 +558,10 @@ async function route(q,b,reply,r){
   const live=page.readonly?null:await liveState(available.map(t=>t.id));
   page.activity=activity({...page,id:b.id},live);
   if(page.question&&page.activity!=="approval")page.activity="input";
+  if(page.activity==='running'&&page.status==='inProgress'){
+   page.activity=db('thread_history_1',d=>displayActivity(d,{...page,id:b.id},page.activity));
+   page.replyReady=page.activity==='idle';
+  }
   page.live=!!live;
   page.canReview=canReview();
   if(page.canReview&&['approval','input'].includes(page.activity)){
