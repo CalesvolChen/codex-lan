@@ -36,7 +36,8 @@ final class TaskCenter extends BaseAdapter {
    int index=i;
    TextView t=tabs[i]=a.button(names[i],0,GREY,()->{
     if(selected==index)return;
-    selected=index;render();list.setSelection(0);ui.intro(list,0,4);
+    int dx=index>selected?44:-44;
+    selected=index;render();list.setSelection(0);ui.intro(list,dx,0);
    });
    a.one(t);t.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);t.setMinHeight(a.dp(44));a.fill(filters,t);
   }

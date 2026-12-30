@@ -559,7 +559,7 @@ async function route(q,b,reply,r){
   return reply(200,{text:typeof pred.text==='string'?pred.text.slice(0,12000):''});
  }
  if(q.url==='/answer'){
-  if(claimed.has(b.id))return reply(409);
+  if(claimed.has(b.id))return reply(423); // Busy, keep the current answer draft for retry.
   claimed.add(b.id);
   try{
    const {q:pending,request}=await currentQuestion(b.id);

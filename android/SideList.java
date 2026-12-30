@@ -10,6 +10,7 @@ final class SideList extends TabSwipe {
  final LinearLayout rows;
  final EditText search;
  final TextView fold,heading;
+ final List<String> sections=Arrays.asList("","recent","tasks");
  String view="";
  boolean syncing;
  boolean archived(){return view.equals("archive");}
@@ -37,10 +38,12 @@ final class SideList extends TabSwipe {
   if(view.equals(kind)){sc.smoothScrollTo(0,0);return;}
   a.hide();
   boolean fetch=archived()||"archive".equals(kind);
+  int from=sections.indexOf(view),to=sections.indexOf(kind);
   positions.put(view,sc.getScrollY());
   view=kind;sig="";paintTabs();
   if(kind.isEmpty()||kind.equals("recent")||kind.equals("tasks"))a.ws.put("tablet.sideView",kind);
   update();
+  if(all!=null&&from>=0&&to>=0)a.ui.intro(sc,to>from?44:-44,0);
   int y=positions.getOrDefault(kind,0);
   sc.post(()->{if(view.equals(kind))sc.scrollTo(0,y);});
   if(fetch)refreshOnOpen();
@@ -91,8 +94,7 @@ final class SideList extends TabSwipe {
   View divider=new View(a);divider.setBackgroundColor(a.ui.line);a.add(footer,divider,1,22);
   a.add(footer,new QuotaBadge(a),-2,-1);
   if(all!=null){
-   List<String> kinds=Arrays.asList("","recent","tasks");
-   pages(kinds.size(),()->kinds.indexOf(view),i->filter(kinds.get(i)),sc);
+   pages(sections.size(),()->sections.indexOf(view),i->filter(sections.get(i)),sc);
   }
   search.addTextChangedListener(new TextWatcher(){
    public void beforeTextChanged(CharSequence s,int a,int b,int c){}

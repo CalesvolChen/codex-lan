@@ -46,13 +46,30 @@ final class Transit {
   }
  }
  void show(){
-  TabSwipe body=new TabSwipe(a);body.setOrientation(LinearLayout.VERTICAL);
-  LinearLayout filters=a.box(false);a.add(body,filters,-1,44);
+  if(a.isFinishing()||a.isDestroyed()||a.ws.locked)return;
+  a.studio.close();
+  Panel panel=new Panel(a,"传输中心");a.studio.sheet=panel;
+  TabSwipe pages=new TabSwipe(a);pages.setOrientation(LinearLayout.VERTICAL);
+  LinearLayout filters=a.box(false);a.add(pages,filters,-1,44);
+  ScrollView scroll=new ScrollView(a);LinearLayout body=a.box(true);
+  scroll.addView(body);a.fill(pages,scroll);a.fill(panel.box,pages);
   String[] names={"全部","上传","下载","已完成","中断"};
-  body.pages(names.length,()->filter,i->{filter=i;show();},null);
+  pages.pages(names.length,()->filter,i->filters.getChildAt(i).performClick(),scroll);
   for(int n=0;n<names.length;n++){
-   int k=n;TextView tab=a.button(names[k],k==filter?a.LIGHT:0,k==filter?a.INK:a.GREY,()->{filter=k;show();});tab.setSelected(k==filter);tab.setTextSize(13);tab.setMinHeight(a.dp(44));a.fill(filters,tab);
+   int k=n;TextView tab=a.button(names[k],0,a.GREY,()->{
+    if(filter==k){scroll.smoothScrollTo(0,0);return;}
+    int dx=k>filter?44:-44;filter=k;render(filters,body);scroll.scrollTo(0,0);a.ui.intro(scroll,dx,0);
+   });tab.setTextSize(13);tab.setMinHeight(a.dp(44));a.fill(filters,tab);
   }
+  render(filters,body);panel.showList();
+ }
+ void render(LinearLayout filters,LinearLayout body){
+  for(int i=0;i<filters.getChildCount();i++){
+   TextView tab=(TextView)filters.getChildAt(i);
+   tab.setSelected(i==filter);tab.setTextColor(i==filter?a.INK:a.GREY);
+   tab.setBackground(a.ui.touch(i==filter?a.LIGHT:0,12));
+  }
+  body.removeAllViews();
   a.add(body,a.button("批量续传与缓存管理",a.LIGHT,a.INK,a.media::batchTools),-1,46);
   JSONArray history=a.ws.array("transit");int count=0;
   for(Job job:active)if(job.store==a.prefs&&(filter==0||filter==(job.upload?1:2))){
@@ -64,8 +81,8 @@ final class Transit {
     if(active.contains(job))status.postDelayed(this,450);
    }};status.post(tick);
    LinearLayout actions=a.box(false);a.add(body,actions,-1,44);
-   a.fill(actions,a.button(job.paused?"继续":"暂停",0,a.BLUE,()->{job.paused=!job.paused;show();}));
-   a.fill(actions,a.button("取消",0,a.ui.danger,()->{job.cancel=true;show();}));
+   a.fill(actions,a.button(job.paused?"继续":"暂停",0,a.BLUE,()->{job.paused=!job.paused;render(filters,body);}));
+   a.fill(actions,a.button("取消",0,a.ui.danger,()->{job.cancel=true;render(filters,body);}));
   }
   if(count==0&&filter<3)a.add(body,a.ui.center("暂无进行中的传输",14,a.GREY),-1,52);
   a.line(body);
@@ -89,7 +106,6 @@ final class Transit {
     });
    });
   }
-  if(history.length()>0)a.add(body,a.button("清除传输记录",0,a.GREY,()->{a.ws.put("transit","[]");show();}),-1,48);
-  new Prompt(a).setTitle("传输中心").setView(body).setPositiveButton("关闭",null).show();
+  if(history.length()>0)a.add(body,a.button("清除传输记录",0,a.GREY,()->{a.ws.put("transit","[]");render(filters,body);}),-1,48);
  }
 }

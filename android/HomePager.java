@@ -108,7 +108,7 @@ final class HomePager extends FrameLayout {
      int direction=position>library.page?1:-1;
      float speed=-velocity.getXVelocity()*direction;
      float progress=Math.abs(position-library.page);
-     boolean change=progress>.30f?speed>-a.dp(650):progress>.04f&&speed>a.dp(650);
+     boolean change=TabSwipe.advance(progress,speed,a.dp(650));
      resetGesture();settle(library.page+(change?direction:0));return true;
     }
     resetGesture();

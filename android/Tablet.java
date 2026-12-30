@@ -127,7 +127,8 @@ final class Tablet implements InputManager.InputDeviceListener {
   TextView info=connection=a.txt("",14,GREY,false);p.setOnDismissListener(d->{if(connection==info)connection=null;});
   paint();info.setGravity(Gravity.CENTER_VERTICAL);
   a.add(body,info,-1,36);a.gap(body,8);
-  LinearLayout modes=a.box(false);modes.setBackground(a.bg(LIGHT,16));a.pad(modes,4,4);
+  TabSwipe modes=new TabSwipe(a);modes.pages(3,this::preference,i->modes.getChildAt(i).performClick(),null);
+  modes.setBackground(a.bg(LIGHT,16));a.pad(modes,4,4);
   for(int i=0;i<3;i++){
    int value=i;boolean on=preference()==i;
    TextView t=a.button(new String[]{"自动切换","键盘模式","触控模式"}[i],on?INK:0,on?WHITE:INK,()->{

@@ -54,7 +54,7 @@ final class QuestionPanel {
  void update(JSONObject data){
   JSONObject f=data.optJSONObject("form");
   JSONArray qs=f==null?null:f.optJSONArray("questions");
-  if(qs==null||qs.length()==0||finished.equals(f.optString("key"))||"approval".equals(a.activity)){
+  if(qs==null||qs.length()==0||finished.equals(f.optString("key"))||!"input".equals(a.activity)||!f.optString("turn").equals(a.turn)){
    unavailable();return;
   }
   if(form!=null&&form.optString("key").equals(f.optString("key")))return;
@@ -73,7 +73,7 @@ final class QuestionPanel {
   if(customAllowed())choose(a.editor,a.editor.getText().toString());
  }
  boolean ready(View v){
-  return !posting&&a.resumed&&a.questions==this&&form!=null&&v.isShown()
+  return !posting&&a.resumed&&a.questions==this&&form!=null&&v.isShown()&&"input".equals(a.activity)&&form.optString("turn").equals(a.turn)
    &&!a.ws.locked&&SystemClock.uptimeMillis()>=nextTap;
  }
  void choose(View v,String value){
@@ -133,19 +133,20 @@ final class QuestionPanel {
   String key=form.optString("key"),turn=form.optString("turn"),id=a.thread;Link link=a.link;
   posting=true;draw();
   a.io.execute(()->{
-   String error=null;
+   String error=null;boolean conflict=false;
    try{
     JSONObject r=link.post("/answer",new JSONObject().put("id",id).put("key",key).put("turn",turn).put("answers",values));
     if(!r.optBoolean("resolved"))error="请核对电脑端处理结果";
-   }catch(Exception e){error="HTTP409".equals(e.getMessage())?"问题已变化或已回答，请刷新":"未确认提交，请先核对会话记录";}
-   String msg=error;
+   }catch(Exception e){conflict="HTTP409".equals(e.getMessage());error=conflict?"问题状态已变化，正在刷新":"未确认提交，请先核对会话记录";}
+   String msg=error;boolean reload=conflict;
    a.h.post(()->{
     if(a.questions!=this)return;
     if(msg==null)finished=key;
     if(form!=null&&key.equals(form.optString("key"))){
      posting=false;
-     if(msg==null){unavailable();}
-     else{draw();a.toast(msg);}
+     if(msg==null||reload)unavailable();
+     else draw();
+     if(msg!=null)a.toast(msg);
     }
     a.etag="";a.refresh();
    });

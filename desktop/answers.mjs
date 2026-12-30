@@ -16,7 +16,17 @@ export function batch(id,turn,kind,source,questions){
 }
 export function question(d,m){
  if(!m.turn||!['inProgress','completed'].includes(m.status))return null;
- const row=d.prepare("SELECT item_json FROM thread_items WHERE thread_id=? AND turn_id=? AND (item_type='userMessage' OR (item_type='agentMessage' AND json_array_length(item_json,'$.questions')>0)) ORDER BY rollout_ordinal DESC LIMIT 1").get(m.id,m.turn);
+ // A question can itself be the final answer. Only a later reply, question
+ // or non-empty final message supersedes it. Ignore progress and tool events.
+ const row=d.prepare(`SELECT i.item_json FROM thread_items i
+  LEFT JOIN thread_turns t ON t.thread_id=i.thread_id AND t.turn_id=i.turn_id
+  WHERE i.thread_id=? AND i.turn_id=? AND (i.item_type='userMessage' OR
+   (i.item_type='agentMessage' AND (json_array_length(i.item_json,'$.questions')>0 OR
+    ((json_extract(i.item_json,'$.phase')='final_answer' OR
+      (json_extract(i.item_json,'$.phase') IS NULL AND
+       json_extract(i.item_json,'$.id')=nullif(t.final_agent_item_id,'')))
+     AND length(trim(json_extract(i.item_json,'$.text'),char(9,10,13,32)))>0))))
+  ORDER BY i.rollout_ordinal DESC LIMIT 1`).get(m.id,m.turn);
  if(!row)return null;
  const q=JSON.parse(row.item_json);
  return q.type==='agentMessage'?batch(m.id,m.turn,'async',q.id,q.questions):null;

@@ -46,17 +46,10 @@ export function groups(db){
  };
 }
 // Async questions can be present without a waitingOnUserInput runtime flag.
-const completed=new Map();
 export function withQuestion(d,meta,state){
  if(state==='approval'||state==='input')return state;
- if(meta.status!=='completed')return question(d,meta)?'input':state;
- const key=meta.id+':'+meta.turn;
- const old=completed.get(key);
- if(old&&old.until>Date.now())return old.pending?'input':state;
- const pending=!!question(d,meta);
- if(completed.size>10000)completed.clear();
- completed.set(key,{pending,until:Date.now()+60000});
- return pending?'input':state;
+ // History may still advance after completion, even with the same turn ID.
+ return question(d,meta)?'input':state;
 }
 export function activity(meta,live){
  if(!live)return meta.status==='inProgress'?'unknown':'idle';
