@@ -2,7 +2,7 @@ import {turnFlow,commandGroup,failureSummary} from './turn-flow.mjs';
 import {branchViews,inventory,activityCard,related,usage,expandMentions} from './mobile.mjs';
 import {videoInfo,videoPoster} from './poster.mjs';
 import {changeArchive} from './archive.mjs';
-import {coordination,machine,historyDelta,trafficSample} from './coordination.mjs';
+import {alerts,coordination,machine,historyDelta,trafficSample} from './coordination.mjs';
 import {queue} from './queue.mjs';
 import {review,transfer,assemble,part} from './library.mjs';
 import {dirname} from 'node:path';
@@ -22,7 +22,7 @@ import {homedir,networkInterfaces} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import fs from 'node:fs';
-import {overview,activity,liveState,withQuestion,displayActivity} from './overview.mjs';
+import {groups,overview,activity,liveState,withQuestion,displayActivity} from './overview.mjs';
 import {describe,resolveReview} from './reviews.mjs';
 import {call,follow} from './bridge.mjs';
 import {createInterface} from 'node:readline';
@@ -173,7 +173,7 @@ const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
   if(item.text.includes("【技能·")||item.text.includes("【插件·"))throw Error('direct mentions only');
   return call(id,turn,{text:item.text,items:[],...settings(item),queued:true})
  }});
-const sync=coordination(record);
+const sync=coordination(record),notices=alerts(record);
 if(!test)setInterval(()=>jobs.tick().catch(()=>console.error('Queue storage unavailable')),1800).unref();
 async function pack(device,b,cwd){
  const input=await expandMentions(b.text,cwd.replace(/^\\\\\?\\/,''),device.review,call);
@@ -275,6 +275,11 @@ async function route(q,b,reply,r){
   return reply(200,inventory())
  }
  if(!test&&q.url==='/chunk')return reply(200,transfer(root,device.id,b));
+ if(!test&&q.url==='/alert-primary')return reply(200,notices.preference(device.id,b.enable));
+ if(!test&&q.url==='/alert-claim'){
+  const result=await notices.claim(device.id,b,id=>feeds.has(id));
+  return result?reply(200,result):reply(400);
+ }
  if(q.url==='/events'){
   const prev=feeds.get(device.id);if(prev)prev.end();feeds.set(device.id,r);
   r.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store'});r.flushHeaders();
@@ -346,7 +351,7 @@ async function route(q,b,reply,r){
   record.prepare('UPDATE sent SET result=? WHERE id=?').run(JSON.stringify(data),b.request);
   return reply(200,data);
  }
- const allowArchived=['/archive','/history','/tasks','/media','/text','/attachments','/files'].includes(q.url);
+ const allowArchived=['/find','/archive','/history','/tasks','/media','/text','/attachments','/files'].includes(q.url);
  const available=threads(q.url==='/list'&&b.archived===true,allowArchived&&typeof b.id==='string'?b.id:null);
  if(q.url==='/seen'){
   if(!Array.isArray(b.rows)||b.rows.length>1000)return reply(400);
@@ -370,9 +375,13 @@ async function route(q,b,reply,r){
   const etag=hash(JSON.stringify(data));
   return reply(200,b.etag===etag?{same:true}:{...data,etag})
  }
- if(q.url==='/find')return reply(200,find(db,available,b));
+ if(q.url==='/find')return reply(200,find(db,available,b,groups(db)));
  if(typeof b.id!=='string'||!available.some(t=>t.id===b.id))return reply(404);
  let target=available.find(t=>t.id===b.id);
+ if(q.url==='/reading'&&!test){
+  const result=sync.reading(b.id,b);
+  return result?reply(200,result):reply(400);
+ }
  if(q.url==='/handoff'&&!test){
   const result=sync.exchange(b.id,b);
   return result?reply(200,result):reply(400)
@@ -589,6 +598,7 @@ async function route(q,b,reply,r){
     page.parent=parent.source;
    }
   }
+  if(b.reading&&!page.inherited&&!target.archived)page.reading=sync.reading(b.id);
   page.card=db('thread_history_1',d=>activityCard(d,b.id,page.turn));
   page.tokens=target.tokens_used;page.archived=!!target.archived;page.readonly=page.archived||identity?.compatible===false;
   page.model=target.model||"";page.effort=target.reasoning_effort||"";

@@ -25,13 +25,15 @@ final class Media {
  Media(Main a){this.a=a;}
  EditText editor(){
   EditText e=new EditText(a){
-   // Hardware Enter may be consumed or converted into committed text by the IME.
-   // Use the same guarded handler before IME dispatch, only in the conversation editor.
+   // The IME owns the first pass, even when it keeps pinyin in a separate window.
    @Override public boolean onKeyPreIme(int key,KeyEvent e){
     if(a.editor==this&&a.tablet.tablet&&a.tablet.spaceHold.beforeIme(e))return true;
-    if((key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER)
-      &&a.editor==this&&a.tablet.active&&a.tablet.connected
-      &&(e.getFlags()&KeyEvent.FLAG_SOFT_KEYBOARD)==0&&a.tablet.dispatch(e))return true;
+    if((key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER)&&a.editor==this
+      &&a.tablet.active&&a.tablet.connected&&(e.getFlags()&KeyEvent.FLAG_SOFT_KEYBOARD)==0){
+     if(!e.hasNoModifiers())return a.tablet.dispatch(e)||super.onKeyPreIme(key,e);
+     if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0)
+      a.tablet.enter.observe(e.getDownTime(),e.getDeviceId(),android.view.inputmethod.BaseInputConnection.getComposingSpanStart(getText())>=0);
+    }
     return super.onKeyPreIme(key,e);
    }
    public boolean onTextContextMenuItem(int id){

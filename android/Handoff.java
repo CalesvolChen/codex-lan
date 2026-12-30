@@ -81,7 +81,8 @@ final class Handoff {
   if(!ready()){a.toast("请先退出问答");return;}
   persist(false);String id=a.thread;
   a.ws.menu("草稿接续",new String[]{"本机历史 · 最近 5 版","跨设备同步 · "+(a.prefs.getBoolean("draftSync",false)?"开":"关"),
-   a.prefs.contains("conflict:"+id)?"解决草稿冲突":"查看电脑草稿","分享当前阅读位置","跳转到共享位置","清除电脑草稿"},i->{
+   a.prefs.contains("conflict:"+id)?"解决草稿冲突":"查看电脑草稿","分享当前阅读位置","跳转到共享位置","清除电脑草稿","自动同步阅读位置 · "+(a.prefs.getBoolean("readSync",true)?"开":"关")},i->{
+   if(i==6){boolean on=!a.prefs.getBoolean("readSync",true);a.prefs.edit().putBoolean("readSync",on).apply();a.toast(on?"再次打开会话时自动接续":"已停止自动同步阅读位置");return;}
    if(i==0){
     JSONArray old=a.ws.array("versions:"+id);if(old.length()==0){a.toast("没有历史草稿");return;}
     String[] lines=new String[old.length()];for(int j=0;j<lines.length;j++)lines[j]=old.optString(j).substring(0,Math.min(60,old.optString(j).length()));

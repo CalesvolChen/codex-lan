@@ -13,6 +13,7 @@ import static lan.codex.mobile.Main.*;
 final class Tablet implements InputManager.InputDeviceListener {
  final Main a;
  final SpaceHold spaceHold;
+ final EnterGate enter=new EnterGate();
  Tablet(Main owner){a=owner;spaceHold=new SpaceHold(a);}
  InputManager inputs;
  SharedPreferences settings;
@@ -152,6 +153,7 @@ final class Tablet implements InputManager.InputDeviceListener {
   p.showBody(body,true);
  }
  void cancelVoice(){
+  enter.invalidate();
   spaceHold.clear();
   if(a.dictation!=null&&a.dictation.keyboard)a.dictation.cancel();
  }
@@ -167,7 +169,12 @@ final class Tablet implements InputManager.InputDeviceListener {
   if(chat&&a.editor.hasFocus()&&(k==KEYCODE_ENTER||k==KEYCODE_NUMPAD_ENTER)){
    boolean newline=e.hasModifiers(META_CTRL_ON)||e.hasModifiers(META_SHIFT_ON);
    if(!newline&&(!connected||!e.hasNoModifiers()||(e.getFlags()&FLAG_SOFT_KEYBOARD)!=0))return false;
-   if(BaseInputConnection.getComposingSpanStart(a.editor.getText())>=0)return false;
+   boolean composing=BaseInputConnection.getComposingSpanStart(a.editor.getText())>=0;
+   if(!newline&&fire){
+    if(e.getDeviceId()==KeyCharacterMap.VIRTUAL_KEYBOARD||!e.isFromSource(InputDevice.SOURCE_KEYBOARD))return false;
+    if(!enter.accept(e.getDownTime(),e.getDeviceId(),composing))return true;
+   }
+   if(composing)return false;
    if(fire){
     if(newline){
      int x=a.editor.getSelectionStart(),y=a.editor.getSelectionEnd();
@@ -219,6 +226,7 @@ final class Tablet implements InputManager.InputDeviceListener {
     return true;
    }
    if((k==KEYCODE_PAGE_UP||k==KEYCODE_PAGE_DOWN)&&a.scroll!=null&&!editing()){
+    if(down&&a.timeline!=null){a.timeline.reading.touched=true;a.timeline.reading.moved=true;a.timeline.reading.schedule();}
     if(down)a.scroll.smoothScrollBy(0,(k==KEYCODE_PAGE_UP?-1:1)*a.scroll.getHeight()*4/5);
     return true;
    }

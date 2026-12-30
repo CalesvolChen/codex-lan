@@ -124,8 +124,8 @@ final class Workspace {
    ArrayList<String> actions=new ArrayList<>(Arrays.asList("任务详情与文件变更","搜索本会话","管理会话"));
    if(!running)actions.add("继续生成");
    if(layout)actions.add("本轮详情栏");
-   actions.add("设置");
-   String icons="tasks search edit"+(running?"":" |chat")+(layout?" |columns tools":" |tools");
+   actions.add(3,"问题目录");actions.add("设置");
+   String icons="tasks search edit queue"+(running?"":" |chat")+(layout?" |columns tools":" |tools");
    a.studio.menu(a.title,icons,actions.toArray(new String[0]),i->{
     if(i==actions.size()-1){settings();return;}
     if(layout&&i==actions.size()-2){a.mobile.layout();return;}
@@ -140,14 +140,15 @@ final class Workspace {
        try{item.put("pin",r.getBoolean("pin"));manage(item);}catch(JSONException invalid){a.toast("无法读取置顶状态");}
       },()->{if(id.equals(a.thread)&&a.resumed&&!locked)manage(item);});break;
      }
-     case 3:insert("请继续上一次的回答。");break;
+     case 3:find(obj("id",a.thread,"directory",true));break;
+     case 4:insert("请继续上一次的回答。");break;
     }
    });return;
   }
   libraryOptions();
  }
  void libraryOptions(){
-  a.studio.menu("Codex LAN","search tasks bell archive |clock monitor tools",new String[]{"搜索消息正文","任务中心","未读","已归档","通知记录","已配对电脑","设置"},i->{
+  a.studio.menu("Codex LAN","search tasks bell archive |clock monitor tools queue",new String[]{"搜索消息正文","任务中心","未读","已归档","通知记录","已配对电脑","设置","批量管理"},i->{
    switch(i){
     case 0:search("");break;
     case 1:a.studio.hub();break;
@@ -157,7 +158,8 @@ final class Workspace {
      break;
     case 4:history();break;
     case 5:computers();break;
-    case 6:settings();
+    case 6:settings();break;
+    case 7:new Batch(a).choose();
    }
   });
  }
@@ -282,16 +284,26 @@ final class Workspace {
   });
  }
  void search(String id){
-  input("搜索消息正文",id.isEmpty()?a.query:"",s->find(obj("id",id,"query",s)));
+  new SearchPanel(a,id).show();
  }
  void find(JSONObject b){
   api("/find",b,r->{
    JSONArray arr=r.optJSONArray("matches");JSONObject next=r.optJSONObject("next");
+   boolean directory=b.optBoolean("directory");
    String[] names=new String[arr.length()+(next!=null?1:0)];
-   for(int i=0;i<arr.length();i++){JSONObject t=arr.optJSONObject(i);names[i]=t.optString("title")+"\n"+t.optString("text");}
-   if(next!=null)names[arr.length()]="继续搜索更早消息";
-   menu(names.length==0?"没有匹配的消息":b.optString("query"),names,i->{
-    if(i==arr.length()){find(obj("id",b.optString("id"),"query",b.optString("query"),"index",next.optInt("index"),"before",next.optLong("before")));return;}
+   for(int i=0;i<arr.length();i++){
+    JSONObject t=arr.optJSONObject(i);
+    String date=t.optLong("time")>0?android.text.format.DateFormat.format("MM-dd HH:mm",t.optLong("time")).toString():"";
+    String line=t.optString("text").replaceAll("\\s+"," ").trim();
+    names[i]=directory?line+"\n"+date:(t.optBoolean("user")?"我":"助手")+" · "+date+" · "+t.optString("project")+"\n"+t.optString("title")+"  "+line;
+   }
+   if(next!=null)names[arr.length()]=directory?"更早的问题":"继续搜索更早消息";
+   String title=directory?"问题目录":b.optString("query");
+   menu(names.length==0?"没有匹配的消息":title,names,i->{
+    if(i==arr.length()){
+     try{b.put("index",next.optInt("index")).put("cursor",next.optString("cursor")).put("before",next.optLong("before"));}catch(JSONException ignored){return;}
+     find(b);return;
+    }
     a.studio.hit(arr,i,b.optString("query"));
    });
   });
@@ -302,8 +314,21 @@ final class Workspace {
   if(v==null){if(a.timeline.earlier.getVisibility()==0){a.load(a.timeline.first);return;}target=-1;return;}
   if(v instanceof Space){a.timeline.window();v=a.timeline.rows.get(target);}target=-1;a.timeline.stick=false;ScrollView sc=a.scroll;
   int delta=offset;offset=0;
+  final int fraction=a.timeline.reading.fraction;a.timeline.reading.fraction=0;
   final View focus=v;highlight(focus,a.studio.needle);
-  focus.post(()->{sc.scrollTo(0,focus.getTop()+delta);if(!a.studio.needle.isEmpty())a.ui.intro(focus,0,3);});
+  // A cached row can already be attached while its replacement still needs layout.
+  Timeline page=a.timeline;
+  sc.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
+   public boolean onPreDraw(){
+    sc.getViewTreeObserver().removeOnPreDrawListener(this);
+    if(page!=a.timeline||page.dragging||!focus.isAttachedToWindow())return true;
+    page.stick=false;
+    sc.scrollTo(0,focus.getTop()+delta+(int)(focus.getHeight()*(fraction/1000f)));
+    if(!a.studio.needle.isEmpty())a.ui.intro(focus,0,3);
+    return true;
+   }
+  });
+  sc.invalidate();
  }
  void highlight(View v,String needle){
   if(needle.isEmpty())return;

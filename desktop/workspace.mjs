@@ -48,29 +48,42 @@ export function workspace(record){
  }
  return {enrich,mark}
 }
-export function find(db,available,b){
+export function find(db,available,b,group=t=>t){
  const term=String(b.query||'').trim().toLowerCase().slice(0,120),matches=[];
- if(!term)return {matches};
+ const directory=b.directory===true&&!!b.id;
+ if(!term&&!directory)return {matches};
  return db('thread_history_1',d=>{
-  const q=d.prepare("SELECT rollout_ordinal AS pos,item_json FROM thread_items WHERE thread_id=? AND rollout_ordinal<? AND item_type IN ('agentMessage','userMessage') ORDER BY rollout_ordinal DESC LIMIT 100");
+  const q=d.prepare("SELECT rollout_ordinal AS pos,created_at_ms AS time,item_json FROM thread_items WHERE thread_id=? AND rollout_ordinal<? AND item_type IN ('agentMessage','userMessage') ORDER BY rollout_ordinal DESC LIMIT 100");
   let n=0;
-  for(let i=Math.max(0,b.index|0);i<available.length;i++){
+  const start=b.cursor?available.findIndex(t=>t.id===b.cursor):Math.max(0,b.index|0);
+  for(let i=Math.max(0,start);i<available.length;i++){
    const t=available[i];if(b.id&&b.id!==t.id)continue;
-   let before=i===b.index&&Number.isSafeInteger(b.before)?b.before:Number.MAX_SAFE_INTEGER;
+   const g=group(t);
+   if(b.project&&b.project!==g.projectKey)continue;
+   let before=i===start&&Number.isSafeInteger(b.before)?b.before:Number.MAX_SAFE_INTEGER;
    for(;;){
     const rows=q.all(t.id,before);
     for(const row of rows){
      before=row.pos;
-     const m=JSON.parse(row.item_json);
-     const s=m.type==='userMessage'?m.content?.filter(c=>c.type==='text').map(c=>c.text).join(' '):m.text;
-     const at=s?.toLowerCase().indexOf(term)??-1;
-     if(at>=0)matches.push({id:t.id,title:t.title?.slice(0,60),pos:before,text:s.slice(Math.max(at-28,0),at+80)});
-     if(++n>=1500||matches.length>=30)return {matches,next:{index:i,before}};
+     const m=JSON.parse(row.item_json),user=m.type==='userMessage';
+     if((directory?user:!b.role||b.role===(user?'user':'assistant'))&&(!b.since||row.time>=b.since)){
+      const image=user&&m.content?.some(c=>['image','localImage'].includes(c.type));
+      let s=String((user?m.content?.filter(c=>c.type==='text').map(c=>c.text).join(' '):assistantText(m.text))||'');
+      if(!s&&image)s='〔图片〕';
+      if(s.startsWith('<send_user_message_question_reply>')){
+       try{s=JSON.parse(s.slice(s.indexOf('>')+1,s.lastIndexOf('</'))).map(x=>x.answer).join(' ')}catch{}
+      }
+      const at=s.toLowerCase().indexOf(term);
+      const picture=image||/!\[[^\]]*\]\(/.test(s);
+      const type=!b.kind||b.kind==='image'&&picture||b.kind==='code'&&/~~~|\x60{3}/.test(s)||b.kind==='text'&&!picture&&!/~~~|\x60{3}/.test(s);
+      if(at>=0&&type&&(s||directory))matches.push({id:t.id,title:t.title?.slice(0,60),project:g.project,user,time:row.time,pos:before,text:s.slice(Math.max(at-28,0),at+100)||'〔附件〕'});
+     }
+     if(++n>=1500||matches.length>=30)return {matches,next:{index:i,cursor:t.id,before}};
     }
-    if(rows.length<100)break
+    if(rows.length<100)break;
    }
   }
-  return {matches}
+  return {matches};
  })
 }
 export function tasks(db,t,b={}){
@@ -92,6 +105,16 @@ export function tasks(db,t,b={}){
 // Convert stand-alone desktop events only. Preserve examples, code and user messages.
 export function assistantText(value,partial=false){
  if(typeof value!=='string')return value;
+ // A desktop inbox action is an envelope, not part of the Markdown reply.
+ // Only handle a standalone trailing directive. Leave examples and code intact.
+ const tail=value.trimEnd(),start=tail.lastIndexOf('\n')+1;
+ const last=tail.slice(start);
+ if(last.startsWith('::inbox-item{')||(partial&&last.startsWith('::')&&'::inbox-item{'.startsWith(last))){
+  const prefix=tail.slice(0,start).trimEnd();
+  const match=last.match(/^::inbox-item\{\s*title="((?:\\.|[^"\\])*)"\s+summary="((?:\\.|[^"\\])*)"\s*\}$/u);
+  if(match)return prefix||[match[1],match[2]].filter(Boolean).join('\n\n').replace(/\\(["\\])/g,'$1');
+  if(partial)return prefix;
+ }
  const body=value.trim();
  if(body.startsWith('::browser-complete{')){
   const match=body.match(/^::browser-complete\{\s*title="((?:\\.|[^"\\])*)"\s*\}$/u);

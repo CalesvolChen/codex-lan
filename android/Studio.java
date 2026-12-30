@@ -19,9 +19,9 @@ final class Studio {
  String speaking="";volatile int speechAt;
  void hit(JSONArray hits,int index,String term){
   JSONObject t=hits.optJSONObject(index);if(t==null)return;
-  w.open(w.row(t.optString("id")));w.offset=0;needle=term;w.target=t.optLong("pos");
+  w.open(w.row(t.optString("id")));a.timeline.explicitJump=true;w.offset=0;needle=term;w.target=t.optLong("pos");
   LinearLayout b=a.box(false);a.pad(b,12,2);
-  TextView info=a.txt((index+1)+" / "+hits.length()+"   "+term,14,a.GREEN,true);a.one(info);a.fill(b,info);
+  TextView info=a.txt((index+1)+" / "+hits.length()+"   "+(term.isEmpty()?"问题目录":term),14,a.GREEN,true);a.one(info);a.fill(b,info);
   for(int step:new int[]{-1,1}){
    TextView arrow=a.button(step<0?"↑":"↓",a.LIGHT,a.INK,()->hit(hits,index+step,term));
    boolean ok=index+step>=0&&index+step<hits.length();arrow.setEnabled(ok);arrow.setAlpha(ok?1:.3f);a.add(b,arrow,42,38);

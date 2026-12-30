@@ -79,7 +79,14 @@ public final class Watch extends Service {
    if(ch!=null&&ch.getImportance()==0)status+="\n"+labels[i]+"频道已关闭";
   }
   boolean quiet=a.prefs.getBoolean("urgentOnly",false);
-  new Prompt(a).setTitle("通知健康").setMessage(status).setPositiveButton("通知设置",(d,i)->show(a))
+  TextView primary=a.button("多设备通知优先级",a.LIGHT,a.INK,()->a.ws.api("/alert-primary",Workspace.obj(),r->{
+   boolean mine=r.optBoolean("primary");
+   new Prompt(a).setTitle("多设备通知优先级").setMessage((mine?"本机优先":r.optBoolean("configured")?"其他设备优先":"自动选择最先响应的设备")+"。同一台电脑的同一提醒只发一次。优先设备没有响应时由其他设备接收。")
+    .setPositiveButton(mine?"取消本机优先":"设为优先设备",(d,i)->a.ws.api("/alert-primary",Workspace.obj("enable",!mine),ok->a.toast(mine?"已取消本机优先":"已设为优先设备")))
+    .setNegativeButton("返回",(d,i)->health(a)).show();
+  }));
+  primary.setMinHeight(a.dp(48));
+  new Prompt(a).setTitle("通知健康").setView(primary).setMessage(status).setPositiveButton("通知设置",(d,i)->show(a))
    .setNeutralButton(quiet?"恢复全部提醒":"本机仅提醒审批和问答",(d,i)->{a.prefs.edit().putBoolean("urgentOnly",!quiet).apply();health(a);})
    .setNegativeButton("关闭",null).show();
  }
@@ -141,9 +148,24 @@ public final class Watch extends Service {
  void status(String text){
   if(!stopped&&!last.equals(text)){last=text;nm.notify(1,connection(text));}
  }
- void post(JSONObject o,String kind){
+ static boolean claim(SharedPreferences prefs,JSONObject o,boolean reminder){
+  try{
+   Link link=new Link(prefs.getString("host",""),prefs.getString("pin",""));link.token=prefs.getString("key","");
+   return claim(link,o,reminder);
+  }catch(Exception offline){return true;}
+ }
+ static boolean claim(Link link,JSONObject o,boolean reminder){
+  String state=o.optString("state",Changes.state(o.optString("turn"),o.optString("status"),o.optString("activity")));
+  try{
+   return link.post("/alert-claim",Workspace.obj("id",o.optString("id"),"state",state,"progressAt",o.optLong("progressAt"),"reminder",reminder)).optBoolean("show",true);
+  }catch(Exception offline){return true;} // Prefer a duplicate over a lost approval.
+ }
+ void post(JSONObject o,String kind,boolean reminder){
   String id=o.optString("id");
   if(id.equals(visible)||prefs.getBoolean("mute:"+o.optString("projectKey"),false)||kind.equals("done")&&prefs.getBoolean("urgentOnly",false))return;
+  NotificationChannel channel=nm.getNotificationChannel(kind);
+  if(channel!=null&&channel.getImportance()==0)return;
+  if(!claim(prefs,o,reminder)||stopped||id.equals(visible))return;
   String label=labels[Arrays.asList(kinds).indexOf(kind)];
   try{
    JSONArray log=new JSONArray().put(new JSONObject(o.toString()).put("label",label).put("when",new java.text.SimpleDateFormat("MM/dd HH:mm",Locale.CHINA).format(new Date())));
@@ -198,7 +220,7 @@ public final class Watch extends Service {
    long since=state.equals(before)&&old!=null?old.optLong("since",System.currentTimeMillis()):System.currentTimeMillis();
    boolean reminded=state.equals(before)&&old!=null&&old.optBoolean("reminded");
    next.put(id,new JSONObject().put("since",since).put("reminded",reminded).put("id",id).put("turn",r.optString("turn")).put("project",r.optString("project")).put("title",r.optString("title")).put("state",state)
-    .put("projectKey",r.opt("projectKey")).put("durationMs",r.opt("durationMs")).put("started",r.opt("started")).put("finished",r.opt("finished")));
+    .put("progressAt",r.optLong("progressAt")).put("projectKey",r.opt("projectKey")).put("durationMs",r.opt("durationMs")).put("started",r.opt("started")).put("finished",r.opt("finished")));
   }
   for(Iterator<String> it=prev.keys();it.hasNext();){String id=it.next();if(!next.has(id))clear.add(id);}
   if(stopped||prefs!=Workspace.current(this)||!prefs.getBoolean(ENABLED,false))return;
@@ -208,7 +230,7 @@ public final class Watch extends Service {
    if(front==current)for(String id:clear)current.banners.remove(id);
   });
   for(String id:clear){nm.cancel(id,2);nm.cancel(prefs.getString("pin","")+id,3);}
-  for(String id:alerts.keySet())post(next.getJSONObject(id),alerts.get(id));
+  for(String id:alerts.keySet())post(next.getJSONObject(id),alerts.get(id),false);
  }
  void reminders()throws Exception{
   long now=System.currentTimeMillis();
@@ -217,7 +239,7 @@ public final class Watch extends Service {
   for(Iterator<String> it=data.keys();it.hasNext();){
    String id=it.next();JSONObject item=data.optJSONObject(id);String state=item.optString("state");
    if(!id.equals(visible)&&Changes.reminder(state,item.optLong("since"),now,item.optBoolean("reminded"))){
-    post(item,state.endsWith("|approval")?"approval":"input");item.put("reminded",true);changed=true;
+    post(item,state.endsWith("|approval")?"approval":"input",true);item.put("reminded",true);changed=true;
    }
   }
   if(changed)prefs.edit().putString(SNAP,data.toString()).apply();

@@ -137,7 +137,11 @@ final class CompletionBanner {
        if(states==null)continue;
        String before=states.getOrDefault(id,"");
        if(!before.equals(state)||!r.optBoolean("unread",true))remove(id);
-       if("done".equals(Changes.event(before,state,false))&&r.optBoolean("unread",true))offer(r);
+       if("done".equals(Changes.event(before,state,false))&&r.optBoolean("unread",true)&&active()&&eligible(r)&&!a.prefs.getBoolean("mute:"+r.optString("projectKey"),false)&&!a.prefs.getBoolean("urgentOnly",false)){
+        a.reads.execute(()->{
+         if(Watch.claim(link,r,false))a.h.post(()->{if(a.version==rev&&states!=null&&state.equals(states.get(id)))offer(r);});
+        });
+       }
       }
       states=next;
      }

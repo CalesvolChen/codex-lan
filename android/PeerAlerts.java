@@ -40,6 +40,8 @@ final class PeerAlerts {
    String kind=Changes.event(prev,state,raw==null);x.put("state",state);next.put(id,x);
    if(!state.equals(prev)||state.endsWith("|done")&&!x.optBoolean("unread",true))service.nm.cancel(pin+id,3);
    if(p.getBoolean("mute:"+x.optString("projectKey"),false)||kind.equals("done")&&p.getBoolean("urgentOnly",false)||kind.isEmpty()||kind.equals("done")&&!x.optBoolean("unread",true))continue;
+   NotificationChannel channel=service.nm.getNotificationChannel(kind);
+   if(channel!=null&&channel.getImportance()==0||!Watch.claim(p,x,false)||!valid())continue;
    Intent it=new Intent(service,Main.class).setAction("lan.codex.mobile.NOTICE").setData(Uri.parse("codexlan://peer/"+pin+"/"+id)).putExtra("target",id).putExtra("profile",pin).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
    PendingIntent tap=PendingIntent.getActivity(service,0,it,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
    String label=Watch.labels[Arrays.asList(Watch.kinds).indexOf(kind)];

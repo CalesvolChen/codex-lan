@@ -280,8 +280,8 @@ public class Main extends Activity {
   refresh();
   if(!sending&&prefs.contains("check:"+thread))ws.recover(thread);
  }
- void bottom(){if(timeline!=null)timeline.stick=true;scroll.post(()->scroll.scrollTo(0,body.getHeight()));}
- void save(){handoff.persist(false);studio.remember();if(screen.equals("chat")&&editor!=null)prefs.edit().putString("draft"+thread,questions!=null&&questions.draft!=null?questions.draft:editor.getText().toString()).apply();}
+ void bottom(){if(timeline!=null){timeline.stick=true;timeline.follow();}else scroll.post(()->scroll.scrollTo(0,body.getHeight()));}
+ void save(){if(timeline!=null&&timeline.scroll==scroll&&screen.equals("chat"))timeline.reading.flush();handoff.persist(false);studio.remember();if(screen.equals("chat")&&editor!=null)prefs.edit().putString("draft"+thread,questions!=null&&questions.draft!=null?questions.draft:editor.getText().toString()).apply();}
  final java.util.Map<String,PendingMessages> outbox=new java.util.HashMap<>();
  PendingMessages pendingFor(String id){
   return outbox.computeIfAbsent(link.pin+":"+id,k->new PendingMessages());
@@ -414,6 +414,7 @@ public class Main extends Activity {
   int rev=version;Link l=link;String id=thread,tag=before==0?etag:"";
   boolean firstPage=timeline!=null&&timeline.rows.isEmpty()&&before==0;
   String content=before==0&&!firstPage&&!id.isEmpty()?messageTag:"";
+  boolean readPosition=timeline!=null&&!id.isEmpty()&&!timeline.reading.loaded&&prefs.getBoolean("readSync",true)&&before==0;
   long anchor=ws.target;
   boolean includeArchive=id.isEmpty()&&"archive".equals(ws.folder);
   boolean updateSide=sidebar!=null&&SystemClock.elapsedRealtime()-lastList>5000;
@@ -421,7 +422,7 @@ public class Main extends Activity {
   (id.isEmpty()?io:reads).execute(()->{
    if(rev!=version)return;
    try{
-    JSONObject data=l.post(id.isEmpty()?"/list":"/history",new JSONObject().put("id",id).put("before",before).put("etag",tag).put("archived",includeArchive).put("posterAnchor",firstPage?anchor:null).put("messageTag",content));
+    JSONObject data=l.post(id.isEmpty()?"/list":"/history",new JSONObject().put("id",id).put("before",before).put("etag",tag).put("archived",includeArchive).put("reading",readPosition).put("posterAnchor",firstPage?anchor:null).put("messageTag",content));
     if(rev!=version)return;
     boolean metadata=data.optBoolean("metadataOnly");
     String cache=before==0&&!metadata?Workspace.cacheText(id,data):null;
@@ -441,6 +442,7 @@ public class Main extends Activity {
        turn=data.optString("turn");phase=data.optString("status");activity=state(data);approvals.update(data);questions.update(data);liveKnown=data.optBoolean("live");
        if(before==0){etag=data.optString("etag");messageTag=data.optString("messageTag");expectedRev=data.optLong("handoff");}
       }
+      if(readPosition)timeline.reading.restore(data.optJSONObject("reading"));
       if(before==0)handoff.check(expectedRev);
       boolean live="running".equals(activity);
       String hint="approval".equals(activity)?"待审批 · 请查看请求":"input".equals(activity)?(questions.form!=null?"待回复 · 请回答问题":"待回复 · 请在电脑查看"):live?"执行中 · "+(ws.followUp()==Workspace.FollowUp.QUEUE?"新消息将排队":ws.followUp()==Workspace.FollowUp.ASK?"发送前询问":"可追加指令"):!liveKnown?"实时状态暂不可用":turn.isEmpty()?"尚无可用轮次":"已连接";

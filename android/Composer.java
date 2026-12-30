@@ -52,7 +52,7 @@ final class Composer {
    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
    public void onTextChanged(CharSequence s,int start,int before,int count){}
    public void afterTextChanged(Editable s){
-    if(a.composer==Composer.this){state();resize();if(a.handoff.applying)return;a.handoff.changed();}
+    if(a.composer==Composer.this){a.tablet.enter.invalidate();state();resize();if(a.handoff.applying)return;a.handoff.changed();}
     if(insertingDictation||insertingPrediction||answering())return;
     if("/".contentEquals(s)&&a.composer==Composer.this){s.clear();a.editor.post(()->{if(a.composer==Composer.this)a.mobile.commands();});return;}
     if(s.toString().endsWith("@")&&!a.thread.startsWith("new:")&&a.composer==Composer.this)a.files.find();

@@ -66,11 +66,19 @@ final class Timeline {
    }
    return handled;
   }
+  @Override public boolean onGenericMotionEvent(MotionEvent event){
+   boolean handled=super.onGenericMotionEvent(event);
+   if(handled&&owner!=null&&event.getActionMasked()==MotionEvent.ACTION_SCROLL){
+    owner.reading.touched=true;owner.reading.moved=true;owner.reading.schedule();
+   }
+   return handled;
+  }
   @Override public boolean dispatchTouchEvent(MotionEvent event){
    int action=event.getActionMasked();
-   if(owner!=null&&action==MotionEvent.ACTION_DOWN)owner.dragging=true;
+   if(owner!=null&&action==MotionEvent.ACTION_DOWN){owner.dragging=true;owner.reading.touched=true;}
    boolean handled=super.dispatchTouchEvent(event);
    if(owner!=null&&(!handled||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)){
+    if(owner.dragging&&owner.reading.moved)owner.reading.schedule();
     owner.dragging=false;owner.stick=owner.distance()<owner.a.dp(44);
     // TextView posts performClick after UP. Let it run before rebinding.
     if(action==MotionEvent.ACTION_UP)owner.lastMotion=android.os.SystemClock.uptimeMillis();
@@ -79,6 +87,8 @@ final class Timeline {
   }
  }
  final Main a;
+ final Reading reading=new Reading(this);
+ boolean explicitJump;
  final LinearLayout body,tail,liveBody;
  final ScrollView scroll;
  final TextView jump,earlier,loading;
@@ -96,6 +106,15 @@ final class Timeline {
    if(a.version!=rev)return;
    try{
     JSONObject page=new JSONObject(raw);
+    // Refresh pre-upgrade inbox metadata before displaying cached assistant rows.
+    if(raw.contains("::inbox-item{"))for(int i=0;i<page.getJSONArray("messages").length();i++){
+     JSONObject m=page.getJSONArray("messages").getJSONObject(i);
+     String text=m.optString("text").trim();
+     if(!m.optBoolean("user")&&text.endsWith("\"}")&&text.contains("\n::inbox-item{title=\"")&&text.lastIndexOf(" summary=\"")>text.lastIndexOf('\n')){
+      String clean=text.substring(0,text.lastIndexOf("\n::inbox-item{")).trim();
+      m.put("text",clean).put("total",clean.length());
+     }
+    }
     JSONArray messages=page.getJSONArray("messages");
     if(messages.length()==0)return;
     page.put("etag",""); // Use the same initial rendering window as a live page.
@@ -209,7 +228,7 @@ final class Timeline {
   loading.setTextSize(14);loading.setVisibility(View.GONE);
   viewport.addView(loading,new FrameLayout.LayoutParams(-2,a.dp(48),Gravity.CENTER));
   quoteSwipe=new QuoteSwipe(this,viewport);
-  jump=a.button("",a.ui.panel,a.INK,()->{stick=true;scroll.smoothScrollTo(0,body.getHeight());});
+  jump=a.button("",a.ui.panel,a.INK,()->{reading.moved=true;reading.schedule();stick=true;scroll.smoothScrollTo(0,body.getHeight());});
   jump.setContentDescription("回到最新消息");jump.setTextSize(17);jump.setElevation(a.dp(3));jump.setBackground(a.ui.border(a.ui.panel,a.ui.line,24));jump.setText("↓");jump.setVisibility(View.GONE);
   FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(a.dp(34),a.dp(34),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
   lp.bottomMargin=a.dp(12);viewport.addView(jump,lp);
@@ -221,6 +240,7 @@ final class Timeline {
   renderReceipts();
   if(scroll instanceof ChatScroll)((ChatScroll)scroll).owner=this;
   scroll.setOnScrollChangeListener((View v,int x,int y,int ox,int oy)->{
+   if(a.timeline==this&&y!=oy&&(dragging||reading.moved)){reading.moved=true;reading.schedule();}
    if(dragging||!stick||y<oy)lastMotion=android.os.SystemClock.uptimeMillis();
    if(y<oy&&y<a.dp(96)&&earlier.getVisibility()==View.VISIBLE&&!a.busy&&a.timeline==this&&a.ws.target<0)a.load(first);
    if(y<oy&&distance()>a.dp(40))stick=false;
@@ -517,7 +537,7 @@ final class Timeline {
   if(before!=0){
    if(loadingWork!=null){
     if(first>=before)cancelWork();else scroll.post(this::loadWork);
-   }else scroll.post(()->scroll.scrollTo(0,top+body.getHeight()-height));
+   }else if(a.ws.target<0)scroll.post(()->scroll.scrollTo(0,top+body.getHeight()-height));
    return;
   }
   JSONObject last=messages.optJSONObject(messages.length()-1);

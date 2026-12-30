@@ -49,7 +49,20 @@ export function coordination(db){
   }
   return page;
  }
- return {exchange,annotate};
+ // Reading and drafts have independent revisions. A stale background tablet
+ // must not replace the position saved by a more recently active phone.
+ db.exec('CREATE TABLE IF NOT EXISTS reading(thread TEXT PRIMARY KEY, rev INTEGER, pos INTEGER, fraction INTEGER)');
+ const position=db.prepare('SELECT rev,pos,fraction FROM reading WHERE thread=?');
+ const save=db.prepare('INSERT OR REPLACE INTO reading VALUES(?,?,?,?)');
+ function reading(id,b={}){
+  const cur=position.get(id)??{rev:0,pos:-1,fraction:0};
+  if(!Object.hasOwn(b,'pos'))return cur;
+  if(!Number.isSafeInteger(b.pos)||b.pos< -1||!Number.isInteger(b.fraction)||b.fraction<0||b.fraction>1000)return null;
+  if(cur.rev!==b.rev)return {...cur,conflict:true};
+  if(cur.pos!==b.pos||cur.fraction!==b.fraction)save.run(id,cur.rev+1,b.pos,b.fraction);
+  return position.get(id)??cur;
+ }
+ return {exchange,annotate,reading};
 }
 function sample(){
  let idle=0,total=0;
@@ -75,4 +88,25 @@ export function machine(){
  let free=null;
  try{const s=fs.statfsSync(os.homedir());free=s.bavail*s.bsize}catch{}
  return {...trafficSample(),cpu,gpu,free,total:os.totalmem(),available:os.freemem(),uptime:Math.floor(process.uptime())};
+}
+
+// Only the winning client posts. No notification text is stored here.
+export function alerts(db,delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+ db.exec('CREATE TABLE IF NOT EXISTS alert_owner(slot INTEGER PRIMARY KEY,device TEXT); CREATE TABLE IF NOT EXISTS alert_claim(event TEXT PRIMARY KEY,at INTEGER)');
+ const owner=()=>db.prepare('SELECT device FROM alert_owner WHERE slot=1').get()?.device;
+ function preference(device,enable){
+  if(enable===true)db.prepare('INSERT OR REPLACE INTO alert_owner VALUES(1,?)').run(device);
+  if(enable===false)db.prepare('DELETE FROM alert_owner WHERE device=?').run(device);
+  return {primary:owner()===device,configured:!!owner()};
+ }
+ async function claim(device,b,active){
+  if(![b.id,b.state].every(x=>typeof x==='string'&&x.length>0&&x.length<256))return null;
+  const key=JSON.stringify([b.id,b.state,Number.isSafeInteger(b.progressAt)?b.progressAt:0,!!b.reminder]);
+  const main=owner();
+  if(main&&main!==device&&active(main))await delay(2200);
+
+  db.prepare('DELETE FROM alert_claim WHERE at<?').run(Date.now()-86400000);
+  return {show:db.prepare('INSERT OR IGNORE INTO alert_claim VALUES(?,?)').run(key,Date.now()).changes===1};
+ }
+ return {preference,claim};
 }

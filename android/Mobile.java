@@ -383,7 +383,7 @@ final class Mobile {
     if(i>=refs.size()+2){listFiles(scope,kind,r.optInt("next"),q,since);return;}
     JSONObject f=refs.get(i-2);String name=f.optString("name");
     w.menu(name,new String[]{"预览或另存","保存到手机","打开来源会话"},j->{
-     if(j==2){w.open(obj("id",f.optString("id"),"title",f.optString("title"),"project",a.projectName));w.target=f.optLong("pos");return;}
+     if(j==2){w.open(obj("id",f.optString("id"),"title",f.optString("title"),"project",a.projectName));a.timeline.explicitJump=true;w.target=f.optLong("pos");return;}
      a.media.fetch("/media",f,name,j==0);
     });
    });

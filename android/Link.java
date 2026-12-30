@@ -84,7 +84,7 @@ final class Link {
   HttpsURLConnection c=(HttpsURLConnection)(network==null?url.openConnection(Proxy.NO_PROXY):network.openConnection(url,Proxy.NO_PROXY));
   c.setSSLSocketFactory(factory);
   c.setHostnameVerifier((host,session)->host.equals(address.split(":")[0]));
-  c.setUseCaches(false);c.setInstanceFollowRedirects(false);c.setConnectTimeout(4000);c.setReadTimeout(path.equals("/dictate")?75000:path.equals("/receipt")?3000:30000);
+  c.setUseCaches(false);c.setInstanceFollowRedirects(false);c.setConnectTimeout(4000);c.setReadTimeout(path.equals("/dictate")?75000:path.equals("/receipt")?3000:path.equals("/alert-claim")?5000:30000);
   c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
   if(!token.isEmpty())c.setRequestProperty("Authorization",token);
   c.setFixedLengthStreamingMode(length);
