@@ -94,6 +94,8 @@ final class SideList extends TabSwipe {
   for(TextView t:new TextView[]{all,recent,tasks})tabs.addView(t,new LayoutParams(0,a.dp(40),1));
   View strip=tabs;
   if(!split){
+   // The sliding indicator owns the fill. A button ripple draws a second, wider radius.
+   for(TextView t:new TextView[]{all,recent,tasks})t.setBackground(null);
    FrameLayout layer=new FrameLayout(a);
    indicator=new View(a);indicator.setBackground(a.bg(a.ui.panel,11));
    layer.addView(indicator,new FrameLayout.LayoutParams(0,a.dp(40),Gravity.CENTER_VERTICAL));

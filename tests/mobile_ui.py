@@ -171,18 +171,25 @@ if args.drawer:
     left, middle, right = bounds
     require(left[2] <= middle[0] and middle[2] <= right[0], "Tabs overlap")
     y = (middle[1] + middle[3]) // 2
+    from io import BytesIO
+    from PIL import Image
+    fill = None
     for name in ("任务", "全部", "最近"):
         x, _, r, _ = bounds[names.index(name)]
         gesture("tap", (x + r) // 2, y)
-        if name == "任务":
-            # Live timers can keep UIAutomator waiting indefinitely for idle.
-            from io import BytesIO
-            from PIL import Image
-            screen = Image.open(BytesIO(subprocess.check_output(
-                [args.adb, "-s", args.serial, "exec-out", "screencap", "-p"], timeout=10)))
-            colors = [screen.getpixel((l + (r-l)//6, y))[:3] for l, _, r, _ in bounds]
-            require(colors[0] == colors[1] != colors[2], "Task indicator did not move")
-        else:
+        screen = Image.open(BytesIO(subprocess.check_output(
+            [args.adb, "-s", args.serial, "exec-out", "screencap", "-p"], timeout=10)))
+        colors = [screen.getpixel((l + (r-l)//6, y))[:3] for l, _, r, _ in bounds]
+        selected = colors.pop(names.index(name))
+        require(colors[0] == colors[1] != selected, "Indicator did not move to " + name)
+        fill = fill or selected
+        # Compare the curved shoulders and centerline away from the label.
+        inset = (middle[3] - middle[1]) // 7
+        for px in (x + inset, r - inset):
+            for py in (middle[1] + inset, y, middle[3] - inset):
+                require(screen.getpixel((px, py))[:3] == fill == selected, "Uneven tab fill " + name)
+        # Live timers can keep UIAutomator waiting indefinitely for idle.
+        if name != "任务":
             drawer(name)
     start, end = sum(right[::2]) // 2, sum(left[::2]) // 2
     gesture("swipe", middle[0], h * 2 // 3, middle[0], h // 3, 380)
