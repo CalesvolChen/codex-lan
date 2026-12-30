@@ -94,7 +94,7 @@ final class Board {
    String msg=!search.isEmpty()?"没有匹配的任务":selected<0?"暂无进行中的任务或未读结果":"暂无"+titles[selected]+"任务";
    a.add(root,a.ui.center(msg,14,GREY),-1,48);
   }
-  a.gap(root,16);
+  a.gap(root,side?16:76); // Keep the last task above the home compose button.
  }
  void markRead(LinearLayout root,List<JSONObject> unread){
   TextView action=a.button(unread.size()>1000?"标记前 1000 条已读":"全部标为已读",0,a.BLUE,()->{

@@ -12,12 +12,12 @@ final class Library {
  final Main a;
  final Ui ui;
  LinearLayout tabs,pinned;
- TextView fold,floating;ImageView taskCompose,taskOptions;
+ TextView fold;ImageView taskOptions;
  int page;boolean canFold;
  HomePager pager;
  final Set<String> searchFolds=new HashSet<>();
  Library(Main owner){a=owner;ui=a.ui;}
- void detach(){a.root.setPadding(0,0,0,0);tabs=pinned=null;fold=floating=null;taskCompose=taskOptions=null;pager=null;canFold=false;}
+ void detach(){a.root.setPadding(0,0,0,0);tabs=pinned=null;fold=null;taskOptions=null;pager=null;canFold=false;}
  void attach(){
   page=a.ws.folder.isEmpty()&&"tasks".equals(a.ws.get("orderList"))?2:"recent".equals(a.ws.get("orderList"))?1:0;
   LinearLayout controls=a.box(true);a.pad(controls,18,0);a.root.addView(controls,1,new LinearLayout.LayoutParams(-1,-2));a.gap(controls,9);
@@ -51,10 +51,6 @@ final class Library {
   a.root.addView(viewport,index,slot);
   pager=new HomePager(this);viewport.addView(pager,new FrameLayout.LayoutParams(-1,-1));
   if(!wide){
-   floating=create;
-   taskCompose=ui.action("compose","新对话",21,INK,()->Composer.projects(a));
-   a.add(section,taskCompose,44,44);
-   indicate(page);
    create.setElevation(a.dp(2));
    FrameLayout.LayoutParams button=new FrameLayout.LayoutParams(-2,a.dp(48),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
    button.bottomMargin=a.dp(11);
@@ -62,7 +58,7 @@ final class Library {
    viewport.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
     if(a.eSearch!=e)return;
     boolean compact=a.root.getHeight()<a.dp(465);
-    create.setVisibility(page==2||compact&&e.hasFocus()?View.GONE:View.VISIBLE);
+    create.setVisibility(compact&&e.hasFocus()?View.GONE:View.VISIBLE);
     section.setVisibility(compact&&e.hasFocus()?View.GONE:View.VISIBLE);
    });
   }
@@ -117,11 +113,6 @@ final class Library {
    if(tab.isSelected())tab.getChildAt(1).setTranslationX((position-i)*a.dp(64));
   }
   taskOptions.setVisibility(position>=1.5f&&normal?View.VISIBLE:View.GONE);
-  if(taskCompose!=null){
-   boolean tasks=position>=1.5f;
-   taskCompose.setVisibility(tasks?View.VISIBLE:View.GONE);
-   floating.setVisibility(tasks||a.root.getHeight()<a.dp(465)&&a.eSearch.hasFocus()?View.GONE:View.VISIBLE);
-  }
   fold.setVisibility(canFold&&position<1?View.VISIBLE:View.GONE);
   fold.setAlpha(Math.max(0,1-position));fold.setEnabled(position==0);
  }
