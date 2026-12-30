@@ -17,6 +17,7 @@ parser.add_argument("--menus", action="store_true", help="Check simplified menus
 parser.add_argument("--sections", type=int, default=0, help="Collapse N expanded sections from the top and restore")
 parser.add_argument("--popups", action="store_true", help="Check keyboard and button alignment in an open chat")
 parser.add_argument("--drawer", action="store_true", help="Verify tap-only drawer tabs from phone chat (requires Pillow)")
+parser.add_argument("--answer-voice", action="store_true", help="Check an open custom answer without recording or submitting")
 args = parser.parse_args()
 
 
@@ -87,6 +88,35 @@ def inspect():
 
 
 require(adb("shell", "getprop", "ro.product.model").strip() == args.model, "Wrong model")
+if args.answer_voice:
+    def answer_format(nodes):
+        controls = [n for n in nodes if n["content-desc"] in ("发送自定义回答", "使用自定义回答并继续")]
+        require(len(controls) == 1, "Open a pending question with a custom answer")
+        return controls[0]["content-desc"]
+
+    before = hierarchy()
+    action = answer_format(before)
+    mics = [n for n in before if n["content-desc"] == "听写"]
+    require(len(mics) == 1, "Missing microphone")
+    x, y, r, b = box(mics[0])
+    foreground()
+    adb("shell", "input", "tap", str((x+r)//2), str((y+b)//2))
+    time.sleep(.8)
+    active = hierarchy()
+    titles = [box(n) for n in active if n["text"] == "Codex 听写"]
+    require(len(titles) == 1, "Missing dictation panel")
+    require(not any(n["content-desc"] == action for n in active), "Answer composer visible")
+    require(any(n["text"].startswith("待回复") and box(n)[3] < titles[0][1] for n in active),
+            "Start with the question scrolled to its heading")
+    require(any(n["content-desc"] == "直接发送" and box(n)[1] > titles[0][3] for n in active),
+            "Missing mode selector")
+    foreground()
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(.5)
+    require(answer_format(hierarchy()) == action, "Answer composer did not return")
+    print("PASS answer dictation layout and back")
+    raise SystemExit(0)
+
 if args.popups:
     require(args.layout == "phone", "Use a portrait phone with a soft keyboard")
 

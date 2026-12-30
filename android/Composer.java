@@ -136,7 +136,7 @@ final class Composer {
   if(a.send==null||a.composer!=this)return;
   boolean answering=answering();
   boolean reviewing=a.approvals!=null&&a.approvals.banner.getVisibility()==View.VISIBLE;
-  surface.setVisibility(reviewing||answering&&!a.questions.customAllowed()?View.GONE:View.VISIBLE);
+  surface.setVisibility(reviewing||answering&&(!a.questions.customAllowed()||a.questions.listening!=null)?View.GONE:View.VISIBLE);
   if(directory!=null)directory.setVisibility(answering?View.GONE:View.VISIBLE);
   plus.setVisibility(answering?View.GONE:View.VISIBLE);
   row.setVisibility(answering?View.GONE:View.VISIBLE);

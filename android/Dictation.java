@@ -71,7 +71,7 @@ final class Dictation {
   cancelled=true;stop=true;
   if(a.dictation==this)a.dictation=null;
   if(keyboard){owner.voiceStatus();return;}
-  if(view.panel.isShowing())view.panel.dismiss();
+  view.dismiss();
  }
  void capture(){
   if(cancelled||phase!=Phase.IDLE)return;
@@ -143,7 +143,7 @@ final class Dictation {
      if(owner!=a.composer||!answerContext.equals(a.questions==null?"":a.questions.context())||a.link!=link||!original.equals(a.editor.getText().toString())){
       cancel();a.toast("草稿已变化，未覆盖原文");return;
      }
-     boolean send=sendOnRelease&&(keyboard?a.hasWindowFocus()&&a.editor.hasFocus():view.panel.isShowing())&&eligible()&&capturedTurn.equals(a.turn)&&capturedActivity.equals(a.activity);
+     boolean send=sendOnRelease&&(keyboard?a.hasWindowFocus()&&a.editor.hasFocus():view.showing())&&eligible()&&capturedTurn.equals(a.turn)&&capturedActivity.equals(a.activity);
      cancel();
      owner.insertingDictation=true;
      try{a.editor.getText().replace(start,end,text);a.editor.setSelection(start+text.length());}

@@ -12,6 +12,14 @@ import java.util.Arrays;
 final class QuestionPanel {
  final Main a;
  final LinearLayout banner;
+ VoicePanel listening;
+ int questionLimit;
+ void limit(int height){
+  if(height==questionLimit)return;
+  questionLimit=height;
+  // Parent specs can stay unchanged when the IME moves or the voice panel opens.
+  sc.forceLayout();banner.forceLayout();
+ }
  final ScrollView sc;
  final LinearLayout content;
  JSONObject form;
@@ -60,7 +68,7 @@ final class QuestionPanel {
   banner.setVisibility(View.GONE);
   sc=new ScrollView(a){
    @Override protected void onMeasure(int width,int height){
-    int limit=Math.round(MeasureSpec.getSize(height)*.42f);
+    int limit=questionLimit>0?questionLimit:Math.round(MeasureSpec.getSize(height)*.42f);
     if(limit>0)height=MeasureSpec.makeMeasureSpec(limit,MeasureSpec.AT_MOST);
     super.onMeasure(width,height);
    }
@@ -81,6 +89,7 @@ final class QuestionPanel {
  void unavailable(){
   if(form==null)return;
   custom[index]=a.editor.getText().toString();
+  if(listening!=null)listening.session.cancel();
   form=null;banner.setVisibility(View.GONE);
   setText(draft);draft=null;a.composer.hint();a.composer.state();
  }
@@ -123,7 +132,7 @@ final class QuestionPanel {
   if(customAllowed())choose(a.editor,a.editor.getText().toString());
  }
  boolean ready(View v){
-  return !offline&&!posting&&a.resumed&&a.questions==this&&form!=null&&v.isShown()&&"input".equals(a.activity)&&form.optString("turn").equals(a.turn)
+  return listening==null&&!offline&&!posting&&a.resumed&&a.questions==this&&form!=null&&v.isShown()&&"input".equals(a.activity)&&form.optString("turn").equals(a.turn)
    &&!a.ws.locked&&SystemClock.uptimeMillis()>=nextTap;
  }
  void choose(View v,String value){
@@ -155,7 +164,7 @@ final class QuestionPanel {
   TextView state=a.txt(offline?"连接中断 · 回答已暂存":posting?"正在发送…":uncertain?"未确认送达 · 请核对会话":title,13,a.BLUE,true);
   a.fill(head,state);
   if(!posting&&i>0){
-   TextView prev=a.button("上一题",0,a.BLUE,()->{if(!posting&&index==i){go(index-1);}});
+   TextView prev=a.button("上一题",0,a.BLUE,()->{if(listening==null&&!posting&&index==i){go(index-1);}});
    prev.setTextSize(13);a.add(head,prev,72,36);
   }
   a.add(content,head,-1,i>0?36:24);

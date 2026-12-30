@@ -149,6 +149,8 @@ public class Main extends Activity {
   if(b!=null&&b.containsKey("camera")){media.cameraUri=android.net.Uri.parse(b.getString("camera"));media.cameraThread=b.getString("cameraThread");}getWindow().setStatusBarColor(WHITE);getWindow().setNavigationBarColor(WHITE);getWindow().getDecorView().setSystemUiVisibility(dark?0:8208);figures=new Figures(this);frame=box(false);frame.setBackgroundColor(WHITE);root=new LinearLayout(this){
    protected void onMeasure(int width,int height){
     if(composer!=null)height=composer.motion.measure(width,height);
+    if(questions!=null&&questions.listening!=null)
+     questions.listening.reserve(MeasureSpec.getSize(width),MeasureSpec.getSize(height));
     if("list".equals(screen))library.center(MeasureSpec.getSize(width));
     super.onMeasure(width,height);
    }
@@ -554,8 +556,17 @@ public class Main extends Activity {
  public void onPause(){handoff.persist(true);tablet.spaceHold.clear();tablet.stop();if(media.previewDialog instanceof ClipPlayer)((ClipPlayer)media.previewDialog).pause();banners.stop();mobile.remember();if(Watch.front==this)Watch.front=null;if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();}Watch.visible="";if(dictation!=null)dictation.background();resumed=false;studio.stopClock();save();h.removeCallbacks(routeRefresh);h.removeCallbacks(tick);super.onPause();}
  protected void onStop(){super.onStop();if(!ws.get("lock").isEmpty()){ws.locked=true;frame.setVisibility(View.INVISIBLE);if(ws.drawer!=null)ws.drawer.dismiss();studio.close();if(files.document!=null)files.document.dismiss();media.reset();}}
  public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);tablet.changed();}
- public boolean dispatchKeyEvent(KeyEvent e){return composer!=null&&composer.picker.key(e)||tablet.voiceKey(e)||tablet.dispatch(e)||super.dispatchKeyEvent(e);}
+ public boolean dispatchKeyEvent(KeyEvent e){
+  if(questions!=null&&questions.listening!=null){
+   if(e.getKeyCode()==KeyEvent.KEYCODE_ESCAPE||e.getKeyCode()==KeyEvent.KEYCODE_BACK){
+    if(e.getAction()==KeyEvent.ACTION_UP&&!e.isCanceled())questions.listening.session.cancel();
+    return true;
+   }
+   return super.dispatchKeyEvent(e);
+  }
+  return composer!=null&&composer.picker.key(e)||tablet.voiceKey(e)||tablet.dispatch(e)||super.dispatchKeyEvent(e);}
  public boolean onKeyShortcut(int key,KeyEvent e){
+  if(questions!=null&&questions.listening!=null)return true;
   if(e.isCtrlPressed()&&screen.equals("chat")&&!ws.locked&&timeline!=null){
    if(key==KeyEvent.KEYCODE_F){ws.search(thread);return true;}
    if(key==KeyEvent.KEYCODE_K){mobile.commands();return true;}
@@ -564,6 +575,13 @@ public class Main extends Activity {
  }
  final Drawer.Gesture drawerGesture=new Drawer.Gesture();
  public boolean dispatchTouchEvent(MotionEvent e){
+  if(questions!=null&&questions.listening!=null){
+   VoicePanel voice=questions.listening;
+   if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&voice.outside(e)){
+    voice.session.cancel();return true;
+   }
+   return super.dispatchTouchEvent(e);
+  }
   QuoteSwipe quote=timeline==null?null:timeline.quoteSwipe;
   if(quote!=null&&quote.dragging&&e.getActionMasked()!=MotionEvent.ACTION_DOWN)return quote.handle(e);
   boolean drawer=drawerGesture.handle(this,e);
@@ -578,6 +596,7 @@ public class Main extends Activity {
  }
  public void onDestroy(){studio.release();version++;media.close();if(figures!=null)figures.shutdown();if(dictation!=null)dictation.cancel();media.posters.pool.shutdownNow();media.worker.shutdownNow();events.shutdownNow();reads.shutdownNow();previews.shutdownNow();io.shutdown();super.onDestroy();}
  public void onBackPressed(){
+  if(questions!=null&&questions.listening!=null){questions.listening.session.cancel();return;}
   if(composer!=null&&composer.picker.close())return;
   if(screen.equals("bench")){home();return;}if(screen.equals("pair")&&link!=null&&!link.token.isEmpty()){home();return;}if(screen.equals("chat")&&tablet.split()){
    if(sidebar!=null&&sidebar.search.length()>0){sidebar.search.setText("");return;}
