@@ -76,13 +76,11 @@ def inspect():
     else:
         require(y > h * .7 and abs(x + r - w) < .06 * w, "Phone compose not centered at bottom")
     options = labels("任务选项")
-    if options:
-        l, top, right, end = one("任务选项")
-        require(right <= x if tablet else l >= c[2], "Task controls overlap")
+    require(not options, "Obsolete task filter")
     selected = [k for k, bounds in tabs.items() if any(
         n["selected"] == "true" and box(n)[0] <= bounds[0] and box(n)[2] >= bounds[2]
         and box(n)[1] <= bounds[1] and box(n)[3] >= bounds[3] for n in nodes)]
-    return tabs, selected[0] if len(selected) == 1 else ("任务" if options else None), bool(options), (x, y, r, bottom)
+    return tabs, selected[0] if len(selected) == 1 else None, bool(options), (x, y, r, bottom)
 
 
 require(adb("shell", "getprop", "ro.product.model").strip() == args.model, "Wrong model")
@@ -145,7 +143,13 @@ if args.menus:
         tap("搜索本会话")
         dismiss_outside(screen, "搜索本会话")
         tap("工具")
-        window = verify(["引用项目文件", "会话文件", "草稿历史", "快捷指令"], ["更多工具", "草稿接续"])
+        window = verify(["会话媒体", "项目文件", "草稿历史", "快捷指令"], ["引用项目文件", "会话文件"])
+        tap("会话媒体")
+        verify(["全部", "图片", "视频"], ["其他", "传输中心"], window)
+        tap("视频")
+        tap("图片")
+        back()
+        verify(["会话媒体", "项目文件"], ["引用项目文件"], window)
         tap("快捷指令")
         verify(["/skills", "/plan", "高级指令"], ["项目模型偏好", "宽屏布局"], window)
         tap("高级指令")
@@ -237,12 +241,8 @@ if args.cycle:
         adb("shell", "input", "tap", str((x + r) // 2), str((y + b) // 2))
         time.sleep(.65)
         tabs, active, options, current = inspect()
-        require(active == title and options == (title == "任务"), "Unexpected tab or options")
+        require(active == title and not options, "Unexpected tab or options")
         require(current == compose, "Compose shifted")
-        if args.menus and title == "任务":
-            tap("任务选项")
-            verify(["筛选任务", "待处理", "执行中", "已完成", "异常"], ["已关注", "按项目分组", "排队"])
-            back()
         print("PASS", args.layout, title)
 else:
     print("PASS", args.layout, "layout")
@@ -268,6 +268,6 @@ if args.swipe:
             time.sleep(.65)
             tabs, active, options, current = inspect()
             index += step
-            require(active == titles[index] and options == (index == 2), "Wrong tab after swipe")
+            require(active == titles[index] and not options, "Wrong tab after swipe")
             require(current == compose, "Compose shifted")
             print("PASS", args.layout, "strip" if header else "body", active)

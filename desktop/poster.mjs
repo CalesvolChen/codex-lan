@@ -69,3 +69,29 @@ export async function videoPoster(item,key){
  pending.set(key,task);
  return task;
 }
+
+// Only resolved conversation attachments reach this path. Never accept a path from the client.
+export async function thumbnail(item){
+ const ext=item.name.split('.').pop().toLowerCase();
+ const format=new Map([['png','png_pipe'],['jpg','jpeg_pipe'],['jpeg','jpeg_pipe'],['webp','webp_pipe'],['gif','gif']]).get(ext);
+ if(!format&&!/^(mp4|mov|m4v|webm)$/.test(ext))return;
+ try{
+  const stat=fs.statSync(item.path);
+  const key='grid:'+JSON.stringify([item.path,stat.size,stat.mtimeMs,stat.ctimeMs]);
+  if(posters.has(key))return posters.get(key);
+  if(pending.has(key))return pending.get(key);
+  if(pending.size>=3)return;
+  const task=run('ffmpeg',['-nostdin','-hide_banner','-protocol_whitelist','file',
+   '-threads','1','-f',format||(ext==='webm'?'matroska':'mov'),'-i',item.path,
+   '-map','0:v:0','-an','-frames:v','1','-vf','scale=360:360:force_original_aspect_ratio=decrease',
+   '-threads','1','-q:v','5','-c:v','mjpeg','-f','image2pipe','pipe:1'],
+   {windowsHide:true,timeout:6000,maxBuffer:512*1024,encoding:'buffer'})
+   .then(({stdout,stderr})=>{
+    if(stdout[0]!==255||stdout[1]!==216)return;
+    const d=/Duration:\s*(\d+):(\d+):([\d.]+)/.exec(stderr.toString());
+    const seconds=!format&&d?Math.max(1,Math.round(d[1]*3600+d[2]*60+Number(d[3]))):0;
+    return remember(posters,key,{data:stdout.toString('base64'),seconds},96);
+   }).catch(()=>undefined).finally(()=>pending.delete(key));
+  pending.set(key,task);return task;
+ }catch{return;}
+}

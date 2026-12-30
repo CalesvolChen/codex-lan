@@ -435,7 +435,7 @@ public class Main extends Activity {
   (id.isEmpty()?io:reads).execute(()->{
    if(rev!=version)return;
    try{
-    JSONObject data=l.post(id.isEmpty()?"/list":"/history",new JSONObject().put("id",id).put("before",before).put("etag",tag).put("archived",includeArchive).put("reading",readPosition).put("posterAnchor",firstPage?anchor:null).put("messageTag",content).put("answerKey",answerKey));
+    JSONObject data=l.post(id.isEmpty()?"/list":"/history",new JSONObject().put("id",id).put("before",before).put("etag",tag).put("taskPreview",id.isEmpty()).put("archived",includeArchive).put("reading",readPosition).put("posterAnchor",firstPage?anchor:null).put("messageTag",content).put("answerKey",answerKey));
     if(rev!=version)return;
     boolean metadata=data.optBoolean("metadataOnly");
     String cache=before==0&&!metadata?Workspace.cacheText(id,data):null;
@@ -533,14 +533,8 @@ public class Main extends Activity {
  }
  public void onDestroy(){studio.release();version++;media.close();if(figures!=null)figures.shutdown();if(dictation!=null)dictation.cancel();media.posters.pool.shutdownNow();media.worker.shutdownNow();events.shutdownNow();reads.shutdownNow();previews.shutdownNow();io.shutdown();super.onDestroy();}
  public void onBackPressed(){
-  if(screen.equals("list")&&library.page==2&&query.isEmpty()&&(board.selected>=0)){
-   board.selected=-1;board.limit=12;renderList();scroll.scrollTo(0,0);return;
-  }
   if(screen.equals("bench")){home();return;}if(screen.equals("pair")&&link!=null&&!link.token.isEmpty()){home();return;}if(screen.equals("chat")&&tablet.split()){
    if(sidebar!=null&&sidebar.search.length()>0){sidebar.search.setText("");return;}
-   if(sidebar!=null&&sidebar.view.equals("tasks")&&(board.selected>=0)){
-    board.selected=-1;board.limit=12;sidebar.sig="";sidebar.update();sidebar.sc.scrollTo(0,0);return;
-   }
    if(sidebar!=null&&sidebar.filtered()){sidebar.filter("");return;}
    save();moveTaskToBack(true);return;
   }

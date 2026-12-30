@@ -19,6 +19,7 @@ final class PhotoViewer {
  volatile int ticket;
  byte[] data;
  String name;
+ JSONObject source;
  ImageView origin;
  Figures.Zoom current;
  android.animation.ValueAnimator transition;
@@ -88,6 +89,8 @@ final class PhotoViewer {
   title=a.txt("",14,Main.INK,false);a.one(title);a.pad(title,8,0);a.fill(toolbar,title);
   share=a.ui.action("share","分享",21,Main.INK,()->media.share(name,data));a.add(toolbar,share,48,48);
   save=a.button("保存",0,Main.INK,()->media.save(name,data));save.setTextSize(15);a.add(toolbar,save,56,48);
+  if(images!=null&&!images.isEmpty()&&images.get(0).optBoolean("album"))
+   a.add(toolbar,a.ui.action("chat","定位原消息",20,Main.INK,()->Album.locate(a,source)),44,48);
   column.addView(toolbar);stage=new FrameLayout(a);a.fill(column,stage);
   dialog.setOnKeyListener((d,key,e)->{
    if(key!=KeyEvent.KEYCODE_BACK)return false;
@@ -105,7 +108,7 @@ final class PhotoViewer {
   for(View button:new View[]{share,save}){button.setEnabled(ready);button.setAlpha(ready?1:.35f);}
  }
  void load(JSONObject item){
-  boolean first=ticket==0;
+  source=item;boolean first=ticket==0;
   restore();current=null;
   java.lang.ref.WeakReference<ImageView> ref=media.origins.get(item);origin=ref==null?null:ref.get();
   if(first&&origin!=null)shade(0);
@@ -131,7 +134,7 @@ final class PhotoViewer {
     if(bitmap==null)throw new java.io.IOException();
     a.h.post(()->{
      a.h.removeCallbacks(wait);if(!active(token,rev,link))return;
-     data=bytes;controls(true);media.rememberDownload(item);
+     data=bytes;controls(true);
      Figures.Zoom zoom=new Figures.Zoom(a,bitmap);
      current=zoom;zoom.dismiss=this::leave;
      zoom.fade=this::shade;
@@ -141,7 +144,12 @@ final class PhotoViewer {
       if(toolbar.isShown())a.ui.intro(toolbar,0,-6);
      };
      if(pos>=0)zoom.flip=delta->{
-      int next=pos+delta;if(next>=0&&next<images.size()&&dialog.isShowing())load(images.get(next));
+      int next=pos+delta;if(next>=0&&next<images.size()&&dialog.isShowing()){
+       JSONObject dest=images.get(next);
+       if(Clip.video(dest.optString("name"))||dest.optLong("size")>16777216){
+        dialog.dismiss();media.fetch("/media",dest,dest.optString("name"),true,images);
+       }else load(dest);
+      }
      };
      stage.removeAllViews();stage.addView(zoom,-1,-1);
      if(first&&origin!=null&&opacity==0){

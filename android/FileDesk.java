@@ -15,61 +15,6 @@ final class FileDesk {
  final Main a;final Workspace w;
  Intent shared;Dialog document;
  FileDesk(Main a){this.a=a;w=a.ws;}
- void review(){
-  a.studio.menu("文件与代码审查","code file tasks |folder search chat clock |branch code",new String[]{"本轮修改","工作区 · 未暂存","已暂存","项目文件树","@ 搜索并引用文件","会话附件","传输中心","Git 分支、提交与工作树","比较本地分支与 HEAD"},i->{
-   if(i==8)w.api("/review",obj("id",a.thread,"op","git"),r->{
-    String[] choices=r.optString("refs").trim().split("\n");if(choices[0].isEmpty()){a.toast("暂无本地分支");return;}
-    w.menu("基准分支 → HEAD（不含未提交修改）",choices,j->browse("changes","",choices[j],false,0));
-   });
-   if(i==7)a.mobile.git();
-   if(i==0){turn();return;}
-   if(i<3)browse("changes","","",i==2,0);
-   if(i==3)browse("tree","","",false,0);
-   if(i==4)find();if(i==5)attachments(0);if(i==6)a.transit.show();
-  });
- }
- void turn(){
-  ContentPane pane=new ContentPane(a,"本轮修改");
-  w.api("/turnfiles",obj("id",a.thread,"turn",a.turn),r->{
-   JSONArray rows=r.optJSONArray("rows");if(rows.length()==0){if(pane.live())pane.message("本轮没有文件变更");return;}
-   String[] names=new String[rows.length()];for(int i=0;i<names.length;i++){JSONObject row=rows.optJSONObject(i);int adds=0,deletes=0;for(String line:row.optString("diff").split("\n")){if(line.startsWith("+")&&!line.startsWith("+++"))adds++;if(line.startsWith("-")&&!line.startsWith("---"))deletes++;}names[i]="+"+adds+"  −"+deletes+"    "+row.optString("path");}
-   pane.rows("本轮修改 · "+names.length+" 项",names,true,i->{JSONObject f=rows.optJSONObject(i);document(f.optString("path"),f.optString("diff"),true,null);});
-  },pane::failed);
- }
- void find(){new FileBrowser(a,true);}
- void browse(String op,String path,String query,boolean staged,int offset){
-  if(op.equals("tree")){new FileBrowser(a,false).switchTo(4);return;}
-  ContentPane pane=new ContentPane(a,"文件变更");
-  boolean branch=op.equals("changes")&&!query.isEmpty();
-  JSONObject request=obj("id",a.thread,"op",op,"path",path,"query",query,"staged",staged,"offset",offset);
-  if(branch)try{request.put("baseRef",query);}catch(Exception e){return;}
-  w.api("/review",request,r->{
-   JSONArray rows=r.optJSONArray("rows");ArrayList<String> names=new ArrayList<>();boolean up=!path.isEmpty();
-   if(up)names.add("‹  上一级");
-   for(int i=0;i<rows.length();i++){
-    JSONObject f=rows.optJSONObject(i);String p=f.optString("path");
-    names.add((f.optBoolean("dir")?"▸  ":f.optBoolean("new")?"新增   ":f.has("plus")?"+"+f.optString("plus")+"  −"+f.optString("minus")+"   ":"")+p.substring(Math.min(p.length(),up?path.length()+1:0)));
-   }
-   if(offset+rows.length()<r.optInt("total"))names.add("下一页");
-   if(names.isEmpty()){if(pane.live())pane.message("暂无匹配文件");return;}
-   pane.rows(branch?query+" → HEAD":op.equals("changes")?(staged?"已暂存":"工作区"):up?path:"项目文件",names.toArray(new String[0]),true,i->{
-    if(up&&i==0){browse("tree",path.contains("/")?path.substring(0,path.lastIndexOf('/')):"","",false,0);return;}
-    int pos=i-(up?1:0);if(pos>=rows.length()){browse(op,path,query,staged,offset+rows.length());return;}
-    JSONObject f=rows.optJSONObject(pos);String name=f.optString("path");
-    if(f.optBoolean("dir")){browse("tree",name,"",false,0);return;}
-    boolean diff=f.has("plus");
-    ContentPane.options(pane.page.rows.getChildAt(i),branch?new String[]{"查看差异","引用路径"}:diff?new String[]{"查看差异","查看文件","引用路径"}:new String[]{"查看文件","引用路径"},j->{
-     if(j==(branch?1:diff?2:1)){pane.win.dismiss();if(a.editor.getText().toString().endsWith("@"))a.editor.append(name+" ");else w.insert("@"+name+" ");return;}
-     boolean compare=diff&&j==0;
-     if(!compare&&f.has("size")){
-      String base=name.substring(name.lastIndexOf('/')+1);
-      a.media.fetch("/media",obj("id",a.thread,"projectPath",name,"name",base,"size",f.optLong("size")),base,true);return;
-     }
-     w.api("/review",branch?obj("id",a.thread,"op","diff","path",name,"baseRef",query):obj("id",a.thread,"op",compare?"diff":"read","path",name,"staged",staged),data->document(name,data.optString("data"),compare,null));
-    });
-   });
-  },pane::failed);
- }
  void document(String title,String value,boolean diff,Runnable next){
   if(document!=null)document.dismiss();
   Dialog d=document=new Dialog(a,a.dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
@@ -123,12 +68,6 @@ final class FileDesk {
   if(diff)a.fill(nav,a.button("折叠",a.LIGHT,a.INK,()->{folded[0]=!folded[0];draw.run();}));
   a.add(box,nav,-1,54);for(int i=0;i<nav.getChildCount();i++)nav.getChildAt(i).setMinimumHeight(a.dp(44));
   draw.run();d.setContentView(box);d.show();
- }
- void attachments(long before){a.mobile.files();}
- void history(){
-  JSONArray arr=w.array("downloads");if(arr.length()==0){a.toast("暂无下载记录");return;}
-  String[] names=new String[arr.length()];for(int i=0;i<arr.length();i++)names[i]=arr.optJSONObject(i).optString("name");
-  new ContentPane(a,"下载记录").rows("下载记录 · 重新打开",names,true,i->{JSONObject f=arr.optJSONObject(i);a.media.fetch("/media",f,f.optString("name"),true);});
  }
  void incoming(Intent it){
   if(it==null||!(Intent.ACTION_SEND.equals(it.getAction())||Intent.ACTION_SEND_MULTIPLE.equals(it.getAction())))return;

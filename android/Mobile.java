@@ -89,7 +89,7 @@ final class Mobile {
    railHeader=a.txt("",14,a.GREEN,true);a.pad(railHeader,6,16);a.add(panel,railHeader,-1,-2);
    ScrollView sc=new ScrollView(a);rail=a.txt("",14,a.INK,false);rail.setLineSpacing(a.dp(5),1);a.pad(rail,6,8);sc.addView(rail);a.fill(panel,sc);
    a.gap(panel,8);a.line(panel);a.gap(panel,8);
-   railAction("clock","执行时间线",()->a.studio.timeline(0));railAction("folder","文件中心",this::files);
+   railAction("clock","执行时间线",()->a.studio.timeline(0));railAction("image","会话媒体",this::files);
   }
  }
  void railAction(String icon,String name,Runnable action){
@@ -319,8 +319,5 @@ final class Mobile {
    });
   });
  }
- void files(){new FileBrowser(a,false);}
- void git(){
-  w.api("/review",obj("id",a.thread,"op","git"),r->a.files.document("Git · "+r.optString("branch"),"分支\n"+r.optString("refs")+"\n工作树\n"+r.optString("trees")+"\n\n最近提交\n"+r.optString("log"),false,null));
- }
+ void files(){new Album(a);}
 }

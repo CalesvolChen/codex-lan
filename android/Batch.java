@@ -26,7 +26,7 @@ final class Batch extends BaseAdapter {
    JSONObject t=rows.optJSONObject(i);
    if(t==null||TaskScope.archived(t)!=(mode==2))continue;
    if(mode==0&&!t.optBoolean("unread"))continue;
-   if(mode==1&&(TaskScope.visible(t)&&!TaskScope.completed(t)||t.optInt("queued")>0||"inProgress".equals(t.optString("status"))))continue;
+   if(mode==1&&(TaskFeed.pending(t)||TaskScope.active(t)||t.has("queueIssue")))continue;
    source.add(t);
   }
   if(source.isEmpty()){a.toast("暂无可"+actions[mode]+"的会话");return;}

@@ -164,8 +164,7 @@ final class Workspace {
  Studio.Menu section(String title){return new Studio.Menu(a.studio,title);}
  void connection(){
   Studio.Menu m=section("电脑与连接").add("monitor","切换或添加电脑",this::computers)
-   .add("monitor","电脑状态",a.board::machine)
-   .add("share","传输中心",a.transit::show);
+   .add("monitor","电脑状态",a.board::machine);
   if(a.timeline!=null&&a.studio.last!=null)m.add("tasks","会话用量与连接能力",a.mobile::diagnostics);
   m.add("|edit","异地组网地址",this::overlay).add("refresh","连接诊断与 APK 更新",this::info).show();
  }

@@ -36,7 +36,7 @@ final class Composer {
   HorizontalScrollView strip=new HorizontalScrollView(a);
   row=a.box(false);strip.addView(row);
   if(a.tablet.tablet)surface.addView(strip,-1,-2);else a.root.addView(strip);
-  plus=a.ui.action("plus","添加附件",23,a.INK,this::choose);plus.setOnLongClickListener(v->{if(!id.startsWith("new:"))a.files.find();else pick(a);return true;});
+  plus=a.ui.action("plus","添加附件",23,a.INK,this::choose);
   dock.addView(plus,0,new LinearLayout.LayoutParams(a.dp(42),a.dp(42)));
   mic=a.ui.action("mic","听写",22,a.INK,()->{
    if(a.dictation!=null&&a.dictation.keyboard)a.dictation.cancel();else Dictation.begin(a);
@@ -55,7 +55,6 @@ final class Composer {
     if(a.composer==Composer.this){a.tablet.enter.invalidate();state();resize();if(answering())a.questions.changed();if(a.handoff.applying)return;a.handoff.changed();}
     if(insertingDictation||insertingPrediction||answering())return;
     if("/".contentEquals(s)&&a.composer==Composer.this){s.clear();a.editor.post(()->{if(a.composer==Composer.this)a.mobile.commands();});return;}
-    if(s.toString().endsWith("@")&&!a.thread.startsWith("new:")&&a.composer==Composer.this)a.files.find();
     if(a.composer==Composer.this&&!a.tablet.spaceHold.observing)acceptPrediction();
    }
   });

@@ -29,8 +29,12 @@ final class ClipPlayer extends Dialog {
    if(playing)a.h.postDelayed(this,100);
   }
  };
- ClipPlayer(Media media,File file,String name){
+ final org.json.JSONObject source;
+ final java.util.List<org.json.JSONObject> album;
+ ClipPlayer(Media media,File file,String name){this(media,file,name,null,null);}
+ ClipPlayer(Media media,File file,String name,org.json.JSONObject source,java.util.List<org.json.JSONObject> items){
   super(media.a,dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+  this.source=source;album=source!=null&&source.optBoolean("album")?items:null;
   this.media=media;this.file=file;a=media.a;
   if(!a.ws.get("lock").isEmpty())getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   root=new FrameLayout(a);root.setBackgroundColor(dark?0xff191a1e:0xfff8f9fb);
@@ -49,6 +53,11 @@ final class ClipPlayer extends Dialog {
   bar.setElevation(a.dp(3));overlay.addView(bar,place(Gravity.TOP,52));
   a.add(bar,a.ui.action("back","返回",21,INK,this::dismiss),44,46);
   TextView title=a.txt(name,15,INK,true);a.one(title);title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);a.fill(bar,title);
+  if(album!=null){
+   title.setText((album.indexOf(source)+1)+" / "+album.size());
+   overlay.setContentDescription("播放或暂停，左右滑动切换媒体，拖动进度条快进快退");
+   a.add(bar,a.ui.action("chat","定位原消息",20,INK,()->Album.locate(a,source)),44,46);
+  }
   if(file.length()<=16777216)a.add(bar,a.ui.action("share","分享",19,INK,()->{
    pause();media.worker.execute(()->{
     try{byte[] bytes=Transfers.read(file);a.h.post(()->{if(isShowing()&&a.resumed)media.share(name,bytes);});}
@@ -125,6 +134,20 @@ final class ClipPlayer extends Dialog {
    int action=event.getActionMasked();
    if(action==MotionEvent.ACTION_DOWN){
     x=event.getX();y=event.getY();horizontal=false;ignore=!ready||dragging;
+    return true;
+   }
+   if(album!=null){
+    if(event.getPointerCount()>1)ignore=true;
+    if(action==MotionEvent.ACTION_UP&&!ignore){
+     float dx=event.getX()-x,dy=event.getY()-y;
+     if(Math.abs(dx)>a.dp(48)&&Math.abs(dx)>Math.abs(dy)){
+      int next=album.indexOf(source)+(dx<0?1:-1);
+      if(next>=0&&next<album.size()){
+       org.json.JSONObject item=album.get(next);
+       dismiss();media.fetch("/media",item,item.optString("name"),true,album);
+      }
+     }else if(Math.hypot(dx,dy)<slop)view.performClick();
+    }
     return true;
    }
    if(event.getPointerCount()>1||!ready)ignore=true;

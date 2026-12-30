@@ -12,12 +12,12 @@ final class Library {
  final Main a;
  final Ui ui;
  LinearLayout tabs,pinned;
- TextView fold;ImageView taskOptions;
+ TextView fold;
  int page;boolean canFold;
  HomePager pager;
  final Set<String> searchFolds=new HashSet<>();
  Library(Main owner){a=owner;ui=a.ui;}
- void detach(){a.root.setPadding(0,0,0,0);tabs=pinned=null;fold=null;taskOptions=null;pager=null;canFold=false;}
+ void detach(){a.root.setPadding(0,0,0,0);tabs=pinned=null;fold=null;pager=null;canFold=false;}
  void attach(){
   page=a.ws.folder.isEmpty()&&"tasks".equals(a.ws.get("orderList"))?2:"recent".equals(a.ws.get("orderList"))?1:0;
   LinearLayout controls=a.box(true);a.pad(controls,18,0);a.root.addView(controls,1,new LinearLayout.LayoutParams(-1,-2));a.gap(controls,9);
@@ -30,7 +30,6 @@ final class Library {
   strip.pages(3,()->pager!=null&&pager.animation==null&&a.ws.folder.isEmpty()?page:-1,i->pager.settle(i),null);
   section.addView(tabs);a.fill(section,new Space(a));
   fold=a.button("",0,GREY,a::toggleAll);fold.setTextSize(13);a.add(section,fold,-2,44);
-  taskOptions=ui.action("tools","任务选项",20,INK,a.board::options);a.add(section,taskOptions,44,44);
   TextView create=a.button("新对话",INK,WHITE,()->Composer.projects(a));
   ui.lead(create,"compose",WHITE,20,8);create.setTextSize(15);a.pad(create,wide?18:24,0);a.one(create);
   if(wide){
@@ -114,7 +113,6 @@ final class Library {
    ((TextView)tab.getChildAt(0)).setTextColor(ui.mix(INK,GREY,Math.min(1,Math.abs(position-i))));
    if(tab.isSelected())tab.getChildAt(1).setTranslationX((position-i)*a.dp(64));
   }
-  taskOptions.setVisibility(position>=1.5f&&normal?View.VISIBLE:View.GONE);
   fold.setVisibility(canFold&&position<1?View.VISIBLE:View.GONE);
   fold.setAlpha(Math.max(0,1-position));fold.setEnabled(position==0);
  }

@@ -243,17 +243,11 @@ final class Studio {
  }
  void execution(){
   boolean running="running".equals(a.activity);
-  menu("执行详情",running?"clock queue code tasks |stop":"clock queue code tasks",
-   running?new String[]{"执行时间线","排队消息","审查文件变更","任务中心","停止当前任务"}
-          :new String[]{"执行时间线","排队消息","审查文件变更","任务中心"},i->{
-    switch(i){
-     case 0:timeline(0);break;
-     case 1:jobs();break;
-     case 2:a.files.review();break;
-     case 3:hub();break;
-     case 4:if("running".equals(a.activity))w.stop();else a.toast("当前没有运行中的任务");
-    }
-   });
+  Menu actions=new Menu(this,"执行详情");
+  actions.add("clock>","执行时间线",()->timeline(0)).add("queue>","排队消息",this::jobs)
+   .add("tasks>","任务中心",this::hub);
+  if(running)actions.add("|stop","停止当前任务",()->{if("running".equals(a.activity))w.stop();else a.toast("当前没有运行中的任务");});
+  actions.show();
  }
  void timeline(long before){
   timeline(new ContentPane(a,"执行时间线"),before);
@@ -277,8 +271,9 @@ final class Studio {
  void tools(){
   boolean fresh=a.thread.startsWith("new:");
   Menu items=new Menu(this,"工具");
-  if(!fresh)items.add("folder","引用项目文件",a.files::find).add("file>","会话文件",a.mobile::files);
+  if(!fresh)items.add("image>","会话媒体",a.mobile::files);
   items.add("clock","草稿历史",a.handoff::menu).add("tools>","快捷指令",a.mobile::commands);
+  if(!fresh)items.add("|folder>","项目文件",()->new FileBrowser(a));
   if(a.files.shared!=null)items.add("share","接收的分享",a.files::applyShare);
   items.show();
  }

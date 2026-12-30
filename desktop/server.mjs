@@ -1,6 +1,7 @@
 import {turnFlow,commandGroup,failureSummary} from './turn-flow.mjs';
 import {inventory,activityCard,related,usage,expandMentions} from './mobile.mjs';
-import {videoInfo,videoPoster} from './poster.mjs';
+import {taskPreviews} from './task-previews.mjs';
+import {videoInfo,videoPoster,thumbnail} from './poster.mjs';
 import {changeArchive} from './archive.mjs';
 import {alerts,coordination,sentDraft,machine,historyDelta,trafficSample} from './coordination.mjs';
 import {queue} from './queue.mjs';
@@ -387,6 +388,7 @@ async function route(q,b,reply,r){
    if(t.pin)t.threadPinOrder??=100000+order.get(t.id);
    else delete t.threadPinOrder;
   }
+  if(b.taskPreview===true)taskPreviews(db,data.threads);
   const etag=hash(JSON.stringify(data));
   return reply(200,b.etag===etag?{same:true}:{...data,etag})
  }
@@ -514,6 +516,10 @@ async function route(q,b,reply,r){
   const item=row&&media(JSON.parse(row.item_json),target,root)[b.index];
   if(!item?.path||item.name!==b.name)return reply(404);
   if(item.projectDoc&&!canReview())return reply(403);
+  if(b.thumbnail===true){
+   const image=await thumbnail(item);
+   return image?reply(200,image):reply(404);
+  }
   if(b.posterKey&&b.offset==null){
    const poster=await videoPoster(item,b.posterKey);
    return poster?reply(200,poster):reply(404);

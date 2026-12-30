@@ -30,22 +30,26 @@ public class WireFixture {
   check(Changes.reminder("a|input",1,300001,false)&&!Changes.reminder("a|approval",1,300000,false)&&!Changes.reminder("a|approval",1,500001,true),"remind once");
   check("done".equals(Changes.event("a|running","a|done",false))&&Changes.event("a|done","a|done",false).isEmpty(),"catch up and dedup");
   check(Changes.event("","a|done",true).isEmpty(),"no old completions on first connection");
-  for(String state:new String[]{"approval","input","running"})
-   check(TaskScope.visible(obj("activity",state,"status","inProgress")),state);
-  JSONObject result=obj("activity","idle","status","completed","unread",true);
-  check(TaskScope.visible(result),"unread completion visible");
-  result.put("unread",false);
-  check(!TaskScope.visible(result),"read completion removed");
-  for(String status:new String[]{"failed","interrupted","unknown"})
-   check(!TaskScope.visible(obj("status",status,"unread",true,"queued",1,"queueIssue","paused")),status+" excluded");
-  check(TaskScope.matches(obj("activity","approval"),0),"pending approval");
-  check(TaskScope.matches(obj("activity","input"),0),"pending input");
-  check(TaskScope.matches(obj("queued",1),1),"queued work discoverable");
-  check(TaskScope.matches(result,2),"read results in completed filter");
-  check(TaskScope.matches(obj("queueIssue","paused"),3),"paused queue in errors");
-  for(int filter=0;filter<4;filter++)check(!TaskScope.matches(obj("activity","running","archived",true),filter),"exclude archives");
-  check(!TaskScope.visible(obj("activity","running","folder","archive")),"hidden task excluded");
-  check(!TaskScope.visible(obj("status","completed","unread",true,"archived",true)),"archived completion excluded");
+  JSONArray states=new JSONArray().put(obj("activity","approval")).put(obj("activity","input"))
+   .put(obj("activity","running")).put(obj("queued",1)).put(obj("queueIssue","paused"))
+   .put(obj("activity","running","folder","archive")).put(obj("status","completed","unread",true,"archived",true));
+  TaskFeed grouped=new TaskFeed(states,"",System.currentTimeMillis());
+  check(grouped.waiting.size()==3&&grouped.active.size()==2&&grouped.done.isEmpty(),"grouping and archives");
+  long now=1800000000000L;
+  JSONArray tasks=new JSONArray();
+  for(int n=0;n<9;n++)tasks.put(obj("id","r"+n,"status","completed","finished",now-1000*n));
+  tasks.put(obj("status","completed","finished",now-TaskFeed.DAY));
+  tasks.put(obj("status","completed","finished",(now-TaskFeed.DAY*2)/1000,"unread",true));
+  tasks.put(obj("activity","approval")).put(obj("activity","input")).put(obj("queued",1));
+  tasks.put(obj("queueIssue","paused")).put(obj("activity","running")).put(obj("activity","running","archived",true));
+  TaskFeed feed=new TaskFeed(tasks,"",now);
+  check(feed.waiting.size()==3&&feed.active.size()==2,"group once, exclude archives");
+  check(feed.results(false).size()==6&&feed.results(false).get(5).optBoolean("unread"),"five read plus old unread");
+  check(feed.results(true).size()==10&&feed.results(true).get(0).optString("id").equals("r0"),"24 hours and newest first");
+  tasks.getJSONObject(0).put("unread",true);
+  check(new TaskFeed(tasks,"",now).results(false).size()==7,"unread outside limit");
+  tasks.getJSONObject(0).put("unread",false);
+  check(new TaskFeed(tasks,"",now).results(false).get(0).optString("id").equals("r0"),"other device read retains recent result");
   Link l=new Link();new Random(7).nextBytes(l.source);l.offset=524288;
   upload(l,obj("size",l.source.length,"digest",hash(l.source)),new ByteArrayInputStream(l.source),new byte[524288],null);
   check(l.offset==l.source.length,"upload resume");

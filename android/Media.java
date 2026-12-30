@@ -181,19 +181,8 @@ final class Media {
   });
  }
  byte[] bytes(Link l,String route,JSONObject b)throws Exception{return android.util.Base64.decode(l.post(route,b).getString("data"),0);}
- volatile boolean batching,halt;
- volatile String state="暂无批量任务";
- java.util.List<JSONObject> pendingBatch;
- void transfers(){a.transit.show();}
- void batchTools(){
-  if(!batching&&pendingBatch==null){JSONArray saved=a.ws.array("batchPending");if(saved.length()>0){pendingBatch=new java.util.ArrayList<>();for(int i=0;i<saved.length();i++)pendingBatch.add(saved.optJSONObject(i));state="上次剩余 "+saved.length()+" 项";}}
-  a.ws.menu(state,new String[]{batching?"暂停批量下载":"继续未完成任务","取消批量任务"},i->{
-   if(i==1){if(batching){a.toast("请先暂停下载");return;}pendingBatch=null;a.ws.put("batchPending","[]");state="已取消";a.toast(state);return;}
-   if(i==0){if(batching){halt=true;return;}if(pendingBatch!=null)batch(pendingBatch);else a.toast("暂无暂停任务");return;}
-  });
- }
  void clearChunks(){
-   if(batching){a.toast("请先暂停下载");return;}
+
    a.ws.confirm("清除已下载的临时分块？不会移除另存到手机的文件。",()->worker.execute(()->{
     photos.evictAll();posters.clear();
     File[] chunks=a.getCacheDir().listFiles((dir,n)->n.matches("lan-[a-f0-9]{64}\\.part"));
@@ -201,49 +190,12 @@ final class Media {
     a.h.post(()->a.toast("清理完成"));
    }));
  }
- String progress(JSONObject item,int p,long start){
-  long elapsed=Math.max(1,System.currentTimeMillis()-start);
-  return p+"% · "+android.text.format.Formatter.formatShortFileSize(a,item.optLong("size")*10L*p/elapsed)+"/s · 约 "+(100-p)*elapsed/1000/Math.max(1,p)+" 秒";
- }
- void batch(java.util.List<JSONObject> items){
-  if(items.isEmpty()||batching){a.toast("没有文件或已有任务");return;}
-  long total=0;for(JSONObject f:items)total+=f.optLong("size");
-  if(total>Math.min(1073741824L,a.getCacheDir().getUsableSpace()/2)){a.toast("批次过大，请先筛选");return;}
-  a.ws.confirm("缓存 "+items.size()+" 项 · "+android.text.format.Formatter.formatShortFileSize(a,total)+"。可在传输中心中暂停。",()->{
-   if(batching)return;Link link=a.link;int rev=a.version;halt=false;batching=true;
-   pendingBatch=new java.util.ArrayList<>(items);a.ws.put("batchPending",new JSONArray(pendingBatch).toString());state="准备下载";a.toast(state);
-   worker.execute(()->{
-    try{
-     Link l=new Link(link.base,link.pin);l.token=link.token;
-     while(!pendingBatch.isEmpty()){
-      JSONObject f=pendingBatch.get(0);
-      Transit.Job job=a.transit.new Job(f.optString("name"),f.optString("id"),f,false);
-      long started=System.currentTimeMillis();
-      try{
-       l.progress=p->{state=f.optString("name")+" · "+p+"%";job.detail=progress(f,p,started);};
-       Transfers.download(a,l,f,()->!halt&&a.link==link&&!a.isDestroyed()&&job.proceed());
-       job.finish("已缓存");
-      }catch(Exception e){job.finish("已中断");throw e;}
-      pendingBatch.remove(0);a.ws.put("batchPending",new JSONArray(pendingBatch).toString());
-      a.h.post(()->{if(a.link==link){JSONArray prev=a.ws.array("downloads"),all=new JSONArray().put(f);for(int i=0;i<prev.length()&&i<49;i++)all.put(prev.opt(i));a.ws.put("downloads",all.toString());}});
-     }
-     state="已完成批量缓存";pendingBatch=null;
-    }catch(Exception e){state="已暂停，可继续";}
-    finally{batching=false;a.h.post(()->{if(a.resumed&&a.link==link)a.toast(state);});}
-   });
-  });
- }
  void share(String name,byte[] bytes){
    try{
     String ext=name.substring(name.lastIndexOf('.'));Uri u=LocalFiles.make(a,ext);
     try(FileOutputStream s=new FileOutputStream(LocalFiles.file(a,u))){s.write(bytes);}
     a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType(a.getContentResolver().getType(u)).putExtra(Intent.EXTRA_STREAM,u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),"分享文件"));
    }catch(Exception e){a.toast("无法分享该文件");}
- }
- void rememberDownload(JSONObject b){
-     JSONArray previous=a.ws.array("downloads"),next=new JSONArray().put(b);
-     for(int i=0;i<previous.length()&&next.length()<50;i++)if(!previous.optJSONObject(i).toString().equals(b.toString()))next.put(previous.opt(i));
-     a.ws.put("downloads",next.toString());
  }
  // Serialized by worker. Each visible conversation has an independent byte cache.
  private final android.util.LruCache<String,byte[]> photos=new android.util.LruCache<String,byte[]>(16*1024*1024){
@@ -276,7 +228,6 @@ final class Media {
   // Dismissing this dialog interrupts the transfer. Require an explicit action.
   Panel progress=prompt.show(false);
   if(progress==null)return;
-  Transit.Job job=chunked&&!head?a.transit.new Job(name,b.optString("id",a.thread),b,false):null;
   worker.execute(()->{try{Link l=new Link(connection.base,connection.pin);l.token=connection.token;
    if(head){
     JSONObject first=l.post("/media",new JSONObject(b.toString()).put("offset",0));
@@ -301,22 +252,20 @@ final class Media {
    long start=System.currentTimeMillis();int[] first={-1};
    l.progress=p->{if(first[0]<0)first[0]=p;long ms=Math.max(1,System.currentTimeMillis()-start);long speed=b.optLong("size")*10L*(p-first[0])/ms;
     String extra=speed>0?"\n约 "+android.text.format.Formatter.formatShortFileSize(a,speed)+"/s  ·  剩余 "+(100-p)*ms/1000/Math.max(1,p-first[0])+" 秒":"";
-    if(job!=null)job.detail=p+"%"+extra;
     a.h.post(()->{if(progress.isShowing())detail.setText(name+"  "+p+"%"+extra);});};
    if(route.equals("/media")){
     File file=Transfers.download(a,l,b,()->progress.isShowing()&&a.version==rev);
-    job.finish("已下载");
     boolean play=preview&&Clip.video(name);
     byte[] small=file.length()<=16777216&&preview&&!play?Transfers.read(file):null;
     a.h.post(()->{
      if(!progress.isShowing())return;progress.dismiss();if(rev!=a.version||!a.resumed||a.ws.locked)return;
-     rememberDownload(b);
-     if(play)new ClipPlayer(this,file,name).open();else if(small!=null)preview(small,name,0);else{pendingFile=file;save(name,null);}
+
+     if(play)new ClipPlayer(this,file,name,b,images).open();else if(small!=null)preview(small,name,0);else{pendingFile=file;save(name,null);}
     });return;
    }
    byte[] data=bytes(l,route,b);
    a.h.post(()->{if(!progress.isShowing())return;progress.dismiss();if(rev==a.version&&a.resumed&&!a.ws.locked){if(preview)preview(data,name,0);else save(name,data);}});
-  }catch(Exception e){if(job!=null&&a.transit.active.contains(job))job.finish(progress.isShowing()?"下载失败":"已中断");a.h.post(()->{if(!progress.isShowing())return;progress.dismiss();if(rev==a.version&&a.resumed)new Prompt(a).setTitle(preview?"预览加载失败":"下载失败").setMessage("请检查电脑连接和文件是否仍然可用。").setPositiveButton("重试",(d,i)->fetch(route,b,name,preview,images)).setNegativeButton("取消",null).show();});}});
+  }catch(Exception e){a.h.post(()->{if(!progress.isShowing())return;progress.dismiss();if(rev==a.version&&a.resumed)new Prompt(a).setTitle(preview?"预览加载失败":"下载失败").setMessage("请检查电脑连接和文件是否仍然可用。").setPositiveButton("重试",(d,i)->fetch(route,b,name,preview,images)).setNegativeButton("取消",null).show();});}});
  }
  void save(String name,byte[] bytes){
   pending=bytes;

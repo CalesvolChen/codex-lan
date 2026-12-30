@@ -51,7 +51,8 @@ export function related(db,t,b,root,media){
  const items=db('thread_history_1',d=>d.prepare("SELECT thread_id AS id,rollout_ordinal AS pos,created_at_ms AS time,item_json FROM thread_items WHERE thread_id=? AND item_type IN ('userMessage','agentMessage') ORDER BY created_at_ms DESC,rollout_ordinal DESC LIMIT 120 OFFSET ?").all(t.id,offset));
  for(const r of items){
   const target=t;
-  media(JSON.parse(r.item_json),target,root).forEach(({name,size},index)=>rows.push({id:r.id,title:target.title,time:r.time,pos:r.pos,index,name,size}))
+  const msg=JSON.parse(r.item_json);
+  media(msg,target,root).forEach(({name,size},index)=>rows.push({id:r.id,title:target.title,time:r.time,pos:r.pos,index,name,size,uploaded:msg.type==='userMessage'}))
  }
  return {rows,next:items.length===120?offset+120:null}
 }
