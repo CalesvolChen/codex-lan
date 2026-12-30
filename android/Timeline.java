@@ -380,11 +380,11 @@ final class Timeline {
  }
  final Runnable trim=this::window;
  void window(){
-  if(a.timeline!=this||rows.size()<45||scroll.getHeight()<1)return;
+  if(a.timeline!=this||rows.size()<24||scroll.getHeight()<1)return;
   int height=scroll.getHeight(),top=scroll.getScrollY(),i=0;
   for(Map.Entry<Long,View> e:rows.entrySet()){
    i++;View old=e.getValue();if(old.getHeight()<=0)continue;
-   boolean far=old.getBottom()<top-3*height||old.getTop()>top+4*height;
+   boolean far=old.getBottom()<top-2*height||old.getTop()>top+3*height;
    if(e.getKey()==a.ws.target)far=false;
    if(old instanceof ReplyRow){
     CommandGroup group=((ReplyRow)old).commands;
@@ -484,6 +484,9 @@ final class Timeline {
    JSONObject m=messages.optJSONObject(i);long key=m.optLong("pos");
    if(m.optBoolean("user"))prompts.add(key);else prompts.remove(key);
    View old=rows.get(key);String stamp=keys[i];if(old!=null&&stamp.equals(old.getTag()))continue;
+   if(old instanceof Space&&a.ws.target!=key&&old.getBottom()<scroll.getScrollY()-2*scroll.getHeight()){
+    old.setTag(stamp);continue;
+   }
    ReplyRow row=bind(m,key,i,stamp);
    // A poll can replace the row just after UP. Keep the disclosure for
    // the same turn/message and fetch fresh details for its current range.
@@ -500,7 +503,8 @@ final class Timeline {
    }
    if(!initial&&before==0&&old==null&&stick)a.ui.intro(row,0,6);
    if(old!=null)body.removeView(old);
-   body.addView(row,1+rows.headMap(key).size(),new LinearLayout.LayoutParams(-1,-2));rows.put(key,row);
+   int index=rows.isEmpty()||key>rows.lastKey()?rows.size():rows.headMap(key).size();
+   body.addView(row,1+index,new LinearLayout.LayoutParams(-1,-2));rows.put(key,row);
   }
   // An older page can supply the first reply and follow-ups for the loaded tail.
   for(View view:rows.values())if(view instanceof ReplyRow){

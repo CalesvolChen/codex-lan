@@ -284,9 +284,9 @@ final class Studio {
  }
  void tools(){
   boolean fresh=a.thread.startsWith("new:");
-  menu("工具",fresh?"tools |more":"tools folder |more",
-   fresh?new String[]{"快捷指令","更多工具"}:new String[]{"快捷指令","引用项目文件","更多工具"},i->{
-    if(i==0)a.mobile.commands();else if(!fresh&&i==1)a.files.find();else advancedTools();
+  menu("工具",fresh?"tools clock |more":"tools folder clock |more",
+   fresh?new String[]{"快捷指令","草稿接续","更多工具"}:new String[]{"快捷指令","引用项目文件","草稿接续","更多工具"},i->{
+    if(i==0)a.mobile.commands();else if(!fresh&&i==1)a.files.find();else if(i==(fresh?1:2))a.handoff.menu();else advancedTools();
    });
  }
  void advancedTools(){

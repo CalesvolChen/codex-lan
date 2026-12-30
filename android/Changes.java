@@ -13,6 +13,9 @@ public final class Changes {
   if("running".equals(activity)||"inProgress".equals(status))return turn+"|running";
   return turn+("|"+("completed".equals(status)?"done":"quiet"));
  }
+ public static boolean reminder(String state,long since,long now,boolean reminded){
+  return !reminded&&since>0&&now-since>=300000L&&(state.endsWith("|approval")||state.endsWith("|input"));
+ }
  public static String event(String prev,String next,boolean baseline){
   if(next.equals(prev)||next.startsWith("|"))return "";
   if(next.endsWith("|approval"))return "approval";

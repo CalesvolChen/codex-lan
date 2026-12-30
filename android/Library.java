@@ -13,13 +13,13 @@ final class Library {
  final Ui ui;
  LinearLayout tabs,pinned;
  TextView fold;
- boolean recent,canFold;
+ int page;boolean canFold;
  HomePager pager;
  final Set<String> searchFolds=new HashSet<>();
  Library(Main owner){a=owner;ui=a.ui;}
  void detach(){a.root.setPadding(0,0,0,0);tabs=pinned=null;fold=null;pager=null;canFold=false;}
  void attach(){
-  recent="recent".equals(a.ws.get("orderList"));
+  page=a.ws.folder.isEmpty()&&"tasks".equals(a.ws.get("orderList"))?2:"recent".equals(a.ws.get("orderList"))?1:0;
   LinearLayout controls=a.box(true);a.pad(controls,18,0);a.root.addView(controls,1,new LinearLayout.LayoutParams(-1,-2));a.gap(controls,9);
   EditText e=a.eSearch=a.input("搜索项目或会话");e.setText(a.query);e.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
   e.setOnEditorActionListener((v,i,k)->{a.hide();if(!a.query.trim().isEmpty())a.ws.find(Workspace.obj("query",a.query));return true;});
@@ -31,7 +31,7 @@ final class Library {
   TextView create=a.button("新对话",INK,WHITE,()->Composer.projects(a));
   ui.lead(create,"compose",WHITE,20,8);create.setTextSize(15);a.pad(create,wide?18:24,0);a.one(create);
   if(wide){
-   LinearLayout line=a.box(false);a.add(line,section,280,46);a.space(line,12);
+   LinearLayout line=a.box(false);a.add(line,section,304,46);a.space(line,12);
    line.addView(search,new LinearLayout.LayoutParams(0,a.dp(46),1));a.space(line,16);a.add(line,create,-2,46);
    a.add(controls,line,-1,46);a.gap(controls,11);
   }else a.add(controls,section,-1,46);
@@ -83,10 +83,10 @@ final class Library {
  }
  void filters(){
   tabs.removeAllViews();
-  for(int n=0;n<2;n++){
-   boolean byDate=n==1,on=byDate==recent&&a.ws.folder.isEmpty();
+  for(int n=0;n<3;n++){
+   int target=n;boolean on=n==page&&a.ws.folder.isEmpty();
    LinearLayout tab=a.box(true);tab.setGravity(Gravity.CENTER_HORIZONTAL);tab.setClipChildren(false);
-   TextView title=a.txt(byDate?"最近":"全部",16,on?INK:GREY,on);
+   TextView title=a.txt(n==2?"任务":n==1?"最近":"全部",16,on?INK:GREY,on);
    if(on)title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
    title.setGravity(Gravity.CENTER);a.add(tab,title,64,43);
    View marker=new View(a);if(on)marker.setBackground(a.bg(INK,2));a.add(tab,marker,26,3);
@@ -95,24 +95,24 @@ final class Library {
     a.hide();
     if(pager.dragging)return;
     if(!a.ws.folder.isEmpty()){
-     a.ws.folder="";pager.select(byDate);a.scroll.scrollTo(0,0);render();
+     a.ws.folder="";pager.select(target);a.scroll.scrollTo(0,0);render();
     }else if(on&&pager.animation==null)a.scroll.smoothScrollTo(0,0);
-    else pager.settle(byDate);
+    else pager.settle(target);
    });
    a.add(tabs,tab,64,46);
   }
   if(!a.ws.folder.isEmpty())tabs.addView(a.txt(collection(),13,a.BLUE,true));
  }
  void indicate(float position){
-  if(tabs==null||tabs.getChildCount()<2)return;
+  if(tabs==null||tabs.getChildCount()<3)return;
   boolean normal=a.ws.folder.isEmpty();
-  if(normal)for(int i=0;i<2;i++){
+  if(normal)for(int i=0;i<3;i++){
    LinearLayout tab=(LinearLayout)tabs.getChildAt(i);
-   ((TextView)tab.getChildAt(0)).setTextColor(ui.mix(INK,GREY,Math.abs(position-i)));
+   ((TextView)tab.getChildAt(0)).setTextColor(ui.mix(INK,GREY,Math.min(1,Math.abs(position-i))));
    if(tab.isSelected())tab.getChildAt(1).setTranslationX((position-i)*a.dp(64));
   }
   fold.setVisibility(canFold&&position<1?View.VISIBLE:View.GONE);
-  fold.setAlpha(1-position);fold.setEnabled(position==0);
+  fold.setAlpha(Math.max(0,1-position));fold.setEnabled(position==0);
  }
  void updateFoldButton(){
   foldLabel(a,fold,a.allClosed());
@@ -137,8 +137,9 @@ final class Library {
  }
  void render(){
   if(tabs==null)return;
-  renderPage(pager.bodies[recent?1:0],recent);
-  if(a.ws.folder.isEmpty())renderPage(pager.bodies[recent?0:1],!recent);
+  renderPage(pager.bodies[0],false);
+  renderPage(pager.bodies[1],true);
+  if(a.ws.folder.isEmpty())a.board.render(pager.bodies[2],a.query,false);
   indicate(pager.position);
  }
  void renderPage(LinearLayout body,boolean recent){

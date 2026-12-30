@@ -175,7 +175,8 @@ final class Media {
  volatile boolean batching,halt;
  volatile String state="暂无批量任务";
  java.util.List<JSONObject> pendingBatch;
- void transfers(){
+ void transfers(){a.transit.show();}
+ void batchTools(){
   if(!batching&&pendingBatch==null){JSONArray saved=a.ws.array("batchPending");if(saved.length()>0){pendingBatch=new java.util.ArrayList<>();for(int i=0;i<saved.length();i++)pendingBatch.add(saved.optJSONObject(i));state="上次剩余 "+saved.length()+" 项";}}
   a.ws.menu(state,new String[]{batching?"暂停批量下载":"继续未完成任务","清除已下载的分块缓存","下载记录","取消批量任务"},i->{
    if(i==3){if(batching){a.toast("请先暂停下载");return;}pendingBatch=null;a.ws.put("batchPending","[]");state="已取消";a.toast(state);return;}
@@ -190,6 +191,10 @@ final class Media {
    }));
   });
  }
+ String progress(JSONObject item,int p,long start){
+  long elapsed=Math.max(1,System.currentTimeMillis()-start);
+  return p+"% · "+android.text.format.Formatter.formatShortFileSize(a,item.optLong("size")*10L*p/elapsed)+"/s · 约 "+(100-p)*elapsed/1000/Math.max(1,p)+" 秒";
+ }
  void batch(java.util.List<JSONObject> items){
   if(items.isEmpty()||batching){a.toast("没有文件或已有任务");return;}
   long total=0;for(JSONObject f:items)total+=f.optLong("size");
@@ -202,8 +207,13 @@ final class Media {
      Link l=new Link(link.base,link.pin);l.token=link.token;
      while(!pendingBatch.isEmpty()){
       JSONObject f=pendingBatch.get(0);
-      l.progress=p->state=f.optString("name")+" · "+p+"%";
-      Transfers.download(a,l,f,()->!halt&&a.link==link&&!a.isDestroyed());
+      Transit.Job job=a.transit.new Job(f.optString("name"),f.optString("id"),f,false);
+      long started=System.currentTimeMillis();
+      try{
+       l.progress=p->{state=f.optString("name")+" · "+p+"%";job.detail=progress(f,p,started);};
+       Transfers.download(a,l,f,()->!halt&&a.link==link&&!a.isDestroyed()&&job.proceed());
+       job.finish("已缓存");
+      }catch(Exception e){job.finish("已中断");throw e;}
       pendingBatch.remove(0);a.ws.put("batchPending",new JSONArray(pendingBatch).toString());
       a.h.post(()->{if(a.link==link){JSONArray prev=a.ws.array("downloads"),all=new JSONArray().put(f);for(int i=0;i<prev.length()&&i<49;i++)all.put(prev.opt(i));a.ws.put("downloads",all.toString());}});
      }
@@ -248,15 +258,21 @@ final class Media {
   }
   int rev=a.version;Link connection=a.link;
   TextView detail=a.txt(name,15,a.GREY,false);
-  Panel progress=new Prompt(a).setTitle("正在下载").setView(detail).setNegativeButton("取消下载",null).show();
+  boolean chunked=route.equals("/media");
+  Prompt prompt=new Prompt(a).setTitle("正在下载").setView(detail).setNegativeButton("取消下载",null);
+  if(chunked)prompt.setNeutralButton("暂停并稍后续传",null);
+  Panel progress=prompt.show();
   if(progress==null)return;
+  Transit.Job job=chunked?a.transit.new Job(name,b.optString("id",a.thread),b,false):null;
   worker.execute(()->{try{Link l=new Link(connection.base,connection.pin);l.token=connection.token;
    long start=System.currentTimeMillis();int[] first={-1};
    l.progress=p->{if(first[0]<0)first[0]=p;long ms=Math.max(1,System.currentTimeMillis()-start);long speed=b.optLong("size")*10L*(p-first[0])/ms;
     String extra=speed>0?"\n约 "+android.text.format.Formatter.formatShortFileSize(a,speed)+"/s  ·  剩余 "+(100-p)*ms/1000/Math.max(1,p-first[0])+" 秒":"";
+    if(job!=null)job.detail=p+"%"+extra;
     a.h.post(()->{if(progress.isShowing())detail.setText(name+"  "+p+"%"+extra);});};
    if(route.equals("/media")){
     File file=Transfers.download(a,l,b,()->progress.isShowing()&&a.version==rev);
+    job.finish("已下载");
     boolean play=preview&&Clip.video(name);
     byte[] small=file.length()<=16777216&&preview&&!play?Transfers.read(file):null;
     a.h.post(()->{
@@ -267,7 +283,7 @@ final class Media {
    }
    byte[] data=bytes(l,route,b);
    a.h.post(()->{if(!progress.isShowing())return;progress.dismiss();if(rev==a.version&&a.resumed&&!a.ws.locked){if(preview)preview(data,name,0);else save(name,data);}});
-  }catch(Exception e){a.h.post(()->{if(!progress.isShowing())return;progress.dismiss();if(rev==a.version&&a.resumed)a.ws.confirm("下载失败，重试？",()->fetch(route,b,name,preview));});}});
+  }catch(Exception e){if(job!=null&&a.transit.active.contains(job))job.finish(progress.isShowing()?"下载失败":"已中断");a.h.post(()->{if(!progress.isShowing())return;progress.dismiss();if(rev==a.version&&a.resumed)a.ws.confirm("下载失败，重试？",()->fetch(route,b,name,preview));});}});
  }
  void save(String name,byte[] bytes){
   pending=bytes;

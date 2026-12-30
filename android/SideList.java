@@ -15,7 +15,7 @@ final class SideList extends LinearLayout {
  boolean archived(){return view.equals("archive");}
  boolean filtered(){return !view.isEmpty();}
  final Map<String,Integer> positions=new HashMap<>();
- TextView all,recent;
+ TextView all,recent,tasks;
  TextView tab(String label,String kind){
   TextView tab=a.button(label,0,a.GREY,()->filter(kind));
   tab.setTextSize(15);a.one(tab);tab.setFocusable(true);
@@ -28,7 +28,7 @@ final class SideList extends LinearLayout {
  }
  void paintTabs(){
   if(all==null)return;
-  paintTab(all,view.isEmpty());paintTab(recent,view.equals("recent"));
+  paintTab(all,view.isEmpty());paintTab(recent,view.equals("recent"));paintTab(tasks,view.equals("tasks"));
   heading.setText(archived()?"已归档":view.equals("unread")?"未读":"会话");
  }
  void filter(String kind){
@@ -36,7 +36,7 @@ final class SideList extends LinearLayout {
   boolean fetch=archived()||"archive".equals(kind);
   positions.put(view,sc.getScrollY());
   view=kind;sig="";paintTabs();
-  if(kind.isEmpty()||kind.equals("recent"))a.ws.put("tablet.sideView",kind);
+  if(kind.isEmpty()||kind.equals("recent")||kind.equals("tasks"))a.ws.put("tablet.sideView",kind);
   update();
   int y=positions.getOrDefault(kind,0);
   sc.post(()->{if(view.equals(kind))sc.scrollTo(0,y);});
@@ -62,10 +62,10 @@ final class SideList extends LinearLayout {
   a.add(bar,a.ui.action("compose","新对话",22,a.INK,()->{close();Composer.projects(a);}),44,44);
   a.add(this,bar,-1,50);a.gap(this,6);
   if(a.tablet.split()){
-   if("recent".equals(a.ws.get("tablet.sideView")))view="recent";
+   if(Arrays.asList("recent","tasks").contains(a.ws.get("tablet.sideView")))view=a.ws.get("tablet.sideView");
    LinearLayout tabs=a.box(false);tabs.setBackground(a.bg(a.ui.mix(a.ui.soft,a.INK,.055f),14));a.pad(tabs,3,3);
-   all=tab("全部","");recent=tab("最近","recent");
-   for(TextView t:new TextView[]{all,recent})tabs.addView(t,new LayoutParams(0,a.dp(40),1));
+   all=tab("全部","");recent=tab("最近","recent");tasks=tab("任务","tasks");
+   for(TextView t:new TextView[]{all,recent,tasks})tabs.addView(t,new LayoutParams(0,a.dp(40),1));
    a.add(this,tabs,-1,46);a.gap(this,9);paintTabs();
   }
   search=a.input("搜索项目或会话");LinearLayout find=a.ui.search(search,()->search.setText(""));
@@ -116,11 +116,11 @@ final class SideList extends LinearLayout {
   }
   update();
   if(a.link==null||a.ws.locked||syncing)return;
-  boolean archive=archived();syncing=true;
+  boolean archive=archived();syncing=true;String tag=a.sideTag;
   int rev=a.version;Link link=a.link;
   a.io.execute(()->{
    try{
-    JSONObject result=link.post("/list",new JSONObject().put("archived",archive));JSONArray list=result.getJSONArray("threads");
+    JSONObject result=link.post("/list",new JSONObject().put("archived",archive).put("etag",tag));JSONArray list=result.optJSONArray("threads");
     a.h.post(()->{
      syncing=false;
      if(a.isDestroyed()||a.ws.locked||a.link!=link)return;
@@ -128,7 +128,8 @@ final class SideList extends LinearLayout {
       if(a.sidebar==this&&isAttachedToWindow())refreshOnOpen();
       return;
      }
-     a.projectRows=result.optJSONArray("sidebar");a.list=list;a.hasSnapshot=true;a.lastList=android.os.SystemClock.elapsedRealtime();
+     if(result.optBoolean("same")){a.lastList=android.os.SystemClock.elapsedRealtime();return;}
+     if(list==null)return;a.sideTag=result.optString("etag");a.projectRows=result.optJSONArray("sidebar");a.list=list;a.hasSnapshot=true;a.lastList=android.os.SystemClock.elapsedRealtime();
      if(isAttachedToWindow())update();
     });
    }catch(Exception ignored){
@@ -138,8 +139,9 @@ final class SideList extends LinearLayout {
  }
  void close(){if(a.ws.drawer!=null&&a.ws.drawer.isShowing())a.ws.drawer.dismiss();}
  void update(){
-  String next=a.list.toString()+a.projectRows+a.thread+a.hasSnapshot;
+  String next=System.identityHashCode(a.list)+":"+a.thread+a.hasSnapshot;
   if(next.equals(sig))return;sig=next;rows.removeAllViews();
+  if(view.equals("tasks")){projects.clear();updateFoldButton();a.board.render(rows,search.getText().toString(),true);return;}
   Map<String,List<JSONObject>> groups=new LinkedHashMap<>();
   List<JSONObject> flat=new ArrayList<>();
   for(int i=0;i<a.list.length();i++){

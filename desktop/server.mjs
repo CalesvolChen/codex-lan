@@ -2,6 +2,7 @@ import {turnFlow,commandGroup,failureSummary} from './turn-flow.mjs';
 import {branchViews,inventory,activityCard,related,usage,expandMentions} from './mobile.mjs';
 import {videoInfo,videoPoster} from './poster.mjs';
 import {changeArchive} from './archive.mjs';
+import {coordination,machine,historyDelta,trafficSample} from './coordination.mjs';
 import {queue} from './queue.mjs';
 import {review,transfer,assemble,part} from './library.mjs';
 import {dirname} from 'node:path';
@@ -154,7 +155,7 @@ async function markRead(rows){
  if(!test&&completed.length)await call(completed,null,{readFlags:true,mark:true});
  for(const t of rows)desk.mark(t.id,'seen',t.turn+'|'+t.status);
 }
-const watch=watcher(async()=>{if(!await identify())throw Error('offline');return withReadState(await overview(db,threads()))});
+const watch=watcher(async()=>{if(!await identify())throw Error('offline');return sync.annotate(await withReadState(await overview(db,threads())))});
 const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
  async state(id){
   if(!await identify()||!storage||!identity?.compatible)return null;
@@ -172,6 +173,7 @@ const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
   if(item.text.includes("【技能·")||item.text.includes("【插件·"))throw Error('direct mentions only');
   return call(id,turn,{text:item.text,items:[],...settings(item),queued:true})
  }});
+const sync=coordination(record);
 if(!test)setInterval(()=>jobs.tick().catch(()=>console.error('Queue storage unavailable')),1800).unref();
 async function pack(device,b,cwd){
  const input=await expandMentions(b.text,cwd.replace(/^\\\\\?\\/,''),device.review,call);
@@ -226,6 +228,7 @@ async function route(q,b,reply,r){
   const apk=verifiedApk(build);
   return apk?reply(200,{data:apk.toString('base64')}):reply(412);
  }
+ if(q.url==='/machine')return reply(200,{...machine(),version:build.version,connected:known&&storage&&!!identity?.compatible});
  if(q.url==='/info'){
   const features=identity?.features||[],apk=!!verifiedApk(build);
   const compatible=known&&storage&&!!identity?.compatible;
@@ -356,6 +359,7 @@ async function route(q,b,reply,r){
    test?null:call(null,null,{threadPins:true}).catch(()=>null)]);
   const data=await withReadState(page);
   const order=new Map(pins?.ids?.map((id,i)=>[id,i]));
+  sync.annotate(data);
   const paused=jobs.issues();
   for(const t of data.threads){
    if(paused.has(t.id))t.queueIssue=paused.get(t.id);
@@ -369,6 +373,10 @@ async function route(q,b,reply,r){
  if(q.url==='/find')return reply(200,find(db,available,b));
  if(typeof b.id!=='string'||!available.some(t=>t.id===b.id))return reply(404);
  let target=available.find(t=>t.id===b.id);
+ if(q.url==='/handoff'&&!test){
+  const result=sync.exchange(b.id,b);
+  return result?reply(200,result):reply(400)
+ }
  if(q.url==='/pin'&&!test){
   const result=await call(null,null,{threadPins:true});
   if(!Array.isArray(result.ids))return reply(412);
@@ -584,7 +592,7 @@ async function route(q,b,reply,r){
   page.card=db('thread_history_1',d=>activityCard(d,b.id,page.turn));
   page.tokens=target.tokens_used;page.archived=!!target.archived;page.readonly=page.archived||identity?.compatible===false;
   page.model=target.model||"";page.effort=target.reasoning_effort||"";
-  const qstate=jobs.action(b.id,{});page.queued=qstate.items.length;page.paused=qstate.paused;
+  const qstate=jobs.action(b.id,{});page.handoff=sync.exchange(b.id,{}).rev;page.queued=qstate.items.length;page.paused=qstate.paused;
   page.step=db('thread_history_1',d=>d.prepare("SELECT item_type AS type,created_at_ms AS time FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type IN ('commandExecution','fileChange','plan','collabAgentToolCall','mcpToolCall','webSearch') ORDER BY rollout_ordinal DESC LIMIT 1").get(b.id,page.turn));
   const live=page.readonly?null:await liveState(available.map(t=>t.id));
   page.activity=activity({...page,id:b.id},live);
@@ -608,7 +616,7 @@ async function route(q,b,reply,r){
   }
   const etag=hash(JSON.stringify(page));
   if(b.etag===etag)return reply(200,{same:true});
-  return reply(200,{...page,etag});
+  return reply(200,{...historyDelta(page,b),etag});
  }
  if(q.url!=='/send'||!validMessage(b)||!/^[-a-f0-9]{36}$/.test(b.request))return reply(400);
  if(test&&b.id!==fixture)return reply(403);
@@ -633,13 +641,13 @@ async function route(q,b,reply,r){
 }
 function listener(allowed,overlay=false){
 const server=createServer({key,cert:key,minVersion:'TLSv1.2',requestTimeout:35000},async(q,r)=>{
- const reply=(status,data={})=>{const json=JSON.stringify(data);r.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','Content-Length':Buffer.byteLength(json)});r.end(json)};
+ const reply=(status,data={})=>{const json=JSON.stringify(data);trafficSample(0,Buffer.byteLength(json));r.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','Content-Length':Buffer.byteLength(json)});r.end(json)};
  try{
   if(q.method!=='POST'||q.headers.origin||q.headers['content-type']!=='application/json'||(!test&&!allowed(q.socket.remoteAddress))||(overlay&&q.url==='/pair'))return reply(403);
   const limit=q.url==='/chunk'&&devices.find(q.headers.authorization||'')?750000:q.url==='/dictate'&&devices.find(q.headers.authorization||'')?5200000:['/create','/send'].includes(q.url)&&devices.find(q.headers.authorization||'')?12*1024*1024:160000;
   let length=0,buf=[];
   for await(const part of q){length+=part.length;if(length>limit)return reply(413);buf.push(part)}
-  await route(q,JSON.parse(Buffer.concat(buf)),reply,r);
+  trafficSample(length);await route(q,JSON.parse(Buffer.concat(buf)),reply,r);
  }catch{if(!r.headersSent)reply(503);else r.end()}
 });
 // Each device can have watch, generation stream, list, history and media connections.

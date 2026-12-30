@@ -19,6 +19,9 @@ public class Main extends Activity {
  static int INK,GREY,LIGHT,GREEN,WHITE;
  final CompletionBanner banners=new CompletionBanner(this);
  final Ui ui=new Ui(this);
+ final Handoff handoff=new Handoff(this);
+ final Transit transit=new Transit(this);
+ final Board board=new Board(this);
  final Library library=new Library(this);
  final Workspace ws=new Workspace(this);
  final Tablet tablet=new Tablet(this);
@@ -82,6 +85,7 @@ public class Main extends Activity {
  void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
  void hide(){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(root.getWindowToken(),0);}
  void reset(String mode){
+  h.removeCallbacks(handoff.saveLater);messageTag="";expectedRev=0;
   tablet.button=null;
   banners.clear();
   drawerGesture.reset();mobile.detach();mobile.notes="";
@@ -118,7 +122,7 @@ public class Main extends Activity {
    boolean draft=thread.startsWith("new:");
    ui.trail(t,"down",GREY,13);
    b.setTooltipText(draft?"选择项目":"查看会话信息");
-   b.setOnClickListener(v->{if(draft)Composer.pick(this);else ws.conversationInfo();});
+   b.setOnClickListener(v->{if(sending&&!transit.active.isEmpty())transit.show();else if(draft)Composer.pick(this);else ws.conversationInfo();});
    if(mobile.wide()&&!tablet.split())add(bar,ui.action("columns","调整分栏",23,INK,mobile::layout),46,48);
    if(sidebar==null&&!thread.startsWith("new:"))add(bar,ui.action("compose","新对话",22,INK,()->Composer.fromConversation(this)),44,48);
   }else{
@@ -277,7 +281,7 @@ public class Main extends Activity {
   if(!sending&&prefs.contains("check:"+thread))ws.recover(thread);
  }
  void bottom(){if(timeline!=null)timeline.stick=true;scroll.post(()->scroll.scrollTo(0,body.getHeight()));}
- void save(){studio.remember();if(screen.equals("chat")&&editor!=null)prefs.edit().putString("draft"+thread,questions!=null&&questions.draft!=null?questions.draft:editor.getText().toString()).apply();}
+ void save(){handoff.persist(false);studio.remember();if(screen.equals("chat")&&editor!=null)prefs.edit().putString("draft"+thread,questions!=null&&questions.draft!=null?questions.draft:editor.getText().toString()).apply();}
  final java.util.Map<String,PendingMessages> outbox=new java.util.HashMap<>();
  PendingMessages pendingFor(String id){
   return outbox.computeIfAbsent(link.pin+":"+id,k->new PendingMessages());
@@ -329,11 +333,11 @@ public class Main extends Activity {
     }
     if(!(result.opt("turn") instanceof String)||result.getString("turn").isEmpty()||(create&&result.optString("id").isEmpty()))throw new java.io.IOException("no receipt");
 
-   }catch(Exception e){String m=e.getMessage();error="storage".equals(m)?"无法保存回执，已取消发送。":"pendingReceipt".equals(m)?"电脑已接收请求，结果尚未确认，请核对记录，勿重复发送。":"size".equals(m)?"附件合计不能超过 100 MiB":"empty".equals(m)?"不能发送空文件":"HTTP412".equals(m)?"请先在电脑核对会话是否已创建或加载。":"HTTP409".equals(m)?"会话状态已变化，请核对后发送。":"未确认送达，请先检查记录，避免重复发送。";}
+   }catch(Exception e){String m=e.getMessage();error="cancel".equals(m)?"上传已取消，消息未发送。":"storage".equals(m)?"无法保存回执，已取消发送。":"pendingReceipt".equals(m)?"电脑已接收请求，结果尚未确认，请核对记录，勿重复发送。":"size".equals(m)?"附件合计不能超过 100 MiB":"empty".equals(m)?"不能发送空文件":"HTTP412".equals(m)?"请先在电脑核对会话是否已创建或加载。":"HTTP409".equals(m)?"会话状态已变化，请核对后发送。":"未确认送达，请先检查记录，避免重复发送。";}
    l.progress=null;JSONObject response=result;
    String msg=error;h.post(()->{sending=false;if(msg==null){
      SharedPreferences.Editor done=journal.edit().remove("check:"+id).remove("receipt"+id);
-     if(journal.getString("draft"+id,"").equals(s))done.remove("draft"+id);
+     if(journal.getString("draft"+id,"").equals(s))done.remove("draft"+id).putBoolean("dirty:"+id,true);
      done.apply();
     }
     if(sent!=null){
@@ -370,6 +374,36 @@ public class Main extends Activity {
   throw new java.io.IOException(pending?"pendingReceipt":"no receipt");
  }
  void refresh(){load(0);}
+ boolean changed;
+ void signal(){
+  lastList=0;
+  if(busy){changed=true;return;}
+  refresh();
+ }
+ void complete(){
+  busy=false;
+  if(changed){changed=false;h.post(()->{if(resumed)signal();});}
+ }
+ boolean foregroundWatch;
+ String watchTag="",sideTag="",messageTag="";long expectedRev;
+ final ExecutorService events=Executors.newSingleThreadExecutor();
+ void watchChanges(){
+  if(!resumed||ws.locked||link==null||foregroundWatch||isDestroyed()||!hasSnapshot&&thread.isEmpty())return;
+  if(prefs.getBoolean(Watch.ENABLED,false)&&System.currentTimeMillis()-prefs.getLong("heartbeat",0)<25000)return;
+  foregroundWatch=true;Link l=link;String tag=watchTag;
+  events.execute(()->{
+   try{
+    JSONObject page=l.post("/watch",Workspace.obj("tag",tag));
+    h.post(()->{
+     foregroundWatch=false;
+     if(link!=l||!resumed||ws.locked||isDestroyed())return;
+     watchTag=page.optString("tag");
+     if(!page.optBoolean("same"))signal();
+     h.postDelayed(this::watchChanges,300);
+    });
+   }catch(Exception e){h.post(()->foregroundWatch=false);}
+  });
+ }
  void load(long before){
   if(thread.startsWith("new:")){
    if(tablet.split()&&sidebar!=null&&resumed&&!ws.locked&&SystemClock.elapsedRealtime()-lastList>10000)
@@ -379,6 +413,7 @@ public class Main extends Activity {
   if(isDestroyed()||!screen.equals("list")&&!screen.equals("chat")||ws.locked||busy||!resumed||link==null)return;busy=true;
   int rev=version;Link l=link;String id=thread,tag=before==0?etag:"";
   boolean firstPage=timeline!=null&&timeline.rows.isEmpty()&&before==0;
+  String content=before==0&&!firstPage&&!id.isEmpty()?messageTag:"";
   long anchor=ws.target;
   boolean includeArchive=id.isEmpty()&&"archive".equals(ws.folder);
   boolean updateSide=sidebar!=null&&SystemClock.elapsedRealtime()-lastList>5000;
@@ -386,24 +421,27 @@ public class Main extends Activity {
   (id.isEmpty()?io:reads).execute(()->{
    if(rev!=version)return;
    try{
-    JSONObject data=l.post(id.isEmpty()?"/list":"/history",new JSONObject().put("id",id).put("before",before).put("etag",tag).put("archived",includeArchive).put("posterAnchor",firstPage?anchor:null));
+    JSONObject data=l.post(id.isEmpty()?"/list":"/history",new JSONObject().put("id",id).put("before",before).put("etag",tag).put("archived",includeArchive).put("posterAnchor",firstPage?anchor:null).put("messageTag",content));
     if(rev!=version)return;
-    String cache=before==0?Workspace.cacheText(id,data):null;
+    boolean metadata=data.optBoolean("metadataOnly");
+    String cache=before==0&&!metadata?Workspace.cacheText(id,data):null;
     if(firstPage&&!data.optBoolean("same"))h.post(()->{
      if(rev==version&&resumed&&!ws.locked&&timeline!=null)media.posters.prime(media,data,anchor);
     });
-    String[] stamps=id.isEmpty()||data.optBoolean("same")?null:Timeline.stamps(data);
+    String[] stamps=id.isEmpty()||metadata||data.optBoolean("same")?null:Timeline.stamps(data);
     h.post(()->{
-     if(rev!=version)return;busy=false;
+     if(rev!=version)return;complete();
+     if(prefs.contains("offlineSince")){prefs.edit().remove("offlineSince").apply();if(id.isEmpty()&&data.optBoolean("same"))renderList();}
      if(scroll instanceof RefreshList)((RefreshList)scroll).finish(true);if(before==0&&!includeArchive)ws.cache(id,cache);if(id.isEmpty()){
       if(data.optBoolean("same")){connection();return;}etag=data.optString("etag");liveKnown=data.optBoolean("live");hasSnapshot=true;
       connection();
-      if(!signature.equals(data.toString())){signature=data.toString();projectRows=data.optJSONArray("sidebar");list=data.optJSONArray("threads");renderList();}
+      if(!signature.equals(etag)){signature=etag;sideTag="";projectRows=data.optJSONArray("sidebar");list=data.optJSONArray("threads");renderList();}
      }else{
       if(!data.optBoolean("same")){
        turn=data.optString("turn");phase=data.optString("status");activity=state(data);approvals.update(data);questions.update(data);liveKnown=data.optBoolean("live");
-       if(before==0)etag=data.optString("etag");
+       if(before==0){etag=data.optString("etag");messageTag=data.optString("messageTag");expectedRev=data.optLong("handoff");}
       }
+      if(before==0)handoff.check(expectedRev);
       boolean live="running".equals(activity);
       String hint="approval".equals(activity)?"待审批 · 请查看请求":"input".equals(activity)?(questions.form!=null?"待回复 · 请回答问题":"待回复 · 请在电脑查看"):live?"执行中 · "+(ws.followUp()==Workspace.FollowUp.QUEUE?"新消息将排队":ws.followUp()==Workspace.FollowUp.ASK?"发送前询问":"可追加指令"):!liveKnown?"实时状态暂不可用":turn.isEmpty()?"尚无可用轮次":"已连接";
       if(!sending){
@@ -411,15 +449,17 @@ public class Main extends Activity {
        status.setText(idle&&!projectName.isEmpty()?projectName:hint+(projectName.isEmpty()?"":"  ·  "+projectName));
        status.setTextColor(idle?GREY:color(activity));ui.lead(status,"dot",idle?GREEN:color(activity),9,5);
       }
-      composer.refresh(liveKnown&&"idle".equals(activity)&&"completed".equals(phase));if(!data.optBoolean("same"))timeline.receive(data,before,stamps);timeline.connect();studio.update(data);ws.refreshInfo();mobile.update(studio.last);if(!mobile.readonly&&studio.last!=null&&!studio.last.optBoolean("inherited"))ws.read();ws.locate();
+      composer.refresh(liveKnown&&"idle".equals(activity)&&"completed".equals(phase));if(!metadata&&!data.optBoolean("same"))timeline.receive(data,before,stamps);timeline.connect();studio.update(data);ws.refreshInfo();mobile.update(studio.last);if(!mobile.readonly&&studio.last!=null&&!studio.last.optBoolean("inherited"))ws.read();ws.locate();
       if(updateSide&&sidebar!=null&&rev==version&&SystemClock.elapsedRealtime()-lastList>5000)
        sidebar.refreshOnOpen();
      }
     });
-   }catch(Exception e){if(rev!=version)return;if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException){l.base=prefs.getString("host",l.base);Link.discover(prefs,l);}h.post(()->{if(rev!=version)return;busy=false;if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.unavailable();if(composer!=null)composer.state();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 正在重连");});}
+   }catch(Exception e){if(rev!=version)return;if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException){l.base=prefs.getString("host",l.base);Link.discover(prefs,l);}h.post(()->{if(rev!=version)return;complete();
+    if(!prefs.contains("offlineSince"))prefs.edit().putLong("offlineSince",System.currentTimeMillis()).putString("lastDisconnect",new java.text.SimpleDateFormat("MM/dd HH:mm",java.util.Locale.CHINA).format(new java.util.Date())+" · "+e.getClass().getSimpleName()).apply();
+    if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.unavailable();if(composer!=null)composer.state();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 正在重连");});}
   });
  }
- final Runnable tick=new Runnable(){public void run(){if(!resumed)return;banners.poll();refresh();h.postDelayed(this,"running".equals(activity)&&screen.equals("chat")?2300:prefs.getBoolean(Watch.ENABLED,false)?11000:4500);}};
+ final Runnable tick=new Runnable(){public void run(){if(!resumed)return;banners.poll();refresh();watchChanges();h.postDelayed(this,"running".equals(activity)&&screen.equals("chat")?2300:prefs.getBoolean(Watch.ENABLED,false)?11000:4500);}};
  protected void onSaveInstanceState(Bundle b){
   if(ws.pendingNotice!=null)b.putParcelable("pendingNotice",ws.pendingNotice);
   if(screen.equals("chat")&&Workspace.current(this).equals(prefs)){save();b.putString("profile",link.pin);b.putString("last",thread);b.putString("title",title);b.putString("project",projectName);b.putString("projectKey",conversationProject);}
@@ -435,7 +475,7 @@ public class Main extends Activity {
    if(focus)timeline.readingStarted();else timeline.scrollKeep(false);
   }
   if(!focus)tablet.cancelVoice();if(focus)h.postDelayed(()->Watch.recover(this),750);}
- public void onPause(){tablet.spaceHold.clear();tablet.stop();if(media.previewDialog instanceof ClipPlayer)((ClipPlayer)media.previewDialog).pause();banners.stop();mobile.remember();if(Watch.front==this)Watch.front=null;if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();}Watch.visible="";if(dictation!=null)dictation.background();resumed=false;studio.stopClock();save();h.removeCallbacks(tick);super.onPause();}
+ public void onPause(){handoff.persist(true);tablet.spaceHold.clear();tablet.stop();if(media.previewDialog instanceof ClipPlayer)((ClipPlayer)media.previewDialog).pause();banners.stop();mobile.remember();if(Watch.front==this)Watch.front=null;if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();}Watch.visible="";if(dictation!=null)dictation.background();resumed=false;studio.stopClock();save();h.removeCallbacks(tick);super.onPause();}
  protected void onStop(){super.onStop();if(!ws.get("lock").isEmpty()){ws.locked=true;frame.setVisibility(View.INVISIBLE);if(ws.drawer!=null)ws.drawer.dismiss();studio.close();if(files.document!=null)files.document.dismiss();media.reset();}}
  public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);tablet.changed();}
  public boolean dispatchKeyEvent(KeyEvent e){return tablet.voiceKey(e)||tablet.dispatch(e)||super.dispatchKeyEvent(e);}
@@ -460,7 +500,7 @@ public class Main extends Activity {
   }
   return true;
  }
- public void onDestroy(){studio.release();version++;media.close();if(figures!=null)figures.shutdown();if(dictation!=null)dictation.cancel();media.posters.pool.shutdownNow();media.worker.shutdownNow();reads.shutdownNow();previews.shutdownNow();io.shutdown();super.onDestroy();}
+ public void onDestroy(){studio.release();version++;media.close();if(figures!=null)figures.shutdown();if(dictation!=null)dictation.cancel();media.posters.pool.shutdownNow();media.worker.shutdownNow();events.shutdownNow();reads.shutdownNow();previews.shutdownNow();io.shutdown();super.onDestroy();}
  public void onBackPressed(){if(screen.equals("bench")){home();return;}if(screen.equals("pair")&&link!=null&&!link.token.isEmpty()){home();return;}if(screen.equals("chat")&&tablet.split()){
    if(sidebar!=null&&sidebar.search.length()>0){sidebar.search.setText("");return;}
    if(sidebar!=null&&sidebar.filtered()){sidebar.filter("");return;}

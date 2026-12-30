@@ -66,6 +66,23 @@ public final class Watch extends Service {
   a.prefs.edit().putBoolean(ENABLED,false).remove(SNAP).apply();
   a.stopService(new Intent(a,Watch.class));manager(a).cancelAll();
  }
+ static void health(Main a){
+  long beat=a.prefs.getLong("heartbeat",0);
+  boolean on=a.prefs.getBoolean(ENABLED,false),allowed=manager(a).areNotificationsEnabled();
+  boolean power=a.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(a.getPackageName());
+  String status="通知权限 · "+(allowed?"已允许":"未允许")+"\n常驻提醒 · "+(on?"已开启":"已关闭")
+   +"\n上次心跳 · "+(beat==0?"尚无记录":android.text.format.DateFormat.format("MM-dd HH:mm:ss",beat))
+   +"\n后台省电 · "+(power?"已豁免":"可能限制提醒")
+   +"\n"+(on&&System.currentTimeMillis()-beat>35000?"连接可能已中断，解锁后将重试。":"审批和问答等待 5 分钟后再提醒一次。");
+  for(int i=0;i<kinds.length;i++){
+   NotificationChannel ch=manager(a).getNotificationChannel(kinds[i]);
+   if(ch!=null&&ch.getImportance()==0)status+="\n"+labels[i]+"频道已关闭";
+  }
+  boolean quiet=a.prefs.getBoolean("urgentOnly",false);
+  new Prompt(a).setTitle("通知健康").setMessage(status).setPositiveButton("通知设置",(d,i)->show(a))
+   .setNeutralButton(quiet?"恢复全部提醒":"本机仅提醒审批和问答",(d,i)->{a.prefs.edit().putBoolean("urgentOnly",!quiet).apply();health(a);})
+   .setNegativeButton("关闭",null).show();
+ }
  static void show(Main a){
   channels(a);
   boolean on=a.prefs.getBoolean(ENABLED,false)&&manager(a).areNotificationsEnabled();
@@ -126,7 +143,7 @@ public final class Watch extends Service {
  }
  void post(JSONObject o,String kind){
   String id=o.optString("id");
-  if(id.equals(visible))return;
+  if(id.equals(visible)||prefs.getBoolean("mute:"+o.optString("projectKey"),false)||kind.equals("done")&&prefs.getBoolean("urgentOnly",false))return;
   String label=labels[Arrays.asList(kinds).indexOf(kind)];
   try{
    JSONArray log=new JSONArray().put(new JSONObject(o.toString()).put("label",label).put("when",new java.text.SimpleDateFormat("MM/dd HH:mm",Locale.CHINA).format(new Date())));
@@ -178,7 +195,9 @@ public final class Watch extends Service {
    String event=Changes.event(before,state,raw==null);
    if(!before.equals(state)||state.endsWith("|done")&&r.has("unread")&&!r.optBoolean("unread"))clear.add(id);
    if(!event.isEmpty()&&(!event.equals("done")||r.optBoolean("unread",true)))alerts.put(id,event);
-   next.put(id,new JSONObject().put("id",id).put("turn",r.optString("turn")).put("project",r.optString("project")).put("title",r.optString("title")).put("state",state)
+   long since=state.equals(before)&&old!=null?old.optLong("since",System.currentTimeMillis()):System.currentTimeMillis();
+   boolean reminded=state.equals(before)&&old!=null&&old.optBoolean("reminded");
+   next.put(id,new JSONObject().put("since",since).put("reminded",reminded).put("id",id).put("turn",r.optString("turn")).put("project",r.optString("project")).put("title",r.optString("title")).put("state",state)
     .put("projectKey",r.opt("projectKey")).put("durationMs",r.opt("durationMs")).put("started",r.opt("started")).put("finished",r.opt("finished")));
   }
   for(Iterator<String> it=prev.keys();it.hasNext();){String id=it.next();if(!next.has(id))clear.add(id);}
@@ -191,6 +210,18 @@ public final class Watch extends Service {
   for(String id:clear){nm.cancel(id,2);nm.cancel(prefs.getString("pin","")+id,3);}
   for(String id:alerts.keySet())post(next.getJSONObject(id),alerts.get(id));
  }
+ void reminders()throws Exception{
+  long now=System.currentTimeMillis();
+  JSONObject data=new JSONObject(prefs.getString(SNAP,"{}"));
+  boolean changed=false;
+  for(Iterator<String> it=data.keys();it.hasNext();){
+   String id=it.next();JSONObject item=data.optJSONObject(id);String state=item.optString("state");
+   if(!id.equals(visible)&&Changes.reminder(state,item.optLong("since"),now,item.optBoolean("reminded"))){
+    post(item,state.endsWith("|approval")?"approval":"input");item.put("reminded",true);changed=true;
+   }
+  }
+  if(changed)prefs.edit().putString(SNAP,data.toString()).apply();
+ }
  static volatile Main front;JSONObject events=new JSONObject();
  void delta(JSONObject page)throws Exception{
   if(stopped||!page.has("rows")||prefs!=Workspace.current(this))return;
@@ -202,7 +233,7 @@ public final class Watch extends Service {
   JSONArray rows=new JSONArray();for(Iterator<String> it=map.keys();it.hasNext();)rows.put(map.get(it.next()));
   accept(rows);
   Main a=front;
-  if(a!=null&&a.prefs==prefs)a.h.post(()->{if(front==a&&a.resumed)a.refresh();});
+  if(a!=null&&a.prefs==prefs)a.h.post(()->{if(front==a&&a.resumed)a.signal();});
  }
  int failures;
  final Object retryLock=new Object();
@@ -222,6 +253,10 @@ public final class Watch extends Service {
      if(stopped||prefs!=Workspace.current(this))return false;
      try{
       delta(page);
+      long now=System.currentTimeMillis();
+      if(now-prefs.getLong("heartbeat",0)>=10000||failures>0){
+       prefs.edit().putLong("heartbeat",now).apply();reminders();
+      }
       failures=0; // A healthy feed may never return from request().
       status("已连接电脑 · 正在接收任务提醒");return true;
      }catch(Exception e){return false;}
@@ -237,7 +272,8 @@ public final class Watch extends Service {
     failures=Math.min(6,failures+1);
     android.util.Log.i("LanWatch","retry "+failures+" "+e.getClass().getSimpleName());
     if(failures>=2){
-     status("等待电脑连接 · 自动重试");
+     if(failures==2)prefs.edit().putString("lastDisconnect",new java.text.SimpleDateFormat("MM/dd HH:mm",Locale.CHINA).format(new Date())+" · "+e.getClass().getSimpleName()).apply();
+     status(failures>=6?"电脑已断开 · 请检查网络或托盘":"等待电脑连接 · 自动重试");
      try{Link l=new Link(prefs.getString("host",""),prefs.getString("pin",""));l.token=prefs.getString("key","");Link.discover(prefs,l);}catch(Exception ignored){}
     }
     try{synchronized(retryLock){

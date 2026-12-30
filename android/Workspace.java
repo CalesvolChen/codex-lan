@@ -63,7 +63,7 @@ final class Workspace {
   if(folder.equals("unread"))return o.optBoolean("unread")&&o.optString("folder").isEmpty();
   return folder.equals(o.optString("folder"));
  }
- void open(JSONObject t){if(drawer!=null)drawer.dismiss();a.save();a.projectName=t.optString("project");a.chat(t);}
+ void open(JSONObject t){a.handoff.persist(true);if(drawer!=null)drawer.dismiss();a.save();a.projectName=t.optString("project");a.chat(t);}
  void panel(){
   a.hide();
   Drawer menu=new Drawer(a);drawer=menu;menu.open();
@@ -439,7 +439,7 @@ final class Workspace {
  }
  void clearCache(){
   a.media.posters.clear();
-  SharedPreferences.Editor e=a.prefs.edit().remove("alerts");
+  SharedPreferences.Editor e=a.prefs.edit().remove("alerts").remove("transit");
   for(String k:a.prefs.getAll().keySet())if(k.startsWith("cache:")||k.startsWith("lan-"))e.remove(k);e.remove("downloads").apply();
   java.io.File[] files=a.getCacheDir().listFiles();if(files!=null)for(java.io.File f:files)if(f.getName().matches("lan-[a-f0-9]{64}[.]part"))f.delete();
  }
