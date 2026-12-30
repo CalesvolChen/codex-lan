@@ -14,7 +14,7 @@ final class Drawer extends Dialog {
  final int width,slop;
  ValueAnimator motion;
  float startX,startY,offset;
- boolean tracking,drag,outside;
+ boolean tracking,drag,outside,ignoreSwipe;
  Drawer(Main a){
   // A floating dialog can be laid out below the status bar before insets arrive.
   super(a,Main.dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
@@ -135,17 +135,25 @@ final class Drawer extends Dialog {
  @Override public boolean dispatchTouchEvent(MotionEvent e){
   int action=e.getActionMasked();float x=e.getX(),y=e.getY();
   if(action==MotionEvent.ACTION_DOWN){
-   startX=x;startY=y;drag=false;outside=x>width+side.getTranslationX();
+   startX=x;startY=y;drag=ignoreSwipe=false;outside=x>width+side.getTranslationX();
    tracking=!outside&&!insideStrip(side,x-side.getTranslationX(),y,1);
   }else if(action==MotionEvent.ACTION_MOVE&&tracking&&!drag){
    float dx=startX-x,dy=Math.abs(y-startY);
-   if(dy>slop&&dy>=dx||dx< -slop||e.getPointerCount()>1)tracking=false;
+   if(e.getPointerCount()>1||dy>slop&&dy>=Math.abs(dx))tracking=false;
+   else if(dx< -slop){
+    tracking=false;
+    // A right drag across a full-width row must not become a tap or long press.
+    if(-dx>dy*1.35f&&startY>=side.sc.getTop()&&startY<side.sc.getBottom()){
+     ignoreSwipe=true;
+     cancelPress(e);
+    }
+   }
    else if(dx>slop&&dx>dy*1.35f){
     if(motion!=null)motion.cancel();offset=side.getTranslationX();drag=true;
-    MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);
-    super.dispatchTouchEvent(cancel);cancel.recycle();
+    cancelPress(e);
    }
   }
+  if(ignoreSwipe)return true;
   if(outside||drag){
    if(drag)place(offset+x-startX);
    if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
@@ -156,6 +164,10 @@ final class Drawer extends Dialog {
    return true;
   }
   return super.dispatchTouchEvent(e);
+ }
+ void cancelPress(MotionEvent e){
+  MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);
+  super.dispatchTouchEvent(cancel);cancel.recycle();
  }
  static boolean insideStrip(View v,float x,float y,int direction){
   if(v instanceof android.widget.HorizontalScrollView)return v.canScrollHorizontally(direction)||direction<0&&v.canScrollHorizontally(1);

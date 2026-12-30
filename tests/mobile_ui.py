@@ -16,6 +16,7 @@ parser.add_argument("--chat", action="store_true", help="Check the open chat edi
 parser.add_argument("--menus", action="store_true", help="Check simplified menus without changing settings")
 parser.add_argument("--sections", type=int, default=0, help="Collapse N expanded sections from the top and restore")
 parser.add_argument("--popups", action="store_true", help="Check keyboard and button alignment in an open chat")
+parser.add_argument("--drawer", action="store_true", help="Verify tap-only drawer tabs from phone chat (requires Pillow)")
 args = parser.parse_args()
 
 
@@ -137,6 +138,68 @@ if args.popups:
             adb("shell", "input", "keyevent", "4")
             time.sleep(.5)
         print("PASS", name, "gap", gap)
+    raise SystemExit(0)
+
+if args.drawer:
+    require(args.layout == "phone", "Drawer requires a phone")
+    names = ("全部", "最近", "任务")
+
+    def gesture(*values):
+        foreground()
+        adb("shell", "input", *map(str, values))
+        time.sleep(.45)
+
+    def chat():
+        nodes = hierarchy()
+        require(any(n["content-desc"] == "会话抽屉" for n in nodes), "Expected chat with drawer closed")
+        return box(nodes[0])[2:]
+
+    def drawer(expected=None):
+        nodes = hierarchy()
+        require(any(n["text"] == "全部会话" for n in nodes), "Missing drawer footer")
+        tabs = {n["text"]: n for n in nodes if n["text"] in names and n["clickable"] == "true"}
+        selected = [k for k in names if tabs[k]["selected"] == "true"]
+        require(len(selected) == 1 and (expected is None or selected == [expected]), "Wrong drawer tab")
+        return selected[0], [box(tabs[k]) for k in names]
+
+    w, h = chat()
+    def reveal():
+        gesture("swipe", w // 6, h // 2, w * 9 // 10, h // 2, 300)
+
+    reveal()
+    original, bounds = drawer()
+    left, middle, right = bounds
+    require(left[2] <= middle[0] and middle[2] <= right[0], "Tabs overlap")
+    y = (middle[1] + middle[3]) // 2
+    for name in ("任务", "全部", "最近"):
+        x, _, r, _ = bounds[names.index(name)]
+        gesture("tap", (x + r) // 2, y)
+        if name == "任务":
+            # Live timers can keep UIAutomator waiting indefinitely for idle.
+            from io import BytesIO
+            from PIL import Image
+            screen = Image.open(BytesIO(subprocess.check_output(
+                [args.adb, "-s", args.serial, "exec-out", "screencap", "-p"], timeout=10)))
+            colors = [screen.getpixel((l + (r-l)//6, y))[:3] for l, _, r, _ in bounds]
+            require(colors[0] == colors[1] != colors[2], "Task indicator did not move")
+        else:
+            drawer(name)
+    start, end = sum(right[::2]) // 2, sum(left[::2]) // 2
+    gesture("swipe", middle[0], h * 2 // 3, middle[0], h // 3, 380)
+    drawer("最近")
+    gesture("swipe", end, h // 2, start, h // 2, 300)
+    drawer("最近")
+    for row in (y, h // 2):
+        gesture("swipe", start, row, end, row, 300)
+        chat()
+        reveal()
+        drawer("最近")
+    x, _, r, _ = bounds[names.index(original)]
+    gesture("tap", (x + r) // 2, y)
+    drawer(original)
+    gesture("tap", w * 95 // 100, h // 2)
+    chat()
+    print("PASS phone drawer taps, horizontal gestures, reopen and outside dismissal")
     raise SystemExit(0)
 
 if args.menus:

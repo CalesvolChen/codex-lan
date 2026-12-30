@@ -16,15 +16,33 @@ final class SideList extends TabSwipe {
  boolean archived(){return view.equals("archive");}
  boolean filtered(){return !view.isEmpty();}
  final Map<String,Integer> positions=new HashMap<>();
- TextView all,recent,tasks;
+ final String viewKey;
+ final TextView all,recent,tasks;
+ View indicator;
+ void positionIndicator(boolean animate){
+  TextView target=all.isSelected()?all:recent.isSelected()?recent:tasks.isSelected()?tasks:null;
+  indicator.animate().cancel();
+  indicator.setVisibility(target==null?INVISIBLE:VISIBLE);
+  if(target==null||target.getWidth()==0)return;
+  if(indicator.getLayoutParams().width!=target.getWidth()){
+   indicator.getLayoutParams().width=target.getWidth();indicator.requestLayout();
+  }
+  if(animate)indicator.animate().translationX(target.getLeft()).setDuration(Ui.MOTION_MS).setInterpolator(Ui.EASE);
+  else indicator.setTranslationX(target.getLeft());
+ }
  TextView tab(String label,String kind){
   TextView tab=a.button(label,0,a.GREY,()->filter(kind));
   tab.setTextSize(15);a.one(tab);tab.setFocusable(true);
   return tab;
  }
  void paintTabs(){
-  if(all==null)return;
-  a.ui.paintSegment(all,view.isEmpty());a.ui.paintSegment(recent,view.equals("recent"));a.ui.paintSegment(tasks,view.equals("tasks"));
+  if(indicator==null){
+   a.ui.paintSegment(all,view.isEmpty());a.ui.paintSegment(recent,view.equals("recent"));a.ui.paintSegment(tasks,view.equals("tasks"));
+  }else{
+   all.setSelected(view.isEmpty());recent.setSelected(view.equals("recent"));tasks.setSelected(view.equals("tasks"));
+   for(TextView t:new TextView[]{all,recent,tasks})t.setTextColor(t.isSelected()?a.INK:a.GREY);
+   positionIndicator(true);
+  }
   heading.setText(archived()?"已归档":view.equals("unread")?"未读":"会话");
  }
  void filter(String kind){
@@ -34,11 +52,18 @@ final class SideList extends TabSwipe {
   int from=sections.indexOf(view),to=sections.indexOf(kind);
   positions.put(view,sc.getScrollY());
   view=kind;sig="";paintTabs();
-  if(kind.isEmpty()||kind.equals("recent")||kind.equals("tasks"))a.ws.put("tablet.sideView",kind);
+  if(to>=0)a.ws.put(viewKey,kind);
   update();
-  if(all!=null&&from>=0&&to>=0)a.ui.intro(sc,to>from?44:-44,0);
+  if(from>=0&&to>=0)a.ui.intro(sc,to>from?44:-44,0);
   int y=positions.getOrDefault(kind,0);
-  sc.post(()->{if(view.equals(kind))sc.scrollTo(0,y);});
+  // Wait for the new list height before restoring a position from a longer tab.
+  sc.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
+   public boolean onPreDraw(){
+    sc.getViewTreeObserver().removeOnPreDrawListener(this);
+    if(view.equals(kind))sc.scrollTo(0,y);
+    return true;
+   }
+  });
   if(fetch)refreshOnOpen();
  }
  void chooseFilter(){
@@ -60,17 +85,29 @@ final class SideList extends TabSwipe {
   fold.setVisibility(GONE);a.add(bar,fold,-2,44);a.space(bar,4);
   a.add(bar,a.ui.action("compose","新对话",22,a.INK,()->{close();Composer.projects(a);}),44,44);
   a.add(this,bar,-1,50);a.gap(this,6);
-  if(a.tablet.split()){
-   if(Arrays.asList("recent","tasks").contains(a.ws.get("tablet.sideView")))view=a.ws.get("tablet.sideView");
-   LinearLayout tabs=a.box(false);tabs.setBackground(a.bg(a.ui.mix(a.ui.soft,a.INK,.055f),14));a.pad(tabs,3,3);
-   all=tab("全部","");recent=tab("最近","recent");tasks=tab("任务","tasks");
-   for(TextView t:new TextView[]{all,recent,tasks})tabs.addView(t,new LayoutParams(0,a.dp(40),1));
-   a.add(this,tabs,-1,46);a.gap(this,9);paintTabs();
+  boolean split=a.tablet.split();
+  viewKey=split?"tablet.sideView":"phone.sideView";
+  String saved=a.ws.get(viewKey);
+  if(sections.contains(saved))view=saved;
+  LinearLayout tabs=a.box(false);a.pad(tabs,3,3);
+  all=tab("全部","");recent=tab("最近","recent");tasks=tab("任务","tasks");
+  for(TextView t:new TextView[]{all,recent,tasks})tabs.addView(t,new LayoutParams(0,a.dp(40),1));
+  View strip=tabs;
+  if(!split){
+   FrameLayout layer=new FrameLayout(a);
+   indicator=new View(a);indicator.setBackground(a.bg(a.ui.panel,11));
+   layer.addView(indicator,new FrameLayout.LayoutParams(0,a.dp(40),Gravity.CENTER_VERTICAL));
+   layer.addView(tabs,-1,-1);
+   tabs.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->positionIndicator(false));
+   strip=layer;
   }
+  strip.setBackground(a.bg(a.ui.mix(a.ui.soft,a.INK,.055f),14));
+  a.add(this,strip,-1,46);a.gap(this,9);paintTabs();
   search=a.input("搜索项目或会话");LinearLayout find=a.ui.search(search,()->search.setText(""));
   find.setBackground(a.bg(a.ui.panel,16));a.add(this,find,-1,45);a.gap(this,10);
   sc=new ScrollView(a);sc.setVerticalScrollBarEnabled(false);rows=a.box(true);sc.addView(rows);
-  if(all==null)a.fill(this,sc);else deck(sc,i->{
+  // Drawer owns horizontal gestures on phones, including over the tab strip.
+  if(!split)a.fill(this,sc);else deck(sc,i->{
    SideList other=new SideList(a);
    other.view=sections.get(i);
    if(search.length()>0)other.search.setText(search.getText());else other.update();
@@ -93,7 +130,7 @@ final class SideList extends TabSwipe {
   footer.addView(home,new LinearLayout.LayoutParams(0,-1,1));
   View divider=new View(a);divider.setBackgroundColor(a.ui.line);a.add(footer,divider,1,22);
   a.add(footer,new QuotaBadge(a),-2,-1);
-  if(all!=null){
+  if(split){
    pages(sections.size(),()->sections.indexOf(view),i->{filter(sections.get(i));sc.animate().cancel();sc.setAlpha(1);sc.setTranslationX(0);},sc);
   }
   search.addTextChangedListener(new TextWatcher(){

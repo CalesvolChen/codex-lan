@@ -50,6 +50,7 @@ final class Board {
   for(JSONObject t:items)row(root,t,side,false);
  }
  void open(JSONObject t){
+  if(a.ws.drawer!=null&&a.ws.drawer.isShowing())a.ws.drawer.dismiss();
   a.studio.close();a.hide();
   if(a.screen.equals("list"))a.returnY=a.scroll.getScrollY();
   if(!t.optString("id").equals(a.thread))a.ws.open(t);
