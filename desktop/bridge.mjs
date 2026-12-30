@@ -1,3 +1,4 @@
+import {reflectDraft} from './composer-sync.mjs';
 import {assistantText} from './workspace.mjs';
 import {desktopReviews} from './reviews.mjs';
 async function inside(id,previous,prompt,review,handle){
@@ -10,6 +11,11 @@ async function inside(id,previous,prompt,review,handle){
  if(!req)return {error:'version'};
  const ctx=req('qVVw').l();
  if(!ctx)return {error:'No window context'};
+ if(prompt?.mirrorDraft){
+  const auth=req('tIwb');
+  if(ctx.scope.get(auth.chatGptAuthenticatedAccountId$)!==prompt.account||ctx.scope.get(auth.o)!==prompt.user)return {status:'blocked'};
+  return handle(id,prompt.mirrorDraft);
+ }
  if(prompt?.threadPins){
   const scope=ctx.scope,service=req('J3me').appServices?.pinnedThreads;
   const read=async()=>{
@@ -269,7 +275,7 @@ export async function call(id,previous,prompt,review,connection){
  try{
   return await new Promise((ok,fail)=>{
    const timer=setTimeout(()=>fail(Error('Timeout, do not retry')),prompt?.wav?65000:Array.isArray(id)?2800:12000);timer.unref();
-   const send=()=>ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(review?desktopReviews.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}}));
+   const send=()=>ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}}));
    if(ws.readyState===1)send();else ws.onopen=send;
    ws.onerror=()=>fail(Error('Connection failed'));
    ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id!==1)return;

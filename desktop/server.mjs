@@ -25,6 +25,7 @@ import {spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import {groups,overview,activity,liveState,withQuestion,displayActivity} from './overview.mjs';
 import {describe,resolveReview} from './reviews.mjs';
+import {composerSync} from './composer-sync.mjs';
 import {call,follow} from './bridge.mjs';
 import {createInterface} from 'node:readline';
 import {release,verifiedApk,schema,missing,deliveries} from './health.mjs';
@@ -176,6 +177,13 @@ const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
   return call(id,turn,{text:item.text,items:[],...settings(item),queued:true})
  }});
 const sync=coordination(record),notices=alerts(record);
+const mirror=composerSync({
+ exchange:sync.exchange,
+ allowed:(owner,id)=>devices.has(owner)&&!!identity?.compatible&&storage&&db('state_5',d=>
+  !!d.prepare("SELECT 1 FROM threads WHERE id=? AND source='vscode' AND archived=0 AND creator_account_id=? AND creator_user_id=?").get(id,identity.account,identity.user)),
+ reflect:(id,{draft,previous})=>call(id,null,{mirrorDraft:{draft,previous},account:identity.account,user:identity.user})
+});
+if(!test)setInterval(()=>mirror.tick().catch(()=>{}),950).unref();
 if(!test)setInterval(()=>jobs.tick().catch(()=>console.error('Queue storage unavailable')),1800).unref();
 async function pack(device,b,cwd){
  const input=await expandMentions(b.text,cwd.replace(/^\\\\\?\\/,''),device.review,call);
@@ -386,6 +394,10 @@ async function route(q,b,reply,r){
  }
  if(q.url==='/handoff'&&!test){
   const result=sync.exchange(b.id,b);
+  if(result&&!result.conflict&&Object.hasOwn(b,'draft')&&result.rev!==b.rev){
+   mirror.changed(b.id,device.id,result);
+   void mirror.tick().catch(()=>{});
+  }
   return result?reply(200,result):reply(400)
  }
  if(q.url==='/pin'&&!test){
