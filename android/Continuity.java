@@ -24,7 +24,7 @@ final class Continuity {
   label.setTextSize(13);label.setMinimumHeight(a.dp(42));
   label.setOnTouchListener((v,e)->{
    if(e.getActionMasked()==MotionEvent.ACTION_UP)
-    touch=new PopupAnchor(a,v,Math.round(e.getX()),Math.round(e.getY()));
+    touch=new PopupAnchor(a,bar,v.getLeft()+Math.round(e.getX()));
    else touch=null;
    return false;
   });
