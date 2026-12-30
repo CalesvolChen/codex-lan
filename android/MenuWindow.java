@@ -12,7 +12,7 @@ import static lan.codex.mobile.Main.*;
 final class MenuWindow extends PopupDialog {
  final Studio studio;
  final Main a;
- final Rect anchor,bounds=new Rect();
+ final Rect anchor;
  final ArrayList<Page> path=new ArrayList<>();
  final FrameLayout surface;
  final ArrayList<FrameLayout> columns=new ArrayList<>();
@@ -105,7 +105,9 @@ final class MenuWindow extends PopupDialog {
   picking=page;waiting=false;generation++;
   try{a.ui.from(row,run);}finally{picking=null;}
   if(last()==page&&isShowing()){
-   if(!waiting)cancel();
+   if(child!=null&&child.isShowing()){trim(page);render(0);}
+   else if(!waiting)cancel();
+   else render(0);
   }
  }
  // Ignore delayed submenu replies if their parent has changed or closed.
@@ -120,6 +122,7 @@ final class MenuWindow extends PopupDialog {
   };
  }
  void push(Page page){
+  if(path.size()>=3){a.toast("请先返回上一级");return;}
   path.add(page);render(1);
   if(!isShowing())reveal(columns.get(0),anchor);
  }
@@ -131,27 +134,24 @@ final class MenuWindow extends PopupDialog {
   if(wide()&&surface.getHeight()>0)h=Math.min(h,surface.getHeight());
   int small=Math.max(1,Math.min(w-2*pad,a.dp(256)));
   int max=Math.max(1,Math.min(h-pad*2,(int)(h*.86f)));
-  bounds.setEmpty();
+  int available=w-2*pad;
+  int minLast=wide()?a.dp(352):small;
+  int parents=a.tablet.tablet?Math.max(0,Math.min(path.size()-1,(available-minLast)/(small+gap))):0;
+  int wideStart=path.size()-1;
+  while(wideStart>0&&path.get(wideStart-1).wide)wideStart--;
+  parents=Math.min(parents,wideStart);
+  int first=wideStart-parents;
+  int endWidth=wide()?Math.max(1,Math.min(available-parents*(small+gap),a.dp(520))):small;
+  boolean leftward=anchor!=null&&anchor.centerX()-frame.left>w/2;
   Page prev=null;
-  for(Page p:path){
-   int width=p.wide?Math.max(1,Math.min(w-2*pad,a.dp(520))):small;
-   p.slot=0;
+  for(int index=0;index<path.size();index++){
+   Page p=path.get(index);
+   int width=p.wide?endWidth:small;
+   p.slot=Math.min(parents,Math.max(0,index-first));
    if(prev!=null){
-    int right=prev.x+prev.width+gap;
-    if(p.wide&&a.tablet.tablet&&!prev.wide){
-     int space=Math.max(right>=bounds.right?w-pad-right:0,prev.x<=bounds.left?prev.x-gap-pad:0);
-     if(space>=a.dp(352))width=Math.min(width,space);
-    }
-    int left=prev.x-gap-width;
-    boolean canRight=right+width<=w-pad&&right>=bounds.right;
-    boolean canLeft=left>=pad&&left+width<=bounds.left;
-    boolean next=!prev.wide&&a.tablet.tablet&&prev.slot<2&&(canRight||canLeft);
-    p.slot=prev.slot+(next?1:0);
-    p.x=next?(canRight?right:left):prev.x;
-    if(p.wide&&!next){
-     if(prev.wide){p.x=prev.x;width=prev.width;}
-     else{p.slot=0;p.x=(w-width)/2;}
-    }
+    boolean next=p.slot!=prev.slot;
+    p.x=next?(leftward?prev.x-gap-width:prev.x+prev.width+gap):prev.x;
+    if(p.wide&&!next)p.x=prev.wide?prev.x:(w-width)/2;
     p.back.setVisibility(next&&!p.wide?View.GONE:View.VISIBLE);
    }
    p.width=width;
@@ -176,7 +176,10 @@ final class MenuWindow extends PopupDialog {
     p.y=PopupBounds.clamp(prev.y+r.top,pad,h-pad-p.height);
    }
 
-   bounds.union(p.x,p.y,p.x+width,p.y+p.height);
+   if(index==first&&parents>0){
+    int extra=(parents-1)*(small+gap)+gap+endWidth;
+    p.x=PopupBounds.clamp(p.x,pad+(leftward?extra:0),w-pad-width-(leftward?0:extra));
+   }
    prev=p;
   }
   while(columns.size()<=last().slot){

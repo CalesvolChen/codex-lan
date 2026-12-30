@@ -65,7 +65,7 @@ final class Mobile {
  void addRail(){
   if(fitsRail()&&showRail()){
    panel=a.box(true);panel.setBackgroundColor(a.ui.soft);a.pad(panel,16,14);
-   TextView grip=a.txt("⋮",20,a.GREY,true);divider=grip;grip.setGravity(Gravity.CENTER);grip.setBackground(a.ui.touch(0,8));grip.setContentDescription("左右拖动调整详情宽度，点按选择布局");grip.setOnClickListener(v->layout());
+   TextView grip=a.txt("⋮",20,a.GREY,true);divider=grip;grip.setGravity(Gravity.CENTER);grip.setBackground(a.ui.touch(0,8));grip.setContentDescription("左右拖动调整详情宽度");
    grip.setPointerIcon(PointerIcon.getSystemIcon(a,PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW));
    grip.setOnTouchListener(new View.OnTouchListener(){
     float start;int width;boolean moved;
@@ -77,7 +77,7 @@ final class Mobile {
        if(!moved&&Math.abs(start-e.getRawX())<a.dp(5))return true;
        moved=true;ViewGroup.LayoutParams lp=panel.getLayoutParams();lp.width=Math.max(a.dp(220),Math.min(a.dp(maxRail()),width+Math.round(start-e.getRawX())));panel.setLayoutParams(lp);return true;
       case MotionEvent.ACTION_UP:
-       if(!moved)v.performClick();else a.prefs.edit().putInt(layoutKey("railWidth"),Math.round(panel.getLayoutParams().width/a.getResources().getDisplayMetrics().density)).apply();return true;
+       if(moved)a.prefs.edit().putInt(layoutKey("railWidth"),Math.round(panel.getLayoutParams().width/a.getResources().getDisplayMetrics().density)).apply();return true;
       case MotionEvent.ACTION_CANCEL:ViewGroup.LayoutParams p=panel.getLayoutParams();p.width=width;panel.setLayoutParams(p);return true;
      }return true;
     }
@@ -85,7 +85,7 @@ final class Mobile {
    a.add(a.frame,grip,28,-1);
    a.frame.addView(panel,new LinearLayout.LayoutParams(a.dp(Math.min(maxRail(),Math.max(220,a.prefs.getInt(layoutKey("railWidth"),Math.min(292,width()/5+8))))),-1));
    LinearLayout heading=a.box(false);a.fill(heading,a.ui.heading("本轮详情",18));
-   TextView adjust=a.button("调整",0,a.GREY,this::layout);adjust.setTextSize(14);a.add(heading,adjust,48,44);a.add(panel,heading,-1,48);a.line(panel);
+   a.add(panel,heading,-1,48);a.line(panel);
    railHeader=a.txt("",14,a.GREEN,true);a.pad(railHeader,6,16);a.add(panel,railHeader,-1,-2);
    ScrollView sc=new ScrollView(a);rail=a.txt("",14,a.INK,false);rail.setLineSpacing(a.dp(5),1);a.pad(rail,6,8);sc.addView(rail);a.fill(panel,sc);
    a.gap(panel,8);a.line(panel);a.gap(panel,8);
@@ -247,19 +247,22 @@ final class Mobile {
  }
  void commands(){
   boolean fresh=a.thread.startsWith("new:");
-  a.studio.menu("快捷指令","tools tasks |more>",new String[]{"/skills    本机技能","/plan    计划与默认模式","高级指令"},i->{
-   if(i==0)catalog(true);
-   else if(i==1){if(fresh)w.insert("请先制定详细计划，列出步骤、风险和验收标准，等我确认后再执行。\n");else modes();}
-   else {
-    Studio.Menu menu=new Studio.Menu(a.studio,"高级指令").add("tools","/plugins    插件",()->catalog(false));
-    if(!fresh)menu.add("tasks","/goal    会话目标",this::goal).add("select","/compact    压缩上下文",()->action("compact",0,""));
-    menu.show();
-   }
-  });
+  Studio.Menu actions=new Studio.Menu(a.studio,"快捷指令")
+   .add("tools>","/skills    本机技能",()->catalog(true))
+   .add("tools>","/plugins    插件",()->catalog(false))
+   .add(fresh?"tasks":"tasks>","/plan    计划与默认模式",()->{
+    if(fresh)w.insert("请先制定详细计划，列出步骤、风险和验收标准，等我确认后再执行。\n");
+    else modes();
+   });
+  if(!fresh)actions.add("|tasks","/goal    会话目标",this::goal)
+   .add("select","/compact    压缩上下文",()->action("compact",0,""));
+  actions.show();
  }
  void goal(){
+  java.util.function.BooleanSupplier target=a.studio.dialogTarget();
      String current=a.turn;
      w.api("/goal",obj("id",a.thread,"turn",current),r->{
+   if(!target.getAsBoolean())return;
       if(!current.equals(a.turn)){a.toast("轮次已变化，请刷新");return;}
       String status=r.optString("status");
       if(!status.isEmpty()&&!status.equals("completed")&&!status.equals("complete")){
@@ -289,14 +292,17 @@ final class Mobile {
   },pane::failed);
  }
  void modes(){
+  ContentPane pane=new ContentPane(a,"下一轮模式");
   w.api("/modes",obj("id",a.thread),r->{
-   JSONArray modes=r.optJSONArray("modes");if(modes==null||modes.length()==0){a.toast("当前桌面暂不提供会话模式");return;}
+   JSONArray modes=r.optJSONArray("modes");if(modes==null||modes.length()==0){pane.message("当前桌面暂不提供会话模式");return;}
    String[] names=new String[modes.length()];for(int i=0;i<names.length;i++)names[i]=modes.optString(i).equals("plan")?"计划模式":"默认模式";
-   w.menu("下一轮 · 保持当前模型和推理强度",names,i->action(modes.optString(i),0,""));
-  });
+   pane.rows("下一轮 · 保持模型和推理强度",names,false,i->{pane.win.dismiss();action(modes.optString(i),0,"");});
+  },pane::failed);
  }
  void diagnostics(){
+  java.util.function.BooleanSupplier target=a.studio.dialogTarget();
   w.api("/info",obj(),r->w.api("/usage",obj("id",a.thread),u->{
+   if(!target.getAsBoolean())return;
    JSONObject d=a.studio.last;if(d==null)return;
    String use=u.optLong("window")>0?"上一次请求 "+u.optLong("used")+" / "+u.optLong("window")+" tokens\n输入 "+u.optLong("input")+" · 输出 "+u.optLong("output"):"当前无可核实的上下文数据";
    new Prompt(a).setTitle("会话诊断").setMessage("实际模型 "+d.optString("model")+" · "+d.optString("effort")+"\n"+use+"\n累计 "+d.optLong("tokens")+" tokens（不是剩余额度）\n服务 "+r.optString("version")+"\n"+(r.optBoolean("readonly")?"只读":"桌面已连接")+"\n模块 "+r.optString("features")).setPositiveButton("关闭",null).show();

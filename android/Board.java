@@ -114,8 +114,10 @@ final class Board {
  }
  String size(long n){return android.text.format.Formatter.formatShortFileSize(a,n);}
  void machine(){
+  java.util.function.BooleanSupplier target=a.studio.dialogTarget();
   long start=SystemClock.elapsedRealtime();
   a.ws.api("/machine",obj(),r->{
+   if(!target.getAsBoolean())return;
    JSONArray gpu=r.optJSONArray("gpu");
    String report="服务 "+r.optString("version")+" · "+(r.optBoolean("connected")?"Codex 已接入":"Codex 不可用")
      +"\n"+a.link.route+" · "+(SystemClock.elapsedRealtime()-start)+" ms\n运行 "+r.optLong("uptime")/60+" 分钟"
@@ -125,7 +127,7 @@ final class Board {
      +"\nGPU  "+(gpu==null?"采样中或不支持":gpu.optInt(0)+"% · 显存 "+gpu.optInt(1)+" / "+gpu.optInt(2)+" MiB")
      +"\n最近断线  "+a.prefs.getString("lastDisconnect","无记录");
    new Prompt(a).setTitle("电脑状态").setMessage(report).setPositiveButton("刷新",(d,i)->machine())
-    .setNeutralButton("连接诊断",(d,i)->a.ws.info()).setNegativeButton("关闭",null).show();
-  },()->{if(a.resumed&&!a.ws.locked)new Prompt(a).setTitle("电脑暂不可达").setMessage("最近断线  "+a.prefs.getString("lastDisconnect","无记录")).setPositiveButton("重新连接",(d,i)->{a.lastList=0;a.refresh();machine();}).show();});
+    .setNegativeButton("关闭",null).show();
+  },()->{if(target.getAsBoolean()&&a.resumed&&!a.ws.locked)new Prompt(a).setTitle("电脑暂不可达").setMessage("最近断线  "+a.prefs.getString("lastDisconnect","无记录")).setPositiveButton("重新连接",(d,i)->{a.lastList=0;a.refresh();machine();}).show();});
  }
 }

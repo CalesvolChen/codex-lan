@@ -131,7 +131,7 @@ final class ModelPanel {
      list.scrollTo(0,Math.max(0,rows.getChildAt(i).getTop()-list.getHeight()/2+a.dp(24)));
    });
   }else list.setVisibility(View.GONE);
-  if(origin!=null)ActionSheet.position(a,panel.getWindow(),content,origin,.48f,false,400);
+  if(origin!=null&&panel.isShowing())ActionSheet.position(a,panel.getWindow(),content,origin,.48f,false,400);
   ui.trail(model,open?"down":"right",GREY,14);
   model.setContentDescription(title(slug)+(open?"，收起模型列表":"，展开模型列表"));
  }

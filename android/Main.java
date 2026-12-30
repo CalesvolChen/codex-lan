@@ -126,8 +126,7 @@ public class Main extends Activity {
    if(mobile.wide()&&!tablet.split())add(bar,ui.action("columns","调整分栏",23,INK,mobile::layout),46,48);
    if(sidebar==null&&!thread.startsWith("new:"))add(bar,ui.action("compose","新对话",22,INK,()->Composer.fromConversation(this)),44,48);
   }else{
-   b.setOnClickListener(v->ui.from(v,ws::connection));
-   b.setTooltipText("电脑与连接");
+   b.setBackground(null);
    add(bar,new QuotaBadge(this,true),-2,48);space(bar,3);
   }
   if(!back||!thread.startsWith("new:"))add(bar,ui.action("more","更多操作",23,INK,ws::options),44,48);
@@ -135,13 +134,13 @@ public class Main extends Activity {
  void connection(){
   boolean alert=liveKnown&&Watch.warning(this);
   status.setText(alert?"通知异常 · 点此检查":liveKnown?"已连接":"实时状态暂不可用");
-  status.setOnClickListener(alert?v->Watch.health(this):null);status.setClickable(alert);
+  status.setOnClickListener(alert?v->ws.notifications():null);status.setClickable(alert);
   status.setTextColor(liveKnown&&!alert?GREY:AMBER);
   ui.lead(status,"dot",liveKnown&&!alert?GREY:AMBER,7,5);
  }
  void options(){
   new Prompt(this).setTitle("Codex LAN").setMessage("已配对电脑  "+link.base+"\n仅显示本机对话 · 连接已加密\n运行状态以桌面端为准")
-   .setPositiveButton("关闭",null).setNeutralButton("后台通知",(d,i)->Watch.show(this))
+   .setPositiveButton("关闭",null)
    .setNegativeButton("解除配对",(d,i)->{Watch.stop(this);Link old=link;io.execute(()->{try{old.post("/unpair",new JSONObject());}catch(Exception ignored){h.post(()->toast("电脑暂时不可达，请在托盘撤销此设备"));}});ws.profiles().edit().remove(old.pin).apply();prefs.edit().clear().apply();link=null;list=new JSONArray();hasSnapshot=false;pair();}).show();
  }
  public void onCreate(Bundle b){

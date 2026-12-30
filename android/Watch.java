@@ -76,7 +76,7 @@ public final class Watch extends Service {
   long beat=a.prefs.getLong("heartbeat",0);
   return beat>0&&System.currentTimeMillis()-beat>35000;
  }
- static void health(Main a){
+ static String status(Main a){
   long beat=a.prefs.getLong("heartbeat",0);
   boolean on=a.prefs.getBoolean(ENABLED,false),allowed=manager(a).areNotificationsEnabled();
   boolean power=a.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(a.getPackageName());
@@ -88,17 +88,29 @@ public final class Watch extends Service {
    NotificationChannel ch=manager(a).getNotificationChannel(kinds[i]);
    if(ch!=null&&ch.getImportance()==0)status+="\n"+labels[i]+"频道已关闭";
   }
-  boolean quiet=a.prefs.getBoolean("urgentOnly",false);
-  TextView primary=a.button("多设备通知优先级",a.LIGHT,a.INK,()->a.ws.api("/alert-primary",Workspace.obj(),r->{
+  return status;
+ }
+ static void controls(Main a,LinearLayout rows){
+  channels(a);
+  TextView info=a.txt(status(a),13,a.GREY,false);a.pad(info,10,6);rows.addView(info);
+  a.ws.toggleRow(rows,"后台通知",ENABLED,false,()->{
+   if(a.prefs.getBoolean(ENABLED,false))stop(a);else start(a);
+   info.setText(status(a));
+  });
+  a.ws.toggleRow(rows,"仅提醒审批和问答","urgentOnly",false,()->
+   a.prefs.edit().putBoolean("urgentOnly",!a.prefs.getBoolean("urgentOnly",false)).apply());
+  rows.addView(a.ui.menuRow("多设备通知优先级","monitor",a.INK,()->priority(a)));
+  rows.addView(a.ui.menuRow("系统通知设置","bell",a.INK,()->settings(a)));
+ }
+ static void priority(Main a){
+  java.util.function.BooleanSupplier target=a.studio.dialogTarget();
+  a.ws.api("/alert-primary",Workspace.obj(),r->{
+   if(!target.getAsBoolean())return;
    boolean mine=r.optBoolean("primary");
    new Prompt(a).setTitle("多设备通知优先级").setMessage((mine?"本机优先":r.optBoolean("configured")?"其他设备优先":"自动选择最先响应的设备")+"。同一台电脑的同一提醒只发一次。优先设备没有响应时由其他设备接收。")
     .setPositiveButton(mine?"取消本机优先":"设为优先设备",(d,i)->a.ws.api("/alert-primary",Workspace.obj("enable",!mine),ok->a.toast(mine?"已取消本机优先":"已设为优先设备")))
-    .setNegativeButton("返回",(d,i)->health(a)).show();
-  }));
-  primary.setMinHeight(a.dp(48));
-  new Prompt(a).setTitle("通知健康").setView(primary).setMessage(status).setPositiveButton("通知设置",(d,i)->show(a))
-   .setNeutralButton(quiet?"恢复全部提醒":"本机仅提醒审批和问答",(d,i)->{a.prefs.edit().putBoolean("urgentOnly",!quiet).apply();health(a);})
-   .setNegativeButton("关闭",null).show();
+    .setNegativeButton("返回",null).show();
+  });
  }
  static void show(Main a){
   channels(a);

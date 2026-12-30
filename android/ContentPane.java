@@ -79,7 +79,7 @@ final class ContentPane {
  // Keep one child per source item, including hidden rows, for queue drag indices.
  void rows(String name,String[] labels,boolean filter,int records,int danger,Consumer<Integer> pick){
   if(!live())return;
-  title.setText(name);body.removeAllViews();
+  expanded=null;title.setText(name);body.removeAllViews();
   if(labels.length==0){
    if(name.startsWith("没有"))title.setText("搜索结果");
    message(name.startsWith("没有")?name:"暂无记录");return;
@@ -121,10 +121,22 @@ final class ContentPane {
   FrameLayout area=new FrameLayout(a);area.addView(sc,-1,-1);
   empty.setVisibility(View.GONE);area.addView(empty,-1,-1);a.fill(body,area);fit();
  }
- static void options(View anchor,String[] labels,Consumer<Integer> pick){
-  PopupMenu menu=new PopupMenu(anchor.getContext(),anchor);
-  for(int i=0;i<labels.length;i++)menu.getMenu().add(0,i,0,labels[i]);
-  menu.setOnMenuItemClickListener(item->{pick.accept(item.getItemId());return true;});
-  menu.show();
+ LinearLayout expanded;
+ void options(int index,String[] labels,Consumer<Integer> pick){
+  LinearLayout list=page.rows;
+  LinearLayout group=(LinearLayout)list.getChildAt(index);
+  boolean collapse=group==expanded;
+  if(expanded!=null)expanded.removeViewAt(expanded.getChildCount()-1);
+  expanded=collapse?null:group;
+  if(!collapse){
+   LinearLayout buttons=a.box(false);group.addView(buttons);
+   for(int n=0;n<labels.length;n++){
+    int i=n;
+    TextView button=a.button(labels[i],a.LIGHT,a.INK,()->pick.accept(i));
+    button.setTextSize(13);a.pad(button,0,6);button.setMinHeight(a.dp(44));a.fill(buttons,button);
+   }
+   buttons.post(()->buttons.requestRectangleOnScreen(new android.graphics.Rect(0,0,buttons.getWidth(),buttons.getHeight())));
+  }
+  fit();
  }
 }

@@ -122,40 +122,33 @@ final class Workspace {
   if(!a.thread.isEmpty()){
    if(a.thread.startsWith("new:"))return;
    boolean layout=a.tablet.split()&&a.mobile.fitsRail();
-   ArrayList<String> actions=new ArrayList<>(Arrays.asList("任务详情与文件变更","搜索本会话","管理会话"));
-   if(layout)actions.add("本轮详情栏");
-   actions.add("设置");
-   String icons="tasks> search edit>"+(layout?" |columns> tools>":" |tools>");
-   a.studio.menu(a.title,icons,actions.toArray(new String[0]),i->{
-    if(i==actions.size()-1){settings();return;}
-    if(layout&&i==actions.size()-2){a.mobile.layout();return;}
-    switch(i){
-     case 0:a.studio.execution();break;
-     case 1:search(a.thread);break;
-     case 2:{
-      String id=a.thread;
-      JSONObject item=row(id);
-      if(item.optBoolean("archived")||!item.optString("folder").isEmpty())manage(item);
-      else{
-       Runnable open=()->manage(item);
-       Runnable show=a.studio.sheet instanceof MenuWindow?((MenuWindow)a.studio.sheet).deferred(open):open;
-       api("/pin",obj("id",id),r->{
-        try{item.put("pin",r.getBoolean("pin"));}catch(JSONException invalid){a.toast("无法读取置顶状态");}
-        show.run();
-       },()->{if(id.equals(a.thread)&&a.resumed&&!locked)show.run();});
-      }break;
-     }
-    }
-   });return;
+   Studio.Menu items=section(a.title).add("tasks>","任务详情与文件变更",a.studio::execution)
+    .add("search>","搜索本会话",()->search(a.thread)).add("edit>","管理会话",this::currentManagement);
+   if(layout)items.add("columns>","本轮详情栏",a.mobile::layout);
+   if(a.tablet.split()&&a.sidebar!=null)items.show();else commonOptions(items);
+   return;
   }
   libraryOptions();
  }
+ void currentManagement(){
+  String id=a.thread;
+  JSONObject item=row(id);
+  if(item.optBoolean("archived")||!item.optString("folder").isEmpty()){manage(item);return;}
+  Runnable show=((MenuWindow)a.studio.sheet).deferred(()->manage(item));
+  api("/pin",obj("id",id),r->{
+   try{item.put("pin",r.getBoolean("pin"));}catch(JSONException invalid){a.toast("无法读取置顶状态");}
+   show.run();
+  },()->{if(id.equals(a.thread)&&a.resumed&&!locked)show.run();});
+ }
  void libraryOptions(){
-  a.studio.menu("Codex LAN","select> monitor> tools>",new String[]{"会话筛选","电脑与连接","设置"},i->{
-   if(i==0)menu("会话筛选",new String[]{"全部会话","未读"},k->filter(k==0?"":"unread"));
-   if(i==1)connection();
-   if(i==2)settings();
-  });
+  Studio.Menu items=section("Codex LAN");
+  if(!a.tablet.split()||a.sidebar==null)items.add("select>","会话筛选",()->
+   menu("会话筛选",new String[]{"全部会话","未读"},k->filter(k==0?"":"unread")));
+  commonOptions(items);
+ }
+ void commonOptions(Studio.Menu items){
+  items.add(items.labels.isEmpty()?"clock>":"|clock>","通知记录",this::history).add("monitor>","电脑与连接",this::connection)
+   .add("tools>","设置",this::settings).show();
  }
  void filter(String kind){
   if(a.tablet.split()&&a.sidebar!=null)a.sidebar.filter(kind);
@@ -163,7 +156,7 @@ final class Workspace {
  }
  Studio.Menu section(String title){return new Studio.Menu(a.studio,title);}
  void connection(){
-  Studio.Menu m=section("电脑与连接").add("monitor","切换或添加电脑",this::computers)
+  Studio.Menu m=section("电脑与连接").add("monitor>","切换或添加电脑",this::computers)
    .add("monitor","电脑状态",a.board::machine);
   if(a.timeline!=null&&a.studio.last!=null)m.add("tasks","会话用量与连接能力",a.mobile::diagnostics);
   m.add("|edit","异地组网地址",this::overlay).add("refresh","连接诊断与 APK 更新",this::info).show();
@@ -179,27 +172,31 @@ final class Workspace {
   String value=get("followUp");
   return "QUEUE".equals(value)?FollowUp.QUEUE:"ASK".equals(value)?FollowUp.ASK:FollowUp.APPEND;
  }
- void followUpSettings(){
-  FollowUp selected=followUp();
-  String[] labels={"追加到当前轮次\n立即补充当前任务的指令","排队发送\n本轮结束后自动发送，仅支持文字","每次询问\n发送前选择追加或排队"};
-  StringJoiner icons=new StringJoiner(" ");
-  for(FollowUp mode:FollowUp.values())icons.add(mode==selected?"check":mode.icon);
-  a.studio.menu("执行中发送消息",icons.toString(),labels,i->{
-   put("followUp",FollowUp.values()[i].name());
-   if(a.composer!=null){a.composer.state();if("running".equals(a.activity))a.composer.hint();}
-  });
+ void setFollowUp(int i){
+  put("followUp",FollowUp.values()[i].name());
+  if(a.composer!=null){a.composer.state();if("running".equals(a.activity))a.composer.hint();}
  }
  void settings(){
-  section("设置").add("monitor>","电脑与连接",this::connection).add("image>","外观与显示",this::display)
+  section("设置").add("image>","外观与显示",this::display)
    .add("chat>","消息与同步",this::messages).add("|bell>",Watch.warning(a)?"通知 · 需要检查":"通知",this::notifications)
    .add("lock>","隐私与安全",this::privacy).add("|tools>","高级设置",this::advanced).show();
  }
  void segments(LinearLayout rows,String title,String[] names,int selected,java.util.function.IntConsumer apply){
+  segments(rows,title,names,selected,true,apply);
+ }
+ void segments(LinearLayout rows,String title,String[] names,int selected,boolean restart,java.util.function.IntConsumer apply){
   TextView label=a.txt(title,14,Main.GREY,false);a.pad(label,10,8);rows.addView(label);
   LinearLayout rail=a.box(false);rail.setBackground(a.bg(Main.LIGHT,13));a.pad(rail,3,3);rows.addView(rail);
   for(int n=0;n<names.length;n++){
    int i=n;boolean active=i==selected;
-   TextView option=a.button(names[i],0,Main.INK,()->{if(!active){a.studio.close();a.save();apply.accept(i);a.recreate();}});
+   TextView option=a.button(names[i],0,Main.INK,()->{
+    if(rail.getChildAt(i).isSelected())return;
+    if(restart){a.studio.close();a.save();apply.accept(i);a.recreate();return;}
+    for(int j=0;j<rail.getChildCount();j++){
+     View cell=rail.getChildAt(j);cell.setSelected(i==j);cell.setBackground(a.ui.touch(i==j?Main.WHITE:0,10));
+    }
+    apply.accept(i);
+   });
    option.setTextSize(13);option.setSelected(active);option.setMinHeight(a.dp(42));a.pad(option,0,4);
    option.setBackground(a.ui.touch(active?Main.WHITE:0,10));a.fill(rail,option);
   }
@@ -213,45 +210,44 @@ final class Workspace {
    .control("image",rows->segments(rows,"主题",new String[]{"跟随系统","浅色","深色"},theme,j->put("theme",""+j)))
    .control("select",rows->segments(rows,"阅读样式",new String[]{"标准","舒展","大字","紧凑"},style,
      j->a.prefs.edit().putInt("scale",scales[j]).putInt("leading",leading[j]).apply()));
-  if(a.tablet.tablet)m.add("keyboard","平板交互与快捷键",a.tablet::show);
-  if(a.timeline!=null&&a.mobile.wide())m.add("columns>","宽屏布局",a.mobile::layout);
+  if(a.tablet.tablet)m.control("|keyboard",a.tablet::controls);
   m.show();
  }
  void toggleRow(LinearLayout rows,String title,String key,boolean fallback,Runnable action){
   Switch toggle=new Switch(a);
   toggle.setText(title);toggle.setTextSize(15);toggle.setTextColor(Main.INK);toggle.setMinHeight(a.dp(50));
   toggle.setChecked(a.prefs.getBoolean(key,fallback));a.pad(toggle,10,4);
+  // A permission request or a draft-sync confirmation can finish after the tap.
+  SharedPreferences prefs=a.prefs;
+  toggle.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+   final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->{
+    if(key.equals(k))toggle.setChecked(p.getBoolean(key,fallback));
+   };
+   public void onViewAttachedToWindow(View v){prefs.registerOnSharedPreferenceChangeListener(listener);}
+   public void onViewDetachedFromWindow(View v){prefs.unregisterOnSharedPreferenceChangeListener(listener);}
+  });
   toggle.setOnClickListener(v->a.ui.from(v,()->{
    action.run();toggle.setChecked(a.prefs.getBoolean(key,fallback));
   }));
   a.add(rows,toggle,-1,-2);
  }
  void messages(){
-  Studio.Menu m=section("消息与同步").add("send>","执行中发送消息 · "+followUp().label,this::followUpSettings)
-   .add("mic>",voiceLabel("听写","dictationAction"),()->voice("dictationAction"));
-  if(a.tablet.tablet)m.add("keyboard>",voiceLabel("键盘听写","keyboardVoice"),()->voice("keyboardVoice"));
+  Studio.Menu m=section("消息与同步").control("send",rows->segments(rows,"执行中发送消息",
+   new String[]{"追加指令","排队","每次询问"},followUp().ordinal(),false,this::setFollowUp));
   m.control("|edit",rows->toggleRow(rows,"输入框文字同步","draftSync",false,a.handoff::toggle))
    .control("clock",rows->toggleRow(rows,"自动同步阅读位置","readSync",true,()->{
     boolean read=a.prefs.getBoolean("readSync",true);
     a.prefs.edit().putBoolean("readSync",!read).apply();a.toast(read?"已停止自动同步阅读位置":"再次打开会话时自动接续");
    }));
-  if(a.prefs.getAll().keySet().stream().anyMatch(k->k.startsWith("check:")))m.add("clock","待核实消息",this::pendingList);
+  if(a.prefs.getAll().keySet().stream().anyMatch(k->k.startsWith("check:")))m.control("|clock",this::pendingList);
   m.show();
  }
- String voiceLabel(String label,String key){return label+" · "+("send".equals(get(key))?"直接发送":"回填输入框");}
- void voice(String key){
-  menu("听写完成后",new String[]{"回填输入框","直接发送"},i->{
-   put(key,i==1?"send":"draft");
-   if(a.composer!=null&&a.composer.voice!=null)a.composer.voice.refreshMode();
-  });
- }
  void notifications(){
-  section("通知").add("bell","后台通知与电池设置",()->Watch.show(a))
-   .add("clock","通知记录",this::history).add("tools",Watch.warning(a)?"检查通知异常":"提醒偏好与设备优先级",()->Watch.health(a)).show();
+  section("通知").control("bell",rows->Watch.controls(a,rows)).show();
  }
  void privacy(){
   section("隐私与安全").add("lock","应用锁 · "+(get("lock").isEmpty()?"关":"开"),this::lockSetting)
-   .add("monitor","当前设备与解除配对",a::options).show();
+   .add("monitor","当前设备与解除配对\n"+a.link.base,a::options).show();
  }
  void advanced(){
   section("高级设置").add("trash","清除文件缓存",a.media::clearChunks)
@@ -266,13 +262,13 @@ final class Workspace {
   boolean pin=t.optBoolean("pin"),archived=t.optBoolean("archived"),legacy=!t.optString("legacyFolder").isEmpty();
   if(archived||legacy||!t.optString("folder").isEmpty()){
    Studio.Menu m=section(t.optString("title")).add("archive",archived?"取消归档":"恢复至列表",()->mark(id,"folder",""));
-   if(batch)m.add("select","批量管理",()->new Batch(a).choose());
+   if(batch)m.add("select>","批量管理",()->new Batch(a).choose());
    m.show();
    return;
   }
   Studio.Menu m=section(t.optString("title")).add("edit","重命名桌面会话",()->rename(t))
    .add("pin",pin?"取消置顶":"置顶",()->mark(id,"pin",!pin));
-  if(batch)m.add("select","批量管理",()->new Batch(a).choose());
+  if(batch)m.add("select>","批量管理",()->new Batch(a).choose());
   m.add("|archive","归档",()->mark(id,"folder","archive")).show();
  }
  void rename(JSONObject t){
@@ -362,7 +358,10 @@ final class Workspace {
   new SearchPanel(a,id).show();
  }
  void find(JSONObject b){
-  ContentPane pane=new ContentPane(a,"搜索结果");
+  find(b,new ContentPane(a,"搜索结果"));
+ }
+ void find(JSONObject b,ContentPane pane){
+  pane.message("正在搜索…");
   api("/find",b,r->{
    JSONArray arr=r.optJSONArray("matches");JSONObject next=r.optJSONObject("next");
    boolean directory=b.optBoolean("directory");
@@ -380,7 +379,7 @@ final class Workspace {
    pane.rows(names.length==0?"没有匹配的消息":title,names,false,i->{
     if(i==arr.length()){
      try{b.put("index",next.optInt("index")).put("cursor",next.optString("cursor")).put("before",next.optLong("before"));}catch(JSONException ignored){return;}
-     find(b);return;
+     find(b,pane);return;
     }
     pane.win.dismiss();a.studio.hit(arr,i,b.optString("query"));
    });
@@ -422,13 +421,26 @@ final class Workspace {
   EditText e=a.editor;if(e.length()>0)e.append("\n");e.append(s);e.requestFocus();e.setSelection(e.length());
   a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(e,1);
  }
- void queue(){
+ void queue(ContentPane pane,Runnable back){
   String k="queue"+a.thread;JSONArray q=array(k);String[] names=new String[q.length()+1];names[0]="保存输入框文字到队列";
   for(int i=0;i<q.length();i++)names[i+1]=q.optString(i);
-  menu("草稿队列 · 手动发送",names,i->{
-   if(i==0){if(a.editor.length()==0)return;q.put(a.editor.getText().toString());put(k,q.toString());a.editor.setText("");a.save();return;}
-   menu("管理草稿",new String[]{"取出编辑","移到最前","移除"},j->{String s=q.optString(i-1);q.remove(i-1);
-    if(j==0){insert(s);a.save();}if(j==1){JSONArray copy=new JSONArray().put(s);for(int n=0;n<q.length();n++)copy.put(q.opt(n));put(k,copy.toString());}else put(k,q.toString());
+  pane.page.back.setVisibility(View.VISIBLE);
+  pane.page.intercept=()->{
+   pane.page.intercept=null;
+   if(pane.win.path.size()==1)pane.page.back.setVisibility(View.GONE);
+   back.run();return true;
+  };
+  pane.rows("本机草稿箱 · 手动发送",names,false,i->{
+   if(i==0){
+    if(a.editor.length()==0){a.toast("输入框为空");return;}
+    q.put(a.editor.getText().toString());put(k,q.toString());a.editor.setText("");a.save();queue(pane,back);return;
+   }
+   pane.options(i,new String[]{"取出编辑","移到最前","移除"},j->{
+    String text=q.optString(i-1);q.remove(i-1);
+    if(j==1){
+     JSONArray copy=new JSONArray().put(text);for(int n=0;n<q.length();n++)copy.put(q.opt(n));put(k,copy.toString());
+    }else put(k,q.toString());
+    if(j==0){pane.win.dismiss();insert(text);a.save();}else queue(pane,back);
    });
   });
  }
@@ -447,7 +459,7 @@ final class Workspace {
     put("overlay",value);LanRoutes.changed();a.toast(value.isEmpty()?"已恢复原地址":"已保存异地组网地址");
    }).setNegativeButton("取消",null).show();
  }
- void pendingList(){
+ void pendingList(LinearLayout rows){
   ArrayList<String> ids=new ArrayList<>(),labels=new ArrayList<>();
   for(String key:a.prefs.getAll().keySet())if(key.startsWith("check:")){
    try{
@@ -457,7 +469,11 @@ final class Workspace {
    }catch(Exception ignored){}
   }
   if(ids.isEmpty()){a.toast("没有待核实消息");return;}
-  menu("待核实消息",labels.toArray(new String[0]),i->recover(ids.get(i)));
+  rows.addView(a.ui.heading("待核实消息",15));
+  for(int n=0;n<ids.size();n++){
+   String id=ids.get(n);
+   rows.addView(a.ui.menuRow(labels.get(n),"clock",Main.INK,()->recover(id)));
+  }
  }
  void recover(String id){
   if(a.sending){a.toast("正在发送，请稍后核对");return;}
@@ -501,8 +517,10 @@ final class Workspace {
   a.ui.withOrigin(null,()->dialog.show(true));
  }
  void info(){
+  java.util.function.BooleanSupplier target=a.studio.dialogTarget();
   long start=SystemClock.elapsedRealtime();
   api("/info",obj(),r->{
+   if(!target.getAsBoolean())return;
    JSONArray issues=r.optJSONArray("issues");
    String report="手机 "+buildName()+" · 服务 "+r.optString("version")+" · 协议 "+r.optInt("protocol",1)
     +"\nCodex "+r.optString("desktop","未知")+" · "+(r.optBoolean("connected")?"已连接":"不可用")

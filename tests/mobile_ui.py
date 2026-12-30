@@ -140,11 +140,18 @@ if args.menus:
     if args.chat:
         screen = box(hierarchy()[0])
         tap("更多操作")
-        verify(["任务详情与文件变更", "搜索本会话", "管理会话", "设置"], ["问题目录", "继续生成"])
+        global_items = ["设置", "电脑与连接", "通知记录"]
+        verify(["任务详情与文件变更", "搜索本会话", "管理会话"] + (global_items if args.layout == "phone" else []),
+               ["问题目录", "继续生成"] + (global_items if args.layout == "tablet" else []))
         dismiss_outside(screen, "搜索本会话", menu=True)
         tap("更多操作")
         tap("搜索本会话")
-        dismiss_outside(screen, "搜索本会话")
+        tap("时间    不限时间")
+        tap("最近 7 天")
+        verify(["时间    最近 7 天", "类型", "来源"], [])
+        back()
+        verify(["管理会话", "任务详情与文件变更"], [])
+        back()
         tap("工具")
         window = verify(["会话媒体", "项目文件", "草稿历史", "快捷指令"], ["引用项目文件", "会话文件"])
         tap("会话媒体")
@@ -171,10 +178,11 @@ if args.menus:
         back()
         verify(["会话媒体", "项目文件"], ["引用项目文件"], window)
         tap("快捷指令")
-        verify(["/skills", "/plan", "高级指令"], ["项目模型偏好", "宽屏布局"], window)
-        tap("高级指令")
-        verify(["/plugins"], [], window)
+        verify(["/skills", "/plan", "/plugins", "/goal", "/compact"], ["高级指令"], window)
+        tap("/plugins    插件")
+        verify(["插件"] + (["快捷指令", "会话媒体"] if args.layout == "tablet" else []), [], window)
         back()
+        verify(["/plugins"], [], window)
         back()
         back()
     else:
@@ -199,19 +207,26 @@ if args.menus:
 
         def settings():
             tap("更多" if args.layout == "tablet" else "更多操作")
-            window = verify(["会话筛选", "电脑与连接", "设置"], ["通知记录", "任务中心", "批量管理"])
+            window = verify(["电脑与连接", "通知记录", "设置"] + (["会话筛选"] if args.layout == "phone" else []),
+                            ["任务中心", "批量管理"] + (["会话筛选"] if args.layout == "tablet" else []))
             tap("设置")
             return window
 
         window = settings()
-        verify(["电脑与连接", "外观与显示", "消息与同步", "通知", "隐私与安全", "高级设置"],
+        verify(["外观与显示", "消息与同步", "通知", "隐私与安全", "高级设置"],
                ["清除离线记录", "异地组网地址", "文字与间距"], window)
         tap("消息与同步")
-        verify(["执行中发送消息", "输入框文字同步", "自动同步阅读位置", "听写"], ["分享当前阅读位置"], window)
+        verify(["执行中发送消息", "追加指令", "排队", "每次询问", "输入框文字同步", "自动同步阅读位置"] +
+               (["外观与显示", "电脑与连接"] if args.layout == "tablet" else []),
+               ["听写", "键盘听写", "听写完成后", "分享当前阅读位置"], window)
+        require(not any(n["text"].startswith("听写 ·") for n in hierarchy()), "Duplicate dictation setting")
+        back()
+        tap("通知 · 需要检查" if any(n["text"] == "通知 · 需要检查" for n in hierarchy()) else "通知")
+        verify(["后台通知", "仅提醒审批和问答", "多设备通知优先级", "系统通知设置"], [], window)
         back()
         tap("外观与显示")
         verify(["主题", "阅读样式", "跟随系统", "浅色", "深色", "标准", "舒展", "大字", "紧凑"] +
-               (["平板交互与快捷键", "消息与同步", "会话筛选"] if args.layout == "tablet" else []), [], window)
+               (["平板交互与快捷键", "消息与同步", "电脑与连接"] if args.layout == "tablet" else []), [], window)
         if args.layout == "phone":
             columns = [box(n) for n in hierarchy() if n["class"] == "android.widget.FrameLayout"
                        and n["clickable"] == "true" and box(n) != window]

@@ -45,7 +45,7 @@ final class Prompt {
  Panel show(boolean dismissOnOutside){
   if(a.isFinishing()||a.isDestroyed()||a.ws.locked)return null;
   MenuWindow host=a.studio.sheet instanceof MenuWindow?(MenuWindow)a.studio.sheet:null;
-  boolean nested=host!=null&&host.wide();
+  boolean nested=host!=null&&host.isShowing()&&!host.closing();
   if(!nested)a.studio.close();
   Panel panel=new Panel(a,title);
   if(nested){

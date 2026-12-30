@@ -116,16 +116,26 @@ final class Tablet implements InputManager.InputDeviceListener {
   Panel p=new Panel(a,"平板交互");a.studio.sheet=p;
   LinearLayout body=a.box(true);a.pad(body,12,4);
   TextView info=connection=a.txt("",14,GREY,false);p.setOnDismissListener(d->{if(connection==info)connection=null;});
+  controls(body,info,p::dismiss);p.showBody(body,true);
+ }
+ void controls(LinearLayout body){
+  body.addView(a.ui.heading("平板交互与快捷键",15));
+  TextView info=a.txt("",13,GREY,false);
+  connection=info;
+  a.studio.sheet.setOnDismissListener(d->{if(connection==info)connection=null;});
+  controls(body,info,a.studio::close);
+ }
+ void controls(LinearLayout body,TextView info,Runnable close){
   paint();info.setGravity(Gravity.CENTER_VERTICAL);
-  a.add(body,info,-1,36);a.gap(body,8);
+  info.setMinHeight(a.dp(36));a.add(body,info,-1,-2);a.gap(body,8);
   TabSwipe modes=new TabSwipe(a);modes.pages(3,this::preference,i->modes.getChildAt(i).performClick(),null);
   modes.setBackground(a.bg(LIGHT,16));a.pad(modes,4,4);
   for(int i=0;i<3;i++){
    int value=i;boolean on=preference()==i;
    TextView t=a.button(new String[]{"自动切换","键盘模式","触控模式"}[i],on?INK:0,on?WHITE:INK,()->{
-    p.dismiss();settings.edit().putInt("mode",value).apply();refresh();
+    close.run();settings.edit().putInt("mode",value).apply();refresh();
    });
-   t.setSelected(on);t.setTextSize(15);t.setFocusable(true);t.setMinimumHeight(a.dp(44));a.fill(modes,t);
+   t.setSelected(on);t.setTextSize(13);a.pad(t,0,4);t.setFocusable(true);t.setMinimumHeight(a.dp(44));a.fill(modes,t);
   }
   a.add(body,modes,-1,-2);a.gap(body,10);
   body.addView(a.txt("自动切换会跟随实体键盘的连接状态。手动选择的模式会保留到下次更改。",13,GREY,false));
@@ -139,10 +149,9 @@ final class Tablet implements InputManager.InputDeviceListener {
    if((!connected||!active)&&(pair[1].equals("Tab")||pair[1].equals("长按空格")||pair[0].equals("取消听写")))continue;
    LinearLayout line=a.box(false);a.fill(line,a.txt(pair[0],14,INK,false));
    TextView key=a.txt(pair[1],13,GREY,true);key.setBackground(a.ui.border(a.ui.soft,a.ui.line,7));a.pad(key,9,3);
-   line.addView(key);a.add(body,line,-1,32);
+   line.addView(key);line.setMinimumHeight(a.dp(34));a.add(body,line,-1,-2);
   }
   a.gap(body,8);body.addView(a.txt("在会话列表里点按触控板右键可管理会话。分栏快捷键仅在窗口足够宽时生效。",13,GREY,false));
-  p.showBody(body,true);
  }
  void cancelVoice(){
   enter.invalidate();tabHeld=false;

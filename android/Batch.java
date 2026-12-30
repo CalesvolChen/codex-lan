@@ -17,11 +17,13 @@ final class Batch extends BaseAdapter {
  Batch(Main a){this.a=a;}
  void choose(){
   a.ws.menu("批量管理",actions,i->{
-   mode=i;a.ws.api("/list",obj("archived",i==2),r->show(r.optJSONArray("threads")));
+   mode=i;ContentPane pane=new ContentPane(a,"批量"+actions[i]);
+   a.ws.api("/list",obj("archived",i==2),r->show(pane,r.optJSONArray("threads")),pane::failed);
   });
  }
- void show(JSONArray rows){
-  if(rows==null)return;
+ void show(ContentPane pane,JSONArray rows){
+  if(!pane.live())return;
+  if(rows==null){pane.failed();return;}
   for(int i=0;i<rows.length();i++){
    JSONObject t=rows.optJSONObject(i);
    if(t==null||TaskScope.archived(t)!=(mode==2))continue;
@@ -29,10 +31,10 @@ final class Batch extends BaseAdapter {
    if(mode==1&&(TaskFeed.pending(t)||TaskScope.active(t)||t.has("queueIssue")))continue;
    source.add(t);
   }
-  if(source.isEmpty()){a.toast("暂无可"+actions[mode]+"的会话");return;}
-  a.studio.close();Panel panel=new Panel(a,"批量"+actions[mode]);a.studio.sheet=panel;
+  if(source.isEmpty()){pane.message("暂无可"+actions[mode]+"的会话");return;}
+  pane.body.removeAllViews();
   EditText search=a.input("筛选项目或会话");a.pad(search,12,0);search.setSingleLine();search.setBackground(a.bg(a.LIGHT,14));
-  a.add(panel.top,search,-1,46);
+  a.add(pane.body,search,-1,46);
   search.addTextChangedListener(new TextWatcher(){
    public void beforeTextChanged(CharSequence s,int x,int y,int z){}
    public void onTextChanged(CharSequence s,int x,int y,int z){}
@@ -44,13 +46,12 @@ final class Batch extends BaseAdapter {
    update();
   });
   apply=a.button("",a.INK,a.WHITE,()->{
-   panel.dismiss();
-   a.ws.confirm("确定将选中的 "+selected.size()+" 条会话"+actions[mode]+"？操作会同步到电脑。",this::execute);
+   a.ws.confirm("确定将选中的 "+selected.size()+" 条会话"+actions[mode]+"？操作会同步到电脑。",()->{pane.win.dismiss();execute();});
   });
   apply.setMinHeight(a.dp(46));bar.setGravity(Gravity.CENTER_VERTICAL);
-  a.add(bar,all,104,48);a.fill(bar,apply);a.add(panel.top,bar,-1,58);
-  ListView list=new ListView(a);list.setDivider(null);list.setAdapter(this);a.fill(panel.box,list);
-  filter("");panel.showList();
+  a.add(bar,all,104,48);a.fill(bar,apply);a.add(pane.body,bar,-1,58);
+  ListView list=new ListView(a);list.setDivider(null);list.setAdapter(this);a.fill(pane.body,list);
+  filter("");pane.fit();
  }
  void filter(String query){
   shown.clear();

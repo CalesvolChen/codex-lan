@@ -44,6 +44,14 @@ final class Studio {
  int scale,leading;
  Studio(Main a){this.a=a;this.w=a.ws;}
  void init(){scale=a.prefs.getInt("scale",0);leading=a.prefs.getInt("leading",0);}
+ // Async dialogs belong to the branch that requested them.
+ java.util.function.BooleanSupplier dialogTarget(){
+  if(!(sheet instanceof MenuWindow))return ()->true;
+  MenuWindow host=(MenuWindow)sheet;
+  int ticket=host.generation;
+  if(host.picking!=null)host.waiting=true;
+  return ()->sheet==host&&host.isShowing()&&!host.closing()&&ticket==host.generation;
+ }
  void close(){if(sheet!=null)sheet.dismiss();sheet=null;}
  void detach(){
   a.h.removeCallbacks(hideReceipt);if(receipt!=null)receipt.animate().cancel();
@@ -54,9 +62,10 @@ final class Studio {
  void menu(String title,String icons,String[] names,Consumer<Integer> pick){ActionSheet.open(this,title,names,pick,icons);}
  void hub(){
   if(!a.resumed||w.locked||a.isFinishing())return;
-  close();a.hide();
-  if(a.sidebar!=null&&a.tablet.split()){a.sidebar.filter("tasks");return;}
+  a.hide();
+  if(a.sidebar!=null&&a.tablet.split()){close();a.sidebar.filter("tasks");return;}
   if(a.screen.equals("list")&&a.library.pager!=null){
+   close();
    if(!w.folder.isEmpty()){w.folder="";a.library.pager.select(2);a.renderList();a.etag="";a.refresh();}
    else a.library.pager.settle(2);
    return;
@@ -182,11 +191,10 @@ final class Studio {
   if(a.sending||a.composer.queueing||!"running".equals(a.activity))return;
   String turn=a.turn,id=a.thread;
   boolean supported=canQueue();
-  String[] names=supported?new String[]{"追加到当前轮次","排队 · 完成后自动发送","保存为草稿","修改默认方式"}:
-    new String[]{"追加到当前轮次","保存为草稿","修改默认方式"};
-  menu(supported?"本次发送方式":"附件或技能引用无法排队",supported?"send queue edit |tools":"send edit |tools",names,index->{
+  String[] names=supported?new String[]{"追加到当前轮次","排队 · 完成后自动发送","保存为草稿"}:
+    new String[]{"追加到当前轮次","保存为草稿"};
+  menu(supported?"本次发送方式":"附件或技能引用无法排队",supported?"send queue edit":"send edit",names,index->{
    int i=!supported&&index>0?index+1:index;
-   if(i==3){w.followUpSettings();return;}
    if(!id.equals(a.thread)||!turn.equals(a.turn)||!"running".equals(a.activity)){a.toast("轮次已变化，请重新选择");return;}
    if(i==0)a.submit();if(i==1)enqueue();if(i==2){a.save();ack("已保存当前草稿");}
   });
@@ -216,9 +224,9 @@ final class Studio {
   for(int i=0;i<arr.length();i++)names.add("排队消息 "+(i+1)+"\n"+arr.optJSONObject(i).optString("text"));
   pane.rows("电脑队列 · "+arr.length()+" 项  "+(arr.length()>1?"长按拖动排序 ":"")+data.optString("reason"),names.toArray(new String[0]),false,i->{
    if(i==0){if(arr.length()==0){a.toast("队列为空");return;}if(paused)w.confirm("请确认上轮记录。恢复后若任务已结束，队首会立即发送。",()->job(pane,data,"resume","",0,""));else job(pane,data,"pause","",0,"");return;}
-   if(i==1){enqueue(pane);return;}if(i==2){w.queue();return;}
+   if(i==1){enqueue(pane);return;}if(i==2){w.queue(pane,()->jobs(pane,data));return;}
    int pos=i-3;JSONObject entry=arr.optJSONObject(pos);String key=entry.optString("key");
-   ContentPane.options(pane.page.rows.getChildAt(i),new String[]{"修改","置顶","上移","下移","移除"},j->{
+   pane.options(i,new String[]{"修改","置顶","上移","下移","移除"},j->{
     if(j==0)w.input("编辑待发文字",entry.optString("text"),s->job(pane,data,"edit",key,pos,s));
     else job(pane,data,j==4?"drop":"move",key,j==1?0:Math.min(arr.length()-1,Math.max(0,pos+(j==2?-1:1))),"");
    });
@@ -275,7 +283,7 @@ final class Studio {
   boolean fresh=a.thread.startsWith("new:");
   Menu items=new Menu(this,"工具");
   if(!fresh)items.add("image>","会话媒体",a.mobile::files);
-  items.add("clock","草稿历史",a.handoff::menu).add("tools>","快捷指令",a.mobile::commands);
+  items.add("clock>","草稿历史",a.handoff::menu).add("tools>","快捷指令",a.mobile::commands);
   if(!fresh)items.add("|folder>","项目文件",()->new FileBrowser(a));
   if(a.files.shared!=null)items.add("share","接收的分享",a.files::applyShare);
   items.show();
@@ -296,13 +304,13 @@ final class Studio {
   void show(){ActionSheet.open(studio,title,labels.toArray(new String[0]),i->actions.get(i).run(),String.join(" ",icons),null,this);}
  }
  void actions(String s,boolean user,long pos){
-  ActionSheet.open(this,"消息",new String[]{"复制原文","复制纯文本","选择文本","引用",user?"编辑为新消息":"以新指令请求重答","分享文本","高级操作"},i->{
-   if(i==6)menu("高级操作",new String[]{"从本轮结束处创建分支"},j->a.mobile.action("fork",pos,""));
+  ActionSheet.open(this,"消息",new String[]{"复制原文","复制纯文本","选择文本","引用",user?"编辑为新消息":"以新指令请求重答","分享文本","从本轮结束处创建分支"},i->{
+   if(i==6)a.mobile.action("fork",pos,"");
    if(i==0)a.copyText(s);if(i==1)a.copyText(s.replaceAll("(?m)^#{1,6} |\\*\\*|__","").replaceAll("\\[([^\\]]+)\\]\\([^)]+\\)","$1"));if(i==2)a.timeline.select(s);
    if(i==3){quote(s);a.editor.requestFocus();a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(a.editor,1);}
    if(i==4)w.insert(user?s:"请重新回答以下内容所对应的问题：\n"+s.substring(0,Math.min(3000,s.length())));
    if(i==5)a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,s),"分享"));
-  },"copy file select quote edit share |more>",new String[]{"复制","纯文本","选择","引用"});
+  },"copy file select quote edit share |more",new String[]{"复制","纯文本","选择","引用"});
  }
  void more(JSONObject m,int offset){
   w.api("/text",obj("id",a.thread,"pos",m.optLong("pos"),"offset",offset),r->a.files.document("消息续页",r.optString("text"),false,r.optInt("total")>offset+65000?()->more(m,offset+65000):null));
