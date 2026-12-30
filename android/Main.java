@@ -157,7 +157,7 @@ public class Main extends Activity {
   };
   root.setOrientation(LinearLayout.VERTICAL);root.setFocusableInTouchMode(true);
   LinearLayout.LayoutParams page=new LinearLayout.LayoutParams(0,-1,1);page.gravity=Gravity.TOP;frame.addView(root,page);
-  frame.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
+  ChatHeight.install(this);
   setContentView(frame);if(!ws.get("lock").isEmpty()){ws.locked=true;frame.setVisibility(View.INVISIBLE);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);}
   try{link=new Link(prefs.getString("host",""),prefs.getString("pin",""));link.token=prefs.getString("key","");
    if(tablet.split()&&b!=null&&link.pin.equals(b.getString("profile"))&&b.containsKey("last"))

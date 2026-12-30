@@ -9,10 +9,15 @@ import org.json.*;
 final class Timeline {
  // Selectable text can consume DOWN before ScrollView intercepts a drag.
  static final class ChatScroll extends ScrollView {
+  final Main main;
+  final KeyboardSwipe swipe=new KeyboardSwipe();
   Timeline owner;
-  ChatScroll(Main a){super(a);}
+  ChatScroll(Main a){super(a);main=a;}
   @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+   boolean pinned=owner!=null&&owner.stick&&!owner.dragging;
    super.onLayout(changed,l,t,r,b);
+   if(changed&&pinned&&main.composer!=null&&main.composer.motion.progress<1)
+    scrollTo(0,owner.body.getHeight());
    if(owner!=null&&owner.a.tablet.tablet)owner.updateReading();
   }
   @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
@@ -75,6 +80,15 @@ final class Timeline {
   }
   @Override public boolean dispatchTouchEvent(MotionEvent event){
    int action=event.getActionMasked();
+   // Observe without intercepting: the same drag still scrolls the conversation.
+   if(action==MotionEvent.ACTION_DOWN){
+    swipe.cancel();
+    if(main.composer!=null&&main.editor.hasFocus()&&event.getToolType(0)==MotionEvent.TOOL_TYPE_FINGER
+       &&main.composer.motion.keyboardVisible())
+     swipe.start(event.getRawX(),event.getRawY());
+   }else if(action!=MotionEvent.ACTION_MOVE||event.getPointerCount()!=1)swipe.cancel();
+   else if(swipe.move(event.getRawX(),event.getRawY(),slop,main.dp(24),
+           event.getEventTime()-event.getDownTime()>=ViewConfiguration.getLongPressTimeout()))main.hide();
    if(owner!=null&&action==MotionEvent.ACTION_DOWN){owner.dragging=true;owner.reading.touched=true;}
    boolean handled=super.dispatchTouchEvent(event);
    if(owner!=null&&(!handled||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)){

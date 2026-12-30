@@ -14,15 +14,30 @@ final class ChatHeight {
  boolean system;
  ValueAnimator fallback;
 
+ static void install(Main a){
+  if(android.os.Build.VERSION.SDK_INT>=30){
+   // Keep the window full height. Otherwise DecorView clips the composer to
+   // the keyboard's final top edge before the first frame of the animation.
+   a.getWindow().setDecorFitsSystemWindows(false);
+   a.frame.setClipToPadding(false);
+  }
+  a.frame.setOnApplyWindowInsetsListener((v,i)->{
+   if(android.os.Build.VERSION.SDK_INT>=30){
+    android.graphics.Insets edges=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+    v.setPadding(edges.left,edges.top,edges.right,edges.bottom);
+   }else v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
+   return i;
+  });
+ }
  ChatHeight(Main a,View surface){
   this.a=a;page=a.root;
   if(android.os.Build.VERSION.SDK_INT>=30)Ime.install(surface,this);
  }
  int measure(int widthSpec,int heightSpec){
   int w=View.MeasureSpec.getSize(widthSpec),h=View.MeasureSpec.getSize(heightSpec);
-  if(w!=width||h<available||!a.resumed||!ValueAnimator.areAnimatorsEnabled()){
+  if(w!=width||!a.resumed||!ValueAnimator.areAnimatorsEnabled()){
    finish();
-  }else if(!system&&available>0&&h-available>a.dp(72)&&page.getHeight()>0){
+  }else if(!system&&available>0&&Math.abs(h-available)>a.dp(72)&&page.getHeight()>0){
    // Older keyboards can deliver the entire resize in a single traversal.
    begin(false);
    fallback=ValueAnimator.ofFloat(0,1);
@@ -31,7 +46,7 @@ final class ChatHeight {
    fallback.start();
   }
   width=w;available=h;
-  if(progress>=1||start<=0||start>=h)return heightSpec;
+  if(progress>=1||start<=0||start==h)return heightSpec;
   return View.MeasureSpec.makeMeasureSpec(start+Math.round((h-start)*progress),View.MeasureSpec.EXACTLY);
  }
  void begin(boolean nativeAnimation){
@@ -48,6 +63,14 @@ final class ChatHeight {
  void finish(){
   cancelFallback();system=false;move(1);
  }
+ boolean keyboardVisible(){
+  WindowInsets insets=page.getRootWindowInsets();
+  if(insets==null)return false;
+  if(android.os.Build.VERSION.SDK_INT>=30)return insets.isVisible(WindowInsets.Type.ime());
+  android.graphics.Rect visible=new android.graphics.Rect();
+  page.getWindowVisibleDisplayFrame(visible);
+  return page.getRootView().getHeight()-visible.bottom-insets.getStableInsetBottom()>a.dp(72);
+ }
  private static final class Ime extends WindowInsetsAnimation.Callback {
   final ChatHeight height;
   WindowInsetsAnimation active;
@@ -59,10 +82,17 @@ final class ChatHeight {
   }
   @Override public WindowInsets onProgress(WindowInsets insets,List<WindowInsetsAnimation> running){
    if(active!=null&&height.system&&running.contains(active)){
-    // Keep the system duration but ease both ends, including keyboards whose
-    // interpolator moves most of the distance in the first few frames.
-    float t=active.getFraction();
-    height.move(t*t*(3-2*t));
+    if(height.start>height.available){
+     // On entry the keyboard can rise much faster than a symmetric easing
+     // curve. Follow its actual edge so it never overtakes the composer.
+     int bottom=insets.getInsets(WindowInsets.Type.ime()|WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()).bottom;
+     int remaining=height.a.frame.getPaddingBottom()-bottom;
+     float t=1f-remaining/(float)(height.start-height.available);
+     height.move(Math.max(0,Math.min(1,t)));
+    }else{
+     float t=active.getFraction();
+     height.move(t*t*(3-2*t));
+    }
    }
    return insets;
   }
