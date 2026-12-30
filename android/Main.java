@@ -260,7 +260,7 @@ public class Main extends Activity {
   editor.setOnFocusChangeListener((v,focus)->{
    if(!focus)tablet.cancelVoice();
    surface.setBackground(ui.border(ui.panel,focus?ui.mix(ui.line,INK,.08f):ui.line,radius));
-   if(composer!=null)composer.hint();
+   if(composer!=null){composer.hint();composer.picker.changed();}
   });
   editor.setText(prefs.getString("draft"+thread,""));editor.setSelection(editor.length());composer=new Composer(this,surface,controls);
   LinearLayout entry=box(false);entry.setGravity(Gravity.TOP);fill(entry,editor);
@@ -552,7 +552,7 @@ public class Main extends Activity {
  public void onPause(){handoff.persist(true);tablet.spaceHold.clear();tablet.stop();if(media.previewDialog instanceof ClipPlayer)((ClipPlayer)media.previewDialog).pause();banners.stop();mobile.remember();if(Watch.front==this)Watch.front=null;if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();}Watch.visible="";if(dictation!=null)dictation.background();resumed=false;studio.stopClock();save();h.removeCallbacks(routeRefresh);h.removeCallbacks(tick);super.onPause();}
  protected void onStop(){super.onStop();if(!ws.get("lock").isEmpty()){ws.locked=true;frame.setVisibility(View.INVISIBLE);if(ws.drawer!=null)ws.drawer.dismiss();studio.close();if(files.document!=null)files.document.dismiss();media.reset();}}
  public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);tablet.changed();}
- public boolean dispatchKeyEvent(KeyEvent e){return tablet.voiceKey(e)||tablet.dispatch(e)||super.dispatchKeyEvent(e);}
+ public boolean dispatchKeyEvent(KeyEvent e){return composer!=null&&composer.picker.key(e)||tablet.voiceKey(e)||tablet.dispatch(e)||super.dispatchKeyEvent(e);}
  public boolean onKeyShortcut(int key,KeyEvent e){
   if(e.isCtrlPressed()&&screen.equals("chat")&&!ws.locked&&timeline!=null){
    if(key==KeyEvent.KEYCODE_F){ws.search(thread);return true;}
@@ -576,6 +576,7 @@ public class Main extends Activity {
  }
  public void onDestroy(){studio.release();version++;media.close();if(figures!=null)figures.shutdown();if(dictation!=null)dictation.cancel();media.posters.pool.shutdownNow();media.worker.shutdownNow();events.shutdownNow();reads.shutdownNow();previews.shutdownNow();io.shutdown();super.onDestroy();}
  public void onBackPressed(){
+  if(composer!=null&&composer.picker.close())return;
   if(screen.equals("bench")){home();return;}if(screen.equals("pair")&&link!=null&&!link.token.isEmpty()){home();return;}if(screen.equals("chat")&&tablet.split()){
    if(sidebar!=null&&sidebar.search.length()>0){sidebar.search.setText("");return;}
    if(sidebar!=null&&sidebar.filtered()){sidebar.filter("");return;}

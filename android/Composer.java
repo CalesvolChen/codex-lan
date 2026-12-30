@@ -15,6 +15,7 @@ import org.json.*;
 
 final class Composer {
  final Main a;
+ final SkillPicker picker;
  String id;
  ImageView plus,mic,directory;
  VoiceControl voice;
@@ -45,6 +46,7 @@ final class Composer {
    recorder=new SpaceRecorder(a);a.add(surface,recorder,-1,56);
    voice=new VoiceControl(this);a.add(dock,voice,-2,44);}
   else a.add(dock,mic,44,44);
+  picker=new SkillPicker(this);
   a.editor.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
    if(a.composer==this&&r-l!=or-ol)v.post(()->{if(a.composer==this)hint();});
   });
@@ -52,7 +54,7 @@ final class Composer {
    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
    public void onTextChanged(CharSequence s,int start,int before,int count){}
    public void afterTextChanged(Editable s){
-    if(a.composer==Composer.this){a.tablet.enter.invalidate();state();resize();if(answering())a.questions.changed();if(a.handoff.applying)return;a.handoff.changed();}
+    if(a.composer==Composer.this){picker.decorate();picker.changed();a.tablet.enter.invalidate();state();resize();if(answering())a.questions.changed();if(a.handoff.applying)return;a.handoff.changed();}
     if(insertingDictation||insertingPrediction||answering())return;
     if("/".contentEquals(s)&&a.composer==Composer.this){s.clear();a.editor.post(()->{if(a.composer==Composer.this)a.mobile.commands();});return;}
     if(a.composer==Composer.this&&!a.tablet.spaceHold.observing)acceptPrediction();
@@ -316,7 +318,7 @@ final class Composer {
   String saved=a.ws.get("draft"+key);
   if(!saved.isEmpty()&&a.editor.length()>0&&!saved.contentEquals(a.editor.getText())){a.toast("目标已有草稿，请先清空当前输入再切换");return;}
   if(a.editor.length()>0)a.ws.put("draft"+a.thread,"");
-  a.composer.id=a.thread=key;a.projectName=name;a.status.setText(name);
+  a.composer.id=a.thread=key;a.composer.picker.changed();a.projectName=name;a.status.setText(name);
   if(!saved.isEmpty()){a.editor.setText(saved);a.editor.setSelection(saved.length());}
   a.studio.updateModel(a.ws.row(key));a.save();a.body.removeAllViews();new Welcome(a).chat();
  }

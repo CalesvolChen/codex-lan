@@ -25,9 +25,17 @@ final class Media {
  Media(Main a){this.a=a;}
  EditText editor(){
   EditText e=new EditText(a){
+   @Override protected void onSelectionChanged(int start,int end){
+    super.onSelectionChanged(start,end);
+    if(a.editor==this&&a.composer!=null)a.composer.picker.changed();
+   }
+   @Override public boolean onTouchEvent(MotionEvent event){
+    return a.editor==this&&a.composer!=null&&a.composer.picker.touch(event)||super.onTouchEvent(event);
+   }
    // The IME owns the first pass, even when it keeps pinyin in a separate window.
    @Override public boolean onKeyPreIme(int key,KeyEvent e){
     if(a.editor==this&&a.tablet.tablet&&a.tablet.spaceHold.beforeIme(e))return true;
+    if(key==KeyEvent.KEYCODE_TAB&&a.editor==this&&a.composer!=null&&a.composer.picker.key(e))return true;
     if(key==KeyEvent.KEYCODE_TAB&&a.editor==this&&a.tablet.predictionKey(e))return true;
     if((key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER)&&a.editor==this
       &&a.tablet.active&&a.tablet.connected&&e.getDeviceId()!=KeyCharacterMap.VIRTUAL_KEYBOARD&&(e.getFlags()&KeyEvent.FLAG_SOFT_KEYBOARD)==0){
