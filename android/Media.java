@@ -273,7 +273,8 @@ final class Media {
   if(head)detail.setText(name+"\n"+android.text.format.Formatter.formatShortFileSize(a,b.optLong("size"))+" · 只读取开头");
   Prompt prompt=new Prompt(a).setTitle(head?"正在读取预览":preview?"正在加载文件":"正在下载").setView(detail).setNegativeButton(head?"取消":"取消下载",null);
   if(chunked&&!head)prompt.setNeutralButton("暂停并稍后续传",null);
-  Panel progress=prompt.show();
+  // Dismissing this dialog interrupts the transfer. Require an explicit action.
+  Panel progress=prompt.show(false);
   if(progress==null)return;
   Transit.Job job=chunked&&!head?a.transit.new Job(name,b.optString("id",a.thread),b,false):null;
   worker.execute(()->{try{Link l=new Link(connection.base,connection.pin);l.token=connection.token;

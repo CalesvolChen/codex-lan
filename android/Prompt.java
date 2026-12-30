@@ -41,7 +41,8 @@ final class Prompt {
    default:return index==1?"back":"check";
   }
  }
- Panel show(){
+ Panel show(){return show(a.ui.origin!=null);}
+ Panel show(boolean dismissOnOutside){
   if(a.isFinishing()||a.isDestroyed()||a.ws.locked)return null;
   a.studio.close();Panel panel=new Panel(a,title);a.studio.sheet=panel;
   boolean compact=content==null&&message.length()<180;
@@ -73,6 +74,6 @@ final class Prompt {
    a.add(b,button,-1,-2);
   }
   panel.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-  panel.showBody(b,false,compact?380:520,.16f);return panel;
+  panel.showBody(b,dismissOnOutside,compact?380:520,.16f);return panel;
  }
 }

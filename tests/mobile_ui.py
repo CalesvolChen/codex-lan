@@ -107,10 +107,32 @@ if args.menus:
         adb("shell", "input", "keyevent", "4")
         time.sleep(.45)
 
+    def dismiss_outside(screen, title):
+        popup = hierarchy()
+        require(any(n["text"] == title for n in popup), "Unexpected popup")
+        require(not any(n["content-desc"] == "关闭" for n in popup), "Redundant close icon")
+        left, top, right, bottom = screen
+        x, y, r, b = box(popup[0])
+        # Only tap inside the app and outside the dialog window.
+        spaces = [(x-left, (left+x)//2, (top+bottom)//2),
+                  (right-r, (right+r)//2, (top+bottom)//2),
+                  (y-top, (left+right)//2, (top+y)//2),
+                  (bottom-b, (left+right)//2, (bottom+b)//2)]
+        gap, tx, ty = max(spaces)
+        require(gap > 40, "No safe outside area")
+        foreground()
+        adb("shell", "input", "tap", str(tx), str(ty))
+        time.sleep(.5)
+        require(any(n["content-desc"] == "更多操作" for n in hierarchy()), "Popup still open")
+
     if args.chat:
+        screen = box(hierarchy()[0])
         tap("更多操作")
         verify(["任务详情与文件变更", "搜索本会话", "管理会话", "设置"], ["问题目录", "继续生成"])
-        back()
+        dismiss_outside(screen, "搜索本会话")
+        tap("更多操作")
+        tap("搜索本会话")
+        dismiss_outside(screen, "搜索本会话")
         tap("工具")
         verify(["引用项目文件", "会话文件", "草稿历史", "快捷指令"], ["更多工具", "草稿接续"])
         tap("快捷指令")

@@ -19,6 +19,7 @@ final class Panel extends Dialog {
   TextView label=a.ui.heading(title,20);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);
   label.setContentDescription(title);a.fill(header,label);
   close=a.ui.action("clear","关闭",21,INK,this::cancel);a.add(header,close,44,44);
+  if(a.ui.origin!=null){close.setVisibility(View.GONE);header.setPadding(0,a.dp(5),a.dp(10),a.dp(5));}
   a.add(top,header,-1,-2);box.addView(top);a.gap(box,6);
  }
  void showList(){ActionSheet.present(a,this,box,top,.87f,true,true);}

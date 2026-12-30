@@ -35,7 +35,9 @@ final class ActionSheet {
   a.gap(top,6);
   LinearLayout head=a.box(false);head.setPadding(a.dp(11),0,0,0);
   TextView label=ui.heading(title,18);label.setMaxLines(3);label.setEllipsize(android.text.TextUtils.TruncateAt.END);a.pad(label,0,10);a.fill(head,label);
-  a.space(head,10);a.add(head,ui.action("clear","关闭",20,GREY,d::dismiss),44,44);a.add(top,head,-1,-2);a.add(box,top,-1,-2);
+  if(ui.origin==null){a.space(head,10);a.add(head,ui.action("clear","关闭",20,GREY,d::dismiss),44,44);}
+  else a.space(head,11);
+  a.add(top,head,-1,-2);a.add(box,top,-1,-2);
   a.gap(box,5);
   ScrollView sc=new ScrollView(a);sc.setVerticalScrollBarEnabled(false);LinearLayout rows=s.choices=a.box(true);sc.addView(rows);box.addView(sc,new LinearLayout.LayoutParams(-1,-2));
   String[] keys=icons.isEmpty()?new String[0]:icons.split(" ");
