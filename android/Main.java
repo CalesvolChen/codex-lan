@@ -268,8 +268,6 @@ public class Main extends Activity {
   });
   editor.setText(prefs.getString("draft"+thread,""));editor.setSelection(editor.length());composer=new Composer(this,surface,controls);
   LinearLayout entry=box(false);entry.setGravity(Gravity.TOP);fill(entry,editor);
-  composer.expand=ui.action("expand","展开编辑草稿",18,GREY,()->DraftEditor.show(this));
-  add(entry,composer.expand,42,44);
   if(timeline!=null){
    composer.directory=ui.action("queue","问题目录",20,GREY,timeline.directory::show);
    composer.directory.setOnLongClickListener(v->{timeline.directory.previous();return true;});
@@ -470,7 +468,7 @@ public class Main extends Activity {
     if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.disconnected();if(composer!=null)composer.state();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 正在重连");});}
   });
  }
- final Runnable tick=new Runnable(){public void run(){if(!resumed)return;banners.poll();refresh();watchChanges();h.postDelayed(this,"running".equals(activity)&&screen.equals("chat")?2300:prefs.getBoolean(Watch.ENABLED,false)?11000:4500);}};
+ final Runnable tick=new Runnable(){public void run(){if(!resumed)return;banners.poll();refresh();watchChanges();h.postDelayed(this,screen.equals("chat")&&handoff.enabled()?2000:"running".equals(activity)&&screen.equals("chat")?2300:prefs.getBoolean(Watch.ENABLED,false)?11000:4500);}};
  protected void onSaveInstanceState(Bundle b){
   if(ws.pendingNotice!=null)b.putParcelable("pendingNotice",ws.pendingNotice);
   if(screen.equals("chat")&&Workspace.current(this).equals(prefs)){save();b.putString("profile",link.pin);b.putString("last",thread);b.putString("title",title);b.putString("project",projectName);b.putString("projectKey",conversationProject);}

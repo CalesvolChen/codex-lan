@@ -16,7 +16,7 @@ import org.json.*;
 final class Composer {
  final Main a;
  String id;
- ImageView plus,mic,expand,directory;
+ ImageView plus,mic,directory;
  VoiceControl voice;
  SpaceRecorder recorder;
  boolean voiceDirect(){return "send".equals(a.ws.get("keyboardVoice"));}
@@ -118,7 +118,6 @@ final class Composer {
   boolean reviewing=a.approvals!=null&&a.approvals.banner.getVisibility()==View.VISIBLE;
   surface.setVisibility(reviewing||answering&&!a.questions.customAllowed()?View.GONE:View.VISIBLE);
   if(directory!=null)directory.setVisibility(answering?View.GONE:View.VISIBLE);
-  if(expand!=null)expand.setVisibility(answering?View.GONE:View.VISIBLE);
   plus.setVisibility(answering?View.GONE:View.VISIBLE);
   row.setVisibility(answering?View.GONE:View.VISIBLE);
   if(voice!=null)voice.refreshMode();

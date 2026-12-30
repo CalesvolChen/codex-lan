@@ -9,6 +9,7 @@ final class Handoff {
  final Main a;
  Handoff(Main a){this.a=a;}
  boolean applying;
+ boolean composing(){return android.view.inputmethod.BaseInputConnection.getComposingSpanStart(a.editor.getText())>=0;}
  int busy=-1;
  final Runnable saveLater=()->persist(true);
  boolean enabled(){return a.prefs.getBoolean("draftSync",false)&&!a.thread.startsWith("new:");}
@@ -34,7 +35,7 @@ final class Handoff {
   if(network&&enabled()&&a.resumed)check(a.prefs.getLong("base:"+id,0));
  }
  void check(long rev){
-  if(!ready()||!enabled()||busy==a.version||a.sending||a.composer.queueing)return;
+  if(!ready()||composing()||!enabled()||busy==a.version||a.sending||a.composer.queueing)return;
   String id=a.thread;
   if(a.prefs.contains("check:"+id)||a.prefs.contains("conflict:"+id))return;
   String text=a.editor.getText().toString();
@@ -58,7 +59,7 @@ final class Handoff {
       if(text.equals(prefs.getString("draft"+id,"")))done.putBoolean("dirty:"+id,false);
       done.apply();
      }
-     if(a.version!=token||a.link!=link||!ready()||!enabled()||a.sending||!text.contentEquals(a.editor.getText()))return;
+     if(a.version!=token||a.link!=link||!ready()||composing()||!enabled()||a.sending||!text.contentEquals(a.editor.getText()))return;
      String other=remote.optString("draft");
      if(!other.equals(text)&&(remote.optBoolean("conflict")||a.prefs.getBoolean("dirty:"+id,false))){
       a.ws.put("conflict:"+id,remote.toString());a.toast("两端草稿不同，请在工具 → 草稿接续中选择");return;
@@ -73,14 +74,14 @@ final class Handoff {
   if(!value.contentEquals(a.editor.getText())){
    archive(id,a.editor.getText().toString());applying=true;
    try{a.editor.setText(value);a.editor.setSelection(value.length());}finally{applying=false;}
-   a.toast("已接续其他设备的草稿");
+   if(!a.editor.hasFocus())a.studio.ack("已同步其他设备的输入");
   }
   a.prefs.edit().putString("draft"+id,value).putLong("base:"+id,remote.optLong("rev")).remove("conflict:"+id).putBoolean("dirty:"+id,false).apply();
  }
  void menu(){
   if(!ready()){a.toast("请先退出问答");return;}
   persist(false);String id=a.thread;
-  a.ws.menu("草稿接续",new String[]{"本机历史 · 最近 5 版","跨设备同步 · "+(a.prefs.getBoolean("draftSync",false)?"开":"关"),
+  a.ws.menu("草稿接续",new String[]{"本机历史 · 最近 5 版","输入框文字同步 · "+(a.prefs.getBoolean("draftSync",false)?"开":"关"),
    a.prefs.contains("conflict:"+id)?"解决草稿冲突":"查看电脑草稿","分享当前阅读位置","跳转到共享位置","清除电脑草稿","自动同步阅读位置 · "+(a.prefs.getBoolean("readSync",true)?"开":"关")},i->{
    if(i==6){boolean on=!a.prefs.getBoolean("readSync",true);a.prefs.edit().putBoolean("readSync",on).apply();a.toast(on?"再次打开会话时自动接续":"已停止自动同步阅读位置");return;}
    if(i==0){

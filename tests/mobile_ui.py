@@ -92,9 +92,8 @@ if args.chat:
         return box(found[0])
 
     x, y, r, bottom = control("问题目录")
-    left, top, end, lower = control("展开编辑草稿")
-    require(end <= x and y == top and bottom == lower, "Editor actions overlap")
-    require(any(n["class"] == "android.widget.EditText" and box(n)[2] <= left
+    require(not any(n["content-desc"] == "展开编辑草稿" for n in nodes), "Removed editor still present")
+    require(any(n["class"] == "android.widget.EditText" and 0 <= x - box(n)[2] <= 12
                 and box(n)[1] <= y + 8 and box(n)[3] >= bottom - 8 for n in nodes), "Missing adjacent input")
     foreground()
     adb("shell", "input", "tap", str((x + r) // 2), str((y + bottom) // 2))
