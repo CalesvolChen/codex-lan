@@ -177,7 +177,7 @@ final class Workspace {
   if(a.composer!=null){a.composer.state();if("running".equals(a.activity))a.composer.hint();}
  }
  void settings(){
-  section("设置").add("image>","外观与显示",this::display)
+  section("设置  ·  v"+buildName()).add("image>","外观与显示",this::display)
    .add("chat>","消息与同步",this::messages).add("|bell>",Watch.warning(a)?"通知 · 需要检查":"通知",this::notifications)
    .add("lock>","隐私与安全",this::privacy).add("|tools>","高级设置",this::advanced).show();
  }
