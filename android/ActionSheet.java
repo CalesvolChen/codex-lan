@@ -20,10 +20,11 @@ final class ActionSheet {
   box.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
     View.MeasureSpec.makeMeasureSpec(limit,tall?View.MeasureSpec.EXACTLY:View.MeasureSpec.AT_MOST));
   PopupBounds bounds=new PopupBounds(frame.width(),frame.height(),origin.left-frame.left,origin.top-frame.top,
-    origin.right-frame.left,origin.bottom-frame.top,width,box.getMeasuredHeight(),pad,gap,allowSide);
+    origin.right-frame.left,origin.bottom-frame.top,width,box.getMeasuredHeight(),pad,gap,allowSide&&!target.point());
   window.setGravity(Gravity.TOP|Gravity.LEFT);
   WindowManager.LayoutParams p=window.getAttributes();
-  p.x=bounds.x;p.y=bounds.y;p.width=width;p.height=bounds.height;window.setAttributes(p);
+  p.x=target.point()?PopupBounds.clamp(origin.centerX()-frame.left-width/2,pad,frame.width()-pad-width):bounds.x;
+  p.y=bounds.y;p.width=width;p.height=bounds.height;window.setAttributes(p);
  }
  static void open(Studio s,String title,String[] names,Consumer<Integer> pick,String icons){
   open(s,title,names,pick,icons,null);

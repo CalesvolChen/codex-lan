@@ -21,11 +21,21 @@ final class PopupAnchor {
   while(parent!=null&&parent!=bar)parent=parent.getParent() instanceof View?(View)parent.getParent():null;
   inComposer=parent!=null;
  }
+ private int tapX=-1,tapY;
+ PopupAnchor(Main a,View button,int x,int y){
+  this(a,button);
+  tapX=Math.max(0,x);tapY=Math.max(0,y);
+  read(a);
+ }
+ boolean point(){return tapX>=0;}
  Rect read(Main a){
   View v=source.get();
   if(v!=null&&v.isAttachedToWindow()&&v.isShown()&&v.getRootView()==a.frame.getRootView()){
    v.getLocationOnScreen(xy);
-   rect.set(xy[0],xy[1],xy[0]+v.getWidth(),xy[1]+v.getHeight());
+   if(point()){
+    int x=xy[0]+Math.min(tapX,v.getWidth()-1),y=xy[1]+Math.min(tapY,v.getHeight()-1);
+    rect.set(x,y,x+1,y+1);
+   }else rect.set(xy[0],xy[1],xy[0]+v.getWidth(),xy[1]+v.getHeight());
   }
   return rect;
  }

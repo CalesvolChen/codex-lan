@@ -116,7 +116,8 @@ final class Composer {
    if(a.tablet.landscape())margin=Math.max(margin,(width-760)/2);
   }
   int px=a.dp(margin);
-  for(View item:new View[]{a.mobile.activityBox,a.studio.quote,a.studio.progress,a.studio.receipt,
+  for(View item:new View[]{a.mobile.activityBox,a.mobile.continuity==null?null:a.mobile.continuity.bar,
+    a.studio.quote,a.studio.progress,a.studio.receipt,
     a.questions==null?null:a.questions.banner,a.approvals==null?null:a.approvals.banner}){
    if(item==null)continue;
    LinearLayout.LayoutParams bar=(LinearLayout.LayoutParams)item.getLayoutParams();
