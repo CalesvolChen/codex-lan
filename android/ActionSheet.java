@@ -67,14 +67,17 @@ final class ActionSheet {
   present(a,d,box,top,.81f,false,true);
  }
  static void present(Main a,Dialog d,LinearLayout box,View top,float ratio,boolean tall,boolean outside){
+  present(a,d,box,top,ratio,tall,outside,520,.28f);
+ }
+ static void present(Main a,Dialog d,LinearLayout box,View top,float ratio,boolean tall,boolean outside,int maxWidth,float dim){
   Ui ui=a.ui;
   d.setContentView(box);Window window=d.getWindow();
   if(!a.ws.get("lock").isEmpty())window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   boolean centered=a.tablet.desktop();
-  window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));window.setGravity(centered?Gravity.CENTER:Gravity.BOTTOM);window.setDimAmount(.28f);
+  window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));window.setGravity(centered?Gravity.CENTER:Gravity.BOTTOM);window.setDimAmount(dim);
   window.setWindowAnimations(0);d.setCanceledOnTouchOutside(outside);d.show();
   android.util.DisplayMetrics metrics=a.getResources().getDisplayMetrics();
-  int width=Math.min(a.dp(520),(a.frame.getWidth()>0?a.frame.getWidth():metrics.widthPixels)-a.dp(16));
+  int width=Math.min(a.dp(maxWidth),(a.frame.getWidth()>0?a.frame.getWidth():metrics.widthPixels)-a.dp(16));
   int max=(int)((a.frame.getHeight()>0?a.frame.getHeight():metrics.heightPixels)*ratio);
   box.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(max,tall?View.MeasureSpec.EXACTLY:View.MeasureSpec.AT_MOST));
   WindowManager.LayoutParams params=window.getAttributes();params.y=centered?0:a.dp(8);window.setAttributes(params);

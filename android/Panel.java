@@ -23,7 +23,10 @@ final class Panel extends Dialog {
  }
  void showList(){ActionSheet.present(a,this,box,top,.87f,true,true);}
  void showBody(View body,boolean dismissOnOutside){
+  showBody(body,dismissOnOutside,520,.28f);
+ }
+ void showBody(View body,boolean dismissOnOutside,int maxWidth,float dim){
   ScrollView scroll=new ScrollView(a);scroll.setVerticalScrollBarEnabled(false);
-  scroll.addView(body);a.add(box,scroll,-1,-2);ActionSheet.present(a,this,box,top,.91f,false,dismissOnOutside);
+  scroll.addView(body);a.add(box,scroll,-1,-2);ActionSheet.present(a,this,box,top,.91f,false,dismissOnOutside,maxWidth,dim);
  }
 }

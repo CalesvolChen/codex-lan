@@ -18,29 +18,61 @@ final class Prompt {
  Prompt setPositiveButton(String label,DialogInterface.OnClickListener cb){names[0]=label;actions[0]=cb;return this;}
  Prompt setNegativeButton(String label,DialogInterface.OnClickListener cb){names[1]=label;actions[1]=cb;return this;}
  Prompt setNeutralButton(String label,DialogInterface.OnClickListener cb){names[2]=label;actions[2]=cb;return this;}
+ static String glyph(String name,int index){
+  switch(name){
+   case "停止当前轮次":return "stop";
+   case "解除配对":return "lock";
+   case "取消":case "取消下载":case "关闭":return "clear";
+   case "返回":case "返回对比":return "back";
+   case "复制脱敏报告":case "全部复制":return "copy";
+   case "搜索":return "search";
+   case "保存":case "下载 APK":return "save";
+   case "重试":case "刷新":case "重新连接":return "refresh";
+   case "连接诊断":case "采用电脑版":return "monitor";
+   case "后台通知":case "开启提醒":case "关闭提醒":case "通知设置":
+   case "恢复全部提醒":case "本机仅提醒审批和问答":return "bell";
+   case "系统设置":return "tools";
+   case "暂停并稍后续传":return "pause";
+   case "稍后处理":case "稍后再查":return "clock";
+   case "核对回执":case "查看记录":return "file";
+   case "打开":case "定位会话":return "right";
+   case "保留本机版":return "edit";
+   case "取消本机优先":case "设为优先设备":return "pin";
+   default:return index==1?"back":"check";
+  }
+ }
  Panel show(){
   if(a.isFinishing()||a.isDestroyed()||a.ws.locked)return null;
   a.studio.close();Panel panel=new Panel(a,title);a.studio.sheet=panel;
-  LinearLayout b=a.box(true);a.pad(b,10,9);
+  boolean compact=content==null&&message.length()<180;
+  panel.box.setBackground(a.bg(a.ui.panel,23));
+  LinearLayout b=a.box(true);
   if(message.length()>0){
-   TextView t=a.txt(message.toString(),16,GREY,false);t.setLineSpacing(a.dp(5),1.08f);
+   TextView t=a.txt(message.toString(),16,GREY,false);t.setLineSpacing(a.dp(4),1.04f);a.pad(t,11,4);
    b.addView(t);
   }
   if(content!=null){
    if(content instanceof EditText){content.setBackground(a.bg(LIGHT,16));a.pad(content,15,14);}
    b.addView(content);
   }
-  a.gap(b,18);
+  if(message.length()>0||content!=null){
+   a.gap(b,10);
+   View divider=new View(a);divider.setBackgroundColor(a.ui.line);
+   LinearLayout.LayoutParams rule=a.ui.inset(-2,11,0);rule.height=Math.max(1,a.dp(1)/2);b.addView(divider,rule);
+   a.gap(b,4);
+  }
   for(int index:new int[]{0,2,1}){
    if(names[index]==null)continue;
-   boolean danger=names[index].matches(".*(解除配对|清除|删除).*")||index==0&&message.toString().matches(".*(删除|清除|停止当前).*");
-   TextView button=a.button(names[index],index==0?danger?a.ui.danger:INK:index==2?LIGHT:0,index==0?WHITE:danger?a.ui.danger:INK,()->{
+   String name=names[index],icon=glyph(name,index);
+   boolean clear=index==0&&"确定".equals(name)&&message.toString().startsWith("清除");
+   boolean danger=clear||"停止当前轮次".equals(name)||"解除配对".equals(name);
+   TextView button=a.ui.menuRow(name,clear?"trash":icon,danger?a.ui.danger:INK,()->{
+    if(!panel.isShowing())return;
     panel.dismiss();if(actions[index]!=null)actions[index].onClick(panel,-1-index);
    });
-   button.setMinHeight(a.dp(48));button.setMaxLines(2);button.setGravity(Gravity.CENTER);
-   a.pad(button,12,10);a.add(b,button,-1,-2);a.gap(b,6);
+   a.add(b,button,-1,-2);
   }
   panel.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-  panel.showBody(b,false);return panel;
+  panel.showBody(b,false,compact?380:520,.16f);return panel;
  }
 }

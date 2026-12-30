@@ -277,7 +277,9 @@ final class Workspace {
  }
  void stop(){
   String id=a.thread,turn=a.turn;
-  confirm("停止「"+a.title+"」的当前轮次？",()->api("/control",obj("id",id,"turn",turn,"action","stop"),r->a.refresh()));
+  new Prompt(a).setMessage("停止「"+a.title+"」的当前轮次？")
+   .setPositiveButton("停止当前轮次",(d,i)->api("/control",obj("id",id,"turn",turn,"action","stop"),r->a.refresh()))
+   .setNegativeButton("取消",null).show();
  }
  void rememberModel(JSONObject r){
   JSONObject d=r.optJSONObject("defaultModel");JSONArray models=r.optJSONArray("models");

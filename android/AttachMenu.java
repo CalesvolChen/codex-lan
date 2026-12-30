@@ -14,9 +14,8 @@ final class AttachMenu {
   LinearLayout box=a.box(true);box.setBackground(a.bg(a.ui.panel,23));a.pad(box,8,7);
   String[] names={"拍照","上传照片","上传文件"},icons={"camera","image","file"};
   for(int n=0;n<3;n++){
-   int i=n;TextView v=a.txt(names[i],17,INK,false);a.pad(v,15,10);v.setGravity(Gravity.CENTER_VERTICAL);
-   v.setBackground(a.ui.touch(0,16));a.ui.lead(v,icons[i],INK,23,17);
-   v.setOnClickListener(x->{d.dismiss();select.accept(i);});a.add(box,v,-1,54);
+   int i=n;
+   a.add(box,a.ui.menuRow(names[i],icons[i],INK,()->{d.dismiss();select.accept(i);}),-1,54);
   }
   d.setContentView(box);d.setCanceledOnTouchOutside(true);
   Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setDimAmount(.08f);

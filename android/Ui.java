@@ -50,6 +50,14 @@ final class Ui {
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,h>0?a.dp(h):h);
   lp.setMargins(a.dp(x),a.dp(y),a.dp(x),a.dp(y));return lp;
  }
+ TextView menuRow(String text,String glyph,int color,Runnable pick){
+  TextView v=a.txt(text,17,color,false);
+  v.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(v,15,10);
+  v.setMinHeight(a.dp(54));v.setBackground(touch(0,16));lead(v,glyph,color,23,17);
+  v.setFocusable(true);
+  v.setOnClickListener(x->{x.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);pick.run();});
+  return v;
+ }
  TextView heading(String text,int size){
   TextView t=a.txt(text,size,INK,true);t.setTypeface(Typeface.DEFAULT_BOLD);t.setLetterSpacing(-.015f);return t;
  }
