@@ -404,7 +404,7 @@ public class Main extends Activity {
      foregroundWatch=false;
      if(link!=l||!resumed||ws.locked||isDestroyed())return;
      watchTag=page.optString("tag");
-     if(!page.optBoolean("same"))signal();
+     if(!page.optBoolean("same")){handoff.hint(page.optJSONArray("rows"));signal();}
      h.postDelayed(this::watchChanges,300);
     });
    }catch(Exception e){h.post(()->foregroundWatch=false);}

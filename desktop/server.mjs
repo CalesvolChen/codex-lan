@@ -179,12 +179,16 @@ const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
 const sync=coordination(record),notices=alerts(record);
 const desktopFirst=!test&&fs.existsSync(file('desktop-draft-sync.enabled'));
 const mirror=composerSync({
- exchange:sync.exchange,
+ exchange:(id,b)=>{
+  const row=sync.exchange(id,b);
+  if(row&&!row.conflict&&row.rev>b.rev)watch.handoff(id,row.rev);
+  return row;
+ },
  allowed:(owner,id)=>devices.has(owner)&&!!identity?.compatible&&storage&&db('state_5',d=>
   !!d.prepare("SELECT 1 FROM threads WHERE id=? AND source='vscode' AND archived=0 AND creator_account_id=? AND creator_user_id=?").get(id,identity.account,identity.user)),
  reflect:(id,{draft,previous,observe})=>call(id,null,{mirrorDraft:{draft,previous,observe},account:identity.account,user:identity.user})
 });
-if(!test)setInterval(()=>mirror.tick().catch(()=>{}),950).unref();
+if(!test)setInterval(()=>mirror.tick(true).catch(()=>{}),160).unref();
 if(!test)setInterval(()=>jobs.tick().catch(()=>console.error('Queue storage unavailable')),1800).unref();
 async function pack(device,b,cwd){
  const input=await expandMentions(b.text,cwd.replace(/^\\\\\?\\/,''),device.review,call);
@@ -396,6 +400,7 @@ async function route(q,b,reply,r){
  if(q.url==='/handoff'&&!test){
   const result=sync.exchange(b.id,b);
   if(result&&!result.conflict&&Object.hasOwn(b,'draft')&&result.rev!==b.rev){
+   watch.handoff(b.id,result.rev);
    mirror.changed(b.id,device.id,result);
    void mirror.tick().catch(()=>{});
   }

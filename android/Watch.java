@@ -258,7 +258,7 @@ public final class Watch extends Service {
   JSONArray rows=new JSONArray();for(Iterator<String> it=map.keys();it.hasNext();)rows.put(map.get(it.next()));
   accept(rows);
   Main a=front;
-  if(a!=null&&a.prefs==prefs)a.h.post(()->{if(front==a&&a.resumed)a.signal();});
+  if(a!=null&&a.prefs==prefs)a.h.post(()->{if(front==a&&a.resumed&&a.prefs==prefs){a.handoff.hint(changes);a.signal();}});
  }
  int failures;
  final Object retryLock=new Object();

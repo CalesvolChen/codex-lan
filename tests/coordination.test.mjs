@@ -71,3 +71,26 @@ test('long conversation keeps text for navigation and skips redundant payloads',
  messages[100].text+=' changed';
  assert.equal(historyDelta(page,req).messages[100].pos,100);
 });
+
+test('draft revision wakes all listeners without another desktop scan or text exposure',async()=>{
+ let reads=0;
+ const watch=watcher(async()=>{reads++;return {threads:[{id:'one',handoff:1,draft:'private'}],live:true}});
+ const initial=await watch('',()=>true);
+ const pending=[1,2,3].map(()=>watch(initial.tag,()=>true));
+ await new Promise(resolve=>setImmediate(resolve));
+ watch.handoff('one',2);
+ watch.handoff('one',1);
+ for(const page of await Promise.all(pending)){
+  assert.equal(page.rows[0].handoff,2);
+  assert.notEqual(page.tag,initial.tag);
+  assert.ok(!JSON.stringify(page).includes('private'));
+ }
+ assert.equal(initial.rows[0].handoff,1);
+ assert.equal(reads,1);
+});
+test('draft change during initial snapshot is retained',async()=>{
+ const watch=watcher(async()=>({threads:[{id:'one',handoff:0}],live:true}));
+ const pending=watch('',()=>true);
+ watch.handoff('one',4);
+ assert.equal((await pending).rows[0].handoff,4);
+});

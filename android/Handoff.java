@@ -16,7 +16,7 @@ final class Handoff {
  boolean ready(){return a.editor!=null&&!a.thread.isEmpty()&&!a.ws.locked&&(a.questions==null||a.questions.draft==null);}
  void changed(){
   if(applying||!ready())return;
-  a.h.removeCallbacks(saveLater);a.h.postDelayed(saveLater,700);
+  a.h.removeCallbacks(saveLater);a.h.postDelayed(saveLater,enabled()?220:700);
  }
  void archive(String id,String text){
   if(text.isEmpty()||text.length()>32000)return;
@@ -33,6 +33,20 @@ final class Handoff {
    a.prefs.edit().putString("draft"+id,text).putBoolean("dirty:"+id,true).apply();
   }
   if(network&&enabled()&&a.resumed)check(a.prefs.getLong("base:"+id,0));
+ }
+ // Consume revision hints immediately, independently of the slower history refresh.
+ void hint(JSONArray rows){
+  if(rows==null||!a.resumed||!a.screen.equals("chat")||!enabled()||!ready())return;
+  for(int i=0;i<rows.length();i++){
+   JSONObject item=rows.optJSONObject(i);
+   if(item==null||!a.thread.equals(item.optString("id")))continue;
+   long rev=item.optLong("handoff");
+   if(rev>a.prefs.getLong("base:"+a.thread,0)){
+    a.expectedRev=Math.max(a.expectedRev,rev);
+    check(rev);
+   }
+   return;
+  }
  }
  void check(long rev){
   if(!ready()||composing()||!enabled()||busy==a.version||a.sending||a.composer.queueing)return;
@@ -59,12 +73,17 @@ final class Handoff {
       if(text.equals(prefs.getString("draft"+id,"")))done.putBoolean("dirty:"+id,false);
       done.apply();
      }
-     if(a.version!=token||a.link!=link||!ready()||composing()||!enabled()||a.sending||!text.contentEquals(a.editor.getText()))return;
+     if(a.version!=token||a.link!=link||!a.resumed||!ready()||composing()||!enabled()||a.sending||a.composer.queueing)return;
+     if(!text.contentEquals(a.editor.getText())){
+      if(prefs.getBoolean("dirty:"+id,false))check(a.expectedRev);
+      return;
+     }
      String other=remote.optString("draft");
      if(!other.equals(text)&&(remote.optBoolean("conflict")||a.prefs.getBoolean("dirty:"+id,false))){
       a.ws.put("conflict:"+id,remote.toString());a.toast("两端草稿不同，请在工具 → 草稿接续中选择");return;
      }
      accept(id,remote);
+     if(a.expectedRev>remote.optLong("rev")){long next=a.expectedRev;a.expectedRev=remote.optLong("rev");check(next);}
     });
    }catch(Exception e){a.h.post(()->{if(busy==token)busy=-1;});}
   });

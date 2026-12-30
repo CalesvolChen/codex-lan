@@ -48,26 +48,31 @@ export function composerSync({exchange,reflect,allowed,now=Date.now}){
  function opened(id,owner,row){
   const old=links.get(id);
   if(old){
+   old.activeUntil=now()+8000;
    if(old.observe&&old.rev===row.rev){old.until=now()+8000;old.owner=owner}
    return;
   }
   if(links.size>=12)return;
-  links.set(id,{owner,rev:row.rev,draft:row.draft,previous:null,observe:true,until:now()+8000});
+  links.set(id,{owner,rev:row.rev,draft:row.draft,previous:null,observe:true,activeUntil:now()+8000,until:now()+8000});
  }
  function changed(id,owner,row){
   const old=links.get(id);
   if(!old&&!row.draft)return;
   if(!old&&links.size>=12)links.delete(links.keys().next().value);
-  links.set(id,{owner,rev:row.rev,draft:row.draft,previous:old?.previous??null,until:now()+600000});
+  links.set(id,{owner,rev:row.rev,draft:row.draft,previous:old?.previous??null,activeUntil:now()+8000,until:now()+600000});
  }
- async function tick(){
+ async function tick(periodic=false){
   if(busy||!links.size)return;
   busy=true;
   try{
    for(const [id,s] of [...links]){
     if(links.get(id)!==s)continue;
+    // Idle links and conversations not visible on the PC keep the slower cadence.
+    if(periodic&&now()<s.next)continue;
+    s.next=now()+(now()>s.activeUntil||s.away?950:0);
     if(now()>s.until||!allowed(s.owner,id)||exchange(id,{}).rev!==s.rev){links.delete(id);continue}
     const result=await reflect(id,s);
+    s.away=result.status==='away';
     const current=links.get(id);
     if(!current)continue;
     if(result.status==='ok'&&typeof result.value==='string'){
