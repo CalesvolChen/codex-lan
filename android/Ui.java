@@ -13,6 +13,18 @@ import static lan.codex.mobile.Main.*;
 final class Ui {
  final Main a;
  int line,soft,panel,hint,danger;
+ // Keep the screen position even when a menu row dismisses its own dialog.
+ Rect origin;
+ void from(View source,Runnable action){
+  Rect rect=new Rect();
+  if(!source.getLocalVisibleRect(rect)){action.run();return;}
+  int[] xy=new int[2];source.getLocationOnScreen(xy);rect.offset(xy[0],xy[1]);
+  withOrigin(rect,action);
+ }
+ void withOrigin(Rect rect,Runnable action){
+  Rect previous=origin;origin=rect;
+  try{action.run();}finally{origin=previous;}
+ }
  Ui(Main a){this.a=a;}
  void theme(){
   line=dark?0xff393c42:0xffe6e8ed;
@@ -55,7 +67,7 @@ final class Ui {
   v.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(v,15,10);
   v.setMinHeight(a.dp(54));v.setBackground(touch(0,16));lead(v,glyph,color,23,17);
   v.setFocusable(true);
-  v.setOnClickListener(x->{x.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);pick.run();});
+  v.setOnClickListener(x->{x.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);from(x,pick);});
   return v;
  }
  TextView heading(String text,int size){
@@ -78,7 +90,7 @@ final class Ui {
  }
  ImageView action(String name,String description,int size,int color,Runnable click){
   ImageView v=glyph(name,color,size);v.setContentDescription(description);v.setTooltipText(description);
-  v.setBackground(touch(0,24));v.setOnClickListener(x->click.run());v.setFocusable(true);return v;
+  v.setBackground(touch(0,24));v.setOnClickListener(x->from(x,click));v.setFocusable(true);return v;
  }
  Icon projectIcon(int hash,int size){
   int[] colors=dark?new int[]{0xff84acff,0xff65d3b6,0xffc7a2ff,0xfff2ae72,0xff86bfda}:

@@ -8,6 +8,7 @@ import static lan.codex.mobile.Main.*;
 
 final class QuotaPanel {
  final Main a;
+ android.graphics.Rect origin;
  final Panel panel;
  final LinearLayout body;
  final ImageView refresh;
@@ -18,6 +19,7 @@ final class QuotaPanel {
   panel.header.addView(refresh,panel.header.indexOfChild(panel.close),new LinearLayout.LayoutParams(a.dp(44),a.dp(44)));
  }
  void open(){
+  origin=a.ui.origin;
   a.studio.close();a.studio.sheet=panel;
   body.setMinimumHeight(a.dp(152));message("正在查询 Codex 额度…");
   panel.showBody(body,true);load(false);
@@ -57,7 +59,8 @@ final class QuotaPanel {
   int max=(int)(a.frame.getHeight()*.82f);
   panel.box.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
     View.MeasureSpec.makeMeasureSpec(max,View.MeasureSpec.AT_MOST));
-  panel.getWindow().setLayout(width,panel.box.getMeasuredHeight());
+  if(origin!=null)ActionSheet.position(a,panel.getWindow(),panel.box,origin,.91f,false,520);
+  else panel.getWindow().setLayout(width,panel.box.getMeasuredHeight());
   a.ui.intro(body,0,3);
  }
  String format(long ms,String pattern){

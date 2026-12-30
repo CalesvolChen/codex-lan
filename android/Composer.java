@@ -144,7 +144,7 @@ final class Composer {
    if(answering)desc=a.questions.last()?"发送自定义回答":"使用自定义回答并继续";
    a.send.setContentDescription(desc);
    a.send.setTooltipText(follow?null:desc);
-   a.send.setOnLongClickListener(follow?v->{a.studio.chooseFollowUp();return true;}:null);
+   a.send.setOnLongClickListener(follow?v->{a.ui.from(v,a.studio::chooseFollowUp);return true;}:null);
    a.send.setLongClickable(follow);
    float opacity=enabled?1f:.28f;
    if(a.send.isAttachedToWindow())a.send.animate().alpha(opacity).setDuration(125);else a.send.setAlpha(opacity);

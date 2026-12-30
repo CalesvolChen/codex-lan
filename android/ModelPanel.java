@@ -8,6 +8,8 @@ import static lan.codex.mobile.Main.*;
 
 final class ModelPanel {
  final Main a;
+ final android.graphics.Rect origin;
+ LinearLayout content;
  final Ui ui;
  final android.app.Dialog panel;
  final ScrollView list;
@@ -49,7 +51,7 @@ final class ModelPanel {
   chooser.show();
  }
  ModelPanel(Main a,JSONArray data){
-  this.a=a;ui=a.ui;thread=a.thread;panel=new android.app.Dialog(a);panel.requestWindowFeature(Window.FEATURE_NO_TITLE);
+  this.a=a;ui=a.ui;origin=ui.origin;thread=a.thread;panel=new android.app.Dialog(a);panel.requestWindowFeature(Window.FEATURE_NO_TITLE);
   list=new ScrollView(a);model=a.txt("",14,GREY,false);a.one(model);
   rows=a.box(true);bar=new EffortBar(a);level=a.txt("",16,a.BLUE,true);
   fast=ui.action("bolt","快速模式",22,GREY,()->{
@@ -113,7 +115,8 @@ final class ModelPanel {
    }
   });
   bind();
-  ActionSheet.present(a,panel,box,header,.48f,false,true);
+  content=box;ActionSheet.present(a,panel,box,header,.48f,false,true,400,.18f);
+  if(origin!=null)return;
   int width=Math.min(a.dp(348),a.frame.getWidth()-a.dp(28));
   panel.getWindow().setLayout(width,WindowManager.LayoutParams.WRAP_CONTENT);
   panel.getWindow().setDimAmount(.18f);
@@ -128,6 +131,7 @@ final class ModelPanel {
      list.scrollTo(0,Math.max(0,rows.getChildAt(i).getTop()-list.getHeight()/2+a.dp(24)));
    });
   }else list.setVisibility(View.GONE);
+  if(origin!=null)ActionSheet.position(a,panel.getWindow(),content,origin,.48f,false,400);
   ui.trail(model,open?"down":"right",GREY,14);
   model.setContentDescription(title(slug)+(open?"，收起模型列表":"，展开模型列表"));
  }

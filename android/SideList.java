@@ -61,7 +61,7 @@ final class SideList extends TabSwipe {
   LinearLayout bar=a.box(false);a.pad(bar,6,0);heading=a.ui.heading("会话",a.tablet.split()?19:22);a.one(heading);a.fill(bar,heading);
   if(a.tablet.split()){
    a.ui.trail(heading,"down",a.GREY,16);heading.setMinimumHeight(a.dp(44));heading.setGravity(Gravity.CENTER_VERTICAL);
-   heading.setTooltipText("会话视图");heading.setOnClickListener(v->chooseFilter());
+   heading.setTooltipText("会话视图");heading.setOnClickListener(v->a.ui.from(v,this::chooseFilter));
   }
   fold=a.button("",0,a.GREY,this::toggleAll);fold.setTextSize(13);a.pad(fold,9,0);
   fold.setVisibility(GONE);a.add(bar,fold,-2,44);a.space(bar,4);
@@ -228,7 +228,7 @@ final class SideList extends TabSwipe {
      else{close();if(a.tablet.active)a.tablet.focusEditor();}
     });
     a.tablet.row(line,o);
-    line.setOnLongClickListener(v->{a.ws.manage(o);return true;});
+    line.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.manage(o));return true;});
     a.add(box,line,-1,46);
    }
  }

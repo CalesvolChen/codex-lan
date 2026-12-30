@@ -395,7 +395,7 @@ final class Timeline {
      a.add(row,actions,-1,40);
     }
    }
-   row.setOnLongClickListener(v->{a.studio.actions(s,user,key);return true;});
+   row.setOnLongClickListener(v->{a.ui.from(v,()->a.studio.actions(s,user,key));return true;});
    if(m.optInt("total")>s.length())a.add(row,a.button("继续阅读长消息",a.LIGHT,a.GREEN,()->a.studio.more(m,s.length())),-1,46);
    if(user)a.media.attach(row,m,false,null);
    return group;
@@ -434,7 +434,7 @@ final class Timeline {
   QuotedText part=QuotedText.split(text);
   TextView t=a.txt(part.body,ReplyRow.font(a)+a.studio.scale,a.INK,true);
   ReplyRow.leading(a,t);t.setTextIsSelectable(true);
-  if(key>=0)t.setOnLongClickListener(v->{a.studio.actions(text,true,key);return true;});
+  if(key>=0)t.setOnLongClickListener(v->{a.ui.from(v,()->a.studio.actions(text,true,key));return true;});
   View bubble=t;
   if(!part.quote.isEmpty()){
    LinearLayout card=a.box(true);bubble=card;

@@ -9,6 +9,19 @@ import java.util.function.Consumer;
 import static lan.codex.mobile.Main.*;
 
 final class ActionSheet {
+ static void position(Main a,Window window,View box,android.graphics.Rect origin,float ratio,boolean tall,int maxWidth){
+  android.graphics.Rect frame=new android.graphics.Rect();a.frame.getWindowVisibleDisplayFrame(frame);
+  int pad=a.dp(8),gap=a.dp(6);
+  int width=Math.max(1,Math.min(frame.width()-2*pad,a.dp(maxWidth<=380?292:Math.min(maxWidth,368))));
+  int limit=Math.max(1,(int)(frame.height()*ratio));
+  box.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+    View.MeasureSpec.makeMeasureSpec(limit,tall?View.MeasureSpec.EXACTLY:View.MeasureSpec.AT_MOST));
+  PopupBounds bounds=new PopupBounds(frame.width(),frame.height(),origin.left-frame.left,origin.top-frame.top,
+    origin.right-frame.left,origin.bottom-frame.top,width,box.getMeasuredHeight(),pad,gap);
+  window.setGravity(Gravity.TOP|Gravity.LEFT);
+  WindowManager.LayoutParams p=window.getAttributes();
+  p.x=bounds.x;p.y=bounds.y;p.width=width;p.height=bounds.height;window.setAttributes(p);
+ }
  static void open(Studio s,String title,String[] names,Consumer<Integer> pick,String icons){
   open(s,title,names,pick,icons,null);
  }
@@ -18,7 +31,7 @@ final class ActionSheet {
   s.close();a.hide();Dialog d=s.sheet=new Dialog(a);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
   LinearLayout box=a.box(true);box.setBackground(a.bg(WHITE,26));a.pad(box,12,9);
   LinearLayout top=a.box(true);top.setGravity(Gravity.CENTER_HORIZONTAL);
-  if(!a.tablet.desktop()){View grip=new View(a);grip.setBackground(a.bg(ui.mix(WHITE,INK,.21f),3));a.add(top,grip,36,4);}
+  if(ui.origin==null&&!a.tablet.desktop()){View grip=new View(a);grip.setBackground(a.bg(ui.mix(WHITE,INK,.21f),3));a.add(top,grip,36,4);}
   a.gap(top,6);
   LinearLayout head=a.box(false);head.setPadding(a.dp(11),0,0,0);
   TextView label=ui.heading(title,18);label.setMaxLines(3);label.setEllipsize(android.text.TextUtils.TruncateAt.END);a.pad(label,0,10);a.fill(head,label);
@@ -60,7 +73,7 @@ final class ActionSheet {
     t.setCompoundDrawablesRelativeWithIntrinsicBounds(ui.projectIcon(Integer.parseInt(key.substring(8)),20),null,null,null);
     t.setCompoundDrawablePadding(a.dp(16));
    }else if(!key.isEmpty())ui.lead(t,key,destructive?color:key.equals("folder")?a.BLUE:INK,20,16);
-   t.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);d.dismiss();pick.accept(i);});
+   t.setOnClickListener(v->ui.from(v,()->{v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);d.dismiss();pick.accept(i);}));
    a.add(rows,t,-1,-2);
   }
   a.gap(rows,12);
@@ -73,6 +86,29 @@ final class ActionSheet {
   Ui ui=a.ui;
   d.setContentView(box);Window window=d.getWindow();
   if(!a.ws.get("lock").isEmpty())window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  if(ui.origin!=null){
+   window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+   window.setDimAmount(.08f);window.setWindowAnimations(0);d.setCanceledOnTouchOutside(outside);
+   android.graphics.Rect origin=ui.origin;
+   Runnable position=()->position(a,window,box,origin,ratio,tall,maxWidth);
+   position.run();d.show();ui.intro(box,0,window.getAttributes().y==0?0:4);
+   // Keep the popover attached when the keyboard opens or closes.
+   android.view.ViewTreeObserver.OnGlobalLayoutListener listener=new android.view.ViewTreeObserver.OnGlobalLayoutListener(){
+    final android.graphics.Rect last=new android.graphics.Rect(),now=new android.graphics.Rect();
+    public void onGlobalLayout(){
+     a.frame.getWindowVisibleDisplayFrame(now);
+     if(!now.equals(last)){last.set(now);position.run();}
+    }
+   };
+   a.frame.getViewTreeObserver().addOnGlobalLayoutListener(listener);
+   box.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+    public void onViewAttachedToWindow(View v){}
+    public void onViewDetachedFromWindow(View v){
+     a.frame.getViewTreeObserver().removeOnGlobalLayoutListener(listener);
+    }
+   });
+   return;
+  }
   boolean centered=a.tablet.desktop();
   window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));window.setGravity(centered?Gravity.CENTER:Gravity.BOTTOM);window.setDimAmount(dim);
   window.setWindowAnimations(0);d.setCanceledOnTouchOutside(outside);d.show();

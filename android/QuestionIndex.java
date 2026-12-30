@@ -75,7 +75,7 @@ final class QuestionIndex {
   TextView more=a.button("正在加载…",0,GREY,()->{});
   a.add(rows,more,-1,48);
   p.showList();
-  if(a.tablet.split()){
+  if(a.ui.origin==null&&a.tablet.split()){
    Window w=p.getWindow();w.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
    w.setLayout(Math.min(a.dp(394),a.frame.getWidth()/2),(int)(a.frame.getHeight()*.9f));
    w.setDimAmount(.15f);a.ui.intro(p.box,34,0);

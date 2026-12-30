@@ -22,13 +22,13 @@ final class Handoff {
    "unsupported".equals(issue)?"桌面输入框不兼容 · 查看诊断":"offline".equals(issue)?"桌面同步中断 · 查看诊断":"";
   if(label.isEmpty())return;
   a.status.setText(label);a.status.setTextColor(a.AMBER);a.ui.lead(a.status,"dot",a.AMBER,9,5);
-  a.status.setOnClickListener(v->{
+  a.status.setOnClickListener(v->a.ui.from(v,()->{
    if(!a.resumed||a.ws.locked||!id.equals(a.thread))return;
    if(pending)a.ws.recover(id);
    else if(conflict||"blocked".equals(issue))menu();
    else if(failed==a.version){persist(true);a.refresh();}
    else a.ws.info();
-  });
+  }));
  }
  void resetStatus(){
   issue="";failed=-1;

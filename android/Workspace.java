@@ -28,10 +28,10 @@ final class Workspace {
   api(route,b,ok,()->{});
  }
  void api(String route,JSONObject b,Consumer<JSONObject> ok,Runnable discarded){
-  Link l=a.link;int rev=a.version;
+  Link l=a.link;int rev=a.version;Rect origin=a.ui.origin;
   a.io.execute(()->{try{
    JSONObject r=l.post(route,b);
-   a.h.post(()->{if(rev==a.version&&a.resumed&&!locked)ok.accept(r);else discarded.run();});
+   a.h.post(()->{if(rev==a.version&&a.resumed&&!locked)a.ui.withOrigin(origin,()->ok.accept(r));else discarded.run();});
   }catch(Exception e){a.h.post(()->{discarded.run();if(rev==a.version)a.toast("HTTP412".equals(e.getMessage())?"当前桌面接口不可用，请核对版本或账号":"HTTP422".equals(e.getMessage())?"无法读取该文件或当前目录不是 Git 仓库根目录":"HTTP403".equals(e.getMessage())?"当前设备没有此权限，请在电脑托盘核对":"HTTP423".equals(e.getMessage())?"请先处理正在执行、等待回复或排队的任务":"HTTP409".equals(e.getMessage())?"状态已变化，请刷新":"未确认操作结果，请核对电脑端");});}});
  }
  void menu(String title,String[] names,Consumer<Integer> pick){

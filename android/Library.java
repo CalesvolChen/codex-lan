@@ -222,7 +222,7 @@ final class Library {
    if(chat){
     a.ui.lead(chip,"chat",INK,17,7);
     chip.setContentDescription("置顶会话 "+name);
-    chip.setOnLongClickListener(v->{a.ws.manage(p);return true;});
+    chip.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.manage(p));return true;});
    }else chip.setCompoundDrawablesRelativeWithIntrinsicBounds(a.ui.projectIcon(id.hashCode(),17),null,null,null);
    chip.setCompoundDrawablePadding(a.dp(7));chip.setTextSize(14);a.one(chip);chip.setMaxWidth(a.dp(172));a.pad(chip,14,0);
    a.add(rail,chip,-2,42);a.space(rail,8);
@@ -350,7 +350,7 @@ final class Library {
   if(!s.equals("idle"))row.addView(a.badge(s));else row.addView(a.txt(a.time(o),12,GREY,false));
   row.setMinimumHeight(a.dp(withProject?66:46));
   a.tablet.row(row,o);
-  row.setOnLongClickListener(v->{a.ws.manage(o);return true;});
+  row.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.manage(o));return true;});
   row.setOnClickListener(v->{a.returnY=a.scroll.getScrollY();a.projectName=o.optString("project");a.chat(o);});a.add(box,row,-1,-2);
  }
  static void markers(Main a,LinearLayout row,JSONObject o,boolean unread){

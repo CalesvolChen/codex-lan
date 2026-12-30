@@ -162,8 +162,8 @@ final class Board {
    });
   };
   card.setTooltipText("长按查看任务操作");
-  a.tablet.row(card,t);card.setOnContextClickListener(v->{actions.run();return true;});
-  card.setOnClickListener(v->open(t));card.setOnLongClickListener(v->{actions.run();return true;});
+  a.tablet.row(card,t);card.setOnContextClickListener(v->{a.ui.from(v,actions);return true;});
+  card.setOnClickListener(v->open(t));card.setOnLongClickListener(v->{a.ui.from(v,actions);return true;});
   a.add(root,card,-1,-2);
  }
  String size(long n){return android.text.format.Formatter.formatShortFileSize(a,n);}

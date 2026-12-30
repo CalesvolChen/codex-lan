@@ -72,7 +72,7 @@ public class Main extends Activity {
   if(bold)v.setTypeface(Typeface.create("sans-serif-medium",0));return v;
  }
  TextView button(String s,int bg,int color,Runnable r){
-  TextView v=txt(s,16,color,true);v.setGravity(17);v.setBackground(ui.touch(bg,24));v.setOnClickListener(x->{x.performHapticFeedback(1);r.run();});return v;
+  TextView v=txt(s,16,color,true);v.setGravity(17);v.setBackground(ui.touch(bg,24));v.setOnClickListener(x->{x.performHapticFeedback(1);ui.from(x,r);});return v;
  }
  EditText input(String hint){
   EditText e=new EditText(this);e.setBackground(null);e.setTextColor(INK);e.setHintTextColor(ui.hint);e.setTextSize(16);e.setHint(hint);e.setPadding(0,0,0,0);return e;
@@ -122,11 +122,11 @@ public class Main extends Activity {
    boolean draft=thread.startsWith("new:");
    ui.trail(t,"down",GREY,13);
    b.setTooltipText(draft?"选择项目":"查看会话信息");
-   b.setOnClickListener(v->{if(sending&&!transit.active.isEmpty())transit.show();else if(draft)Composer.pick(this);else ws.conversationInfo();});
+   b.setOnClickListener(v->ui.from(v,()->{if(sending&&!transit.active.isEmpty())transit.show();else if(draft)Composer.pick(this);else ws.conversationInfo();}));
    if(mobile.wide()&&!tablet.split())add(bar,ui.action("columns","调整分栏",23,INK,mobile::layout),46,48);
    if(sidebar==null&&!thread.startsWith("new:"))add(bar,ui.action("compose","新对话",22,INK,()->Composer.fromConversation(this)),44,48);
   }else{
-   b.setOnClickListener(v->ws.computers());
+   b.setOnClickListener(v->ui.from(v,ws::computers));
    b.setTooltipText("已配对电脑");
    add(bar,new QuotaBadge(this,true),-2,48);space(bar,3);
   }
