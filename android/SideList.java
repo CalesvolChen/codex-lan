@@ -205,7 +205,8 @@ final class SideList extends TabSwipe {
   }
   if(filtered()){
    projects.clear();updateFoldButton();
-   flat.sort((x,y)->Long.compare(y.optLong("updated"),x.optLong("updated")));
+   flat.sort(view.equals("recent")?Library.RECENT_ORDER:
+     (x,y)->Long.compare(y.optLong("updated"),x.optLong("updated")));
    threads(rows,flat);
    if(flat.isEmpty())a.add(rows,a.ui.center("暂无匹配会话",14,a.GREY),-1,74);
    return;

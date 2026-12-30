@@ -78,15 +78,21 @@ export function liveState(ids){
  }
  return last;
 }
+export function recentMessageTime(d){
+ const read=d.prepare("SELECT created_at_ms FROM thread_items WHERE thread_id=? AND item_type='userMessage' ORDER BY rollout_ordinal DESC LIMIT 1");
+ return id=>read.get(id)?.created_at_ms??0;
+}
 export async function overview(db,threads,projects=[],answered){
  const group=groups(db);
  const live=await liveState(threads.filter(t=>!t.archived).map(t=>t.id));
  const data=db('thread_history_1',d=>{
   const read=d.prepare('SELECT turn_id AS turn,status,started_at AS started,duration_ms AS durationMs,completed_at AS finished FROM thread_turns WHERE thread_id=? ORDER BY rollout_ordinal DESC LIMIT 1');
   const step=d.prepare("SELECT item_type AS step,created_at_ms AS progressAt FROM thread_items WHERE thread_id=? AND turn_id=? ORDER BY rollout_ordinal DESC LIMIT 1");
+  const lastUser=recentMessageTime(d);
   return threads.map(t=>{
    const meta=read.get(t.id)||{turn:'',status:'unknown'};
    if(meta.status==="inProgress")Object.assign(meta,step.get(t.id,meta.turn));
+   meta.lastUserAt=lastUser(t.id);
    const current={...meta,id:t.id};
    return {id:t.id,archived:!!t.archived,title:t.title?.slice(0,100)||'未命名对话',...group(t),effort:t.reasoning_effort,model:t.model||'',updated:t.updated_at,...meta,
     activity:t.archived?'idle':displayActivity(d,current,withQuestion(d,current,activity(current,live),answered))};

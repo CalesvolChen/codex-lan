@@ -176,7 +176,7 @@ final class Library {
   canFold=!filtered&&!map.isEmpty();
   }
   if(recent){
-   flat.sort((x,y)->Long.compare(y.optLong("updated"),x.optLong("updated")));
+   flat.sort(RECENT_ORDER);
    for(JSONObject o:flat)addThread(body,o,true);
   }else{
    List<List<JSONObject>> groups=new ArrayList<>(map.values());
@@ -196,6 +196,10 @@ final class Library {
   }
   a.gap(body,76); // Scroll the last row fully above the floating button.
  }
+ // Older servers only expose turn start. Never break ties with live activity.
+ static final Comparator<JSONObject> RECENT_ORDER=Comparator
+   .comparingLong((JSONObject t)->t.optLong("lastUserAt",TaskFeed.millis(t.optLong("started"))))
+   .reversed().thenComparing(t->t.optString("id"));
  static Comparator<JSONObject> threadOrder(Main a){
   return Comparator.comparingInt((JSONObject o)->o.optBoolean("pin")?o.optInt("threadPinOrder",-1):Integer.MAX_VALUE)
    .thenComparingInt(o->a.priority(a.state(o)));
