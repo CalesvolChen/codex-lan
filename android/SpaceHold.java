@@ -59,10 +59,7 @@ final class SpaceHold {
  }
  void space(){
   a.h.removeCallbacks(begin);pending=false;
-  if(observing){
-   if(imeSpace()&&field==a.editor)a.composer.acceptPrediction();
-   return;
-  }
+  if(observing)return;
   if(!focused||field!=a.editor||!eligible()||!field.hasFocus())return;
   int i=field.getSelectionStart(),j=field.getSelectionEnd();
   if(i>=0&&j>=0)field.getText().replace(Math.min(i,j),Math.max(i,j)," ");

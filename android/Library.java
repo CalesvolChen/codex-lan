@@ -26,7 +26,9 @@ final class Library {
   boolean wide=a.tablet.landscape()&&a.getResources().getConfiguration().fontScale<=1.2f;
   LinearLayout search=ui.search(e,()->{e.setText("");a.hide();});
   if(!wide){a.add(controls,search,-1,46);a.gap(controls,7);}
-  LinearLayout section=a.box(false);tabs=a.box(false);section.addView(tabs);a.fill(section,new Space(a));
+  LinearLayout section=a.box(false);TabSwipe strip=new TabSwipe(a);tabs=strip;
+  strip.pages(3,()->pager!=null&&pager.animation==null&&a.ws.folder.isEmpty()?page:-1,i->pager.settle(i),null);
+  section.addView(tabs);a.fill(section,new Space(a));
   fold=a.button("",0,GREY,a::toggleAll);fold.setTextSize(13);a.add(section,fold,-2,44);
   taskOptions=ui.action("tools","任务选项",20,INK,a.board::options);a.add(section,taskOptions,44,44);
   TextView create=a.button("新对话",INK,WHITE,()->Composer.projects(a));

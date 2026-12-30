@@ -40,10 +40,12 @@ final class TaskCenter extends BaseAdapter {
    });
    a.one(t);t.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);t.setMinHeight(a.dp(44));a.fill(filters,t);
   }
-  panel.box.addView(filters,ui.inset(-2,6,3));panel.box.addView(message);
+  TabSwipe pages=new TabSwipe(a);pages.setOrientation(LinearLayout.VERTICAL);
+  pages.pages(tabs.length,()->selected,i->tabs[i].performClick(),list);
+  pages.addView(filters,ui.inset(-2,6,3));pages.addView(message);
   list.setDivider(null);list.setSelector(android.R.color.transparent);list.setVerticalScrollBarEnabled(false);
   list.setPadding(0,0,0,a.dp(12));list.setClipToPadding(false);list.setAdapter(this);
-  a.fill(panel.box,list);
+  a.fill(pages,list);a.fill(panel.box,pages);
   panel.setOnDismissListener(d->{a.h.removeCallbacks(tick);if(studio.sheet==panel)studio.sheet=null;});
   lastHome=a.list;setTasks(lastHome);panel.showList();load(false);
   a.h.postDelayed(tick,1000);

@@ -5,7 +5,7 @@ import android.text.*;
 import org.json.*;
 import java.util.*;
 
-final class SideList extends LinearLayout {
+final class SideList extends TabSwipe {
  final Main a;
  final LinearLayout rows;
  final EditText search;
@@ -90,6 +90,10 @@ final class SideList extends LinearLayout {
   footer.addView(home,new LinearLayout.LayoutParams(0,-1,1));
   View divider=new View(a);divider.setBackgroundColor(a.ui.line);a.add(footer,divider,1,22);
   a.add(footer,new QuotaBadge(a),-2,-1);
+  if(all!=null){
+   List<String> kinds=Arrays.asList("","recent","tasks");
+   pages(kinds.size(),()->kinds.indexOf(view),i->filter(kinds.get(i)),sc);
+  }
   search.addTextChangedListener(new TextWatcher(){
    public void beforeTextChanged(CharSequence s,int a,int b,int c){}
    public void onTextChanged(CharSequence s,int a,int b,int c){}

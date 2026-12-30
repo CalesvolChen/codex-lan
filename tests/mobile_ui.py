@@ -11,6 +11,7 @@ parser.add_argument("--serial", required=True)
 parser.add_argument("--model", required=True)
 parser.add_argument("--layout", choices=["phone", "tablet"], required=True)
 parser.add_argument("--cycle", action="store_true", help="Visit tabs and restore initial selection")
+parser.add_argument("--swipe", action="store_true", help="Swipe across the tab strip and list in both directions")
 args = parser.parse_args()
 
 
@@ -96,3 +97,28 @@ if args.cycle:
         print("PASS", args.layout, title)
 else:
     print("PASS", args.layout, "layout")
+
+if args.swipe:
+    require(original, "Cannot identify active tab")
+    titles = list(tabs)
+    origin = titles.index(original)
+    index = origin
+    for target in (0, 1, 2, 1, 0, origin):
+        while index != target:
+            step = 1 if target > index else -1
+            header = min(index, index + step) == 0
+            x, top, r, bottom = tabs[titles[0]]
+            left = (x + r) // 2
+            right = sum(tabs[titles[-1]][::2]) // 2
+            y = (top + bottom) // 2 if header else bottom + 5 * (bottom - top)
+            if args.layout == "phone" and not header:
+                right = compose[2] + 50
+            start, end = (right, left) if step > 0 else (left, right)
+            foreground()
+            adb("shell", "input", "swipe", str(start), str(y), str(end), str(y), "280")
+            time.sleep(.65)
+            tabs, active, options, current = inspect()
+            index += step
+            require(active == titles[index] and options == (index == 2), "Wrong tab after swipe")
+            require(current == compose, "Compose shifted")
+            print("PASS", args.layout, "strip" if header else "body", active)

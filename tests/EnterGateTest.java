@@ -20,6 +20,18 @@ public final class EnterGateTest {
   check(!gate.accept(6,8,false)); // same press replayed
   gate.observe(7,8,false);
   check(gate.accept(7,8,false));
-  System.out.println("PASS 9 Enter / IME cases");
+  gate.observe(100,8,false);
+  gate.invalidate();
+  check(!gate.forwarded(110,false));
+  gate.observe(200,8,false);
+  check(gate.forwarded(210,false));
+  check(!gate.forwarded(211,false));
+  gate.observe(300,8,false);
+  check(!gate.forwarded(900,false));
+  gate.observe(1000,8,true);
+  check(!gate.forwarded(1010,false));
+  gate.observe(2000,8,false);
+  check(!gate.forwarded(1999,false));
+  System.out.println("PASS 15 Enter / IME cases");
  }
 }

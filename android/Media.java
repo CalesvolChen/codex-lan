@@ -28,9 +28,10 @@ final class Media {
    // The IME owns the first pass, even when it keeps pinyin in a separate window.
    @Override public boolean onKeyPreIme(int key,KeyEvent e){
     if(a.editor==this&&a.tablet.tablet&&a.tablet.spaceHold.beforeIme(e))return true;
+    if(key==KeyEvent.KEYCODE_TAB&&a.editor==this&&a.tablet.predictionKey(e))return true;
     if((key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER)&&a.editor==this
-      &&a.tablet.active&&a.tablet.connected&&(e.getFlags()&KeyEvent.FLAG_SOFT_KEYBOARD)==0){
-     if(!e.hasNoModifiers())return a.tablet.dispatch(e)||super.onKeyPreIme(key,e);
+      &&a.tablet.active&&a.tablet.connected&&e.getDeviceId()!=KeyCharacterMap.VIRTUAL_KEYBOARD&&(e.getFlags()&KeyEvent.FLAG_SOFT_KEYBOARD)==0){
+     if(!e.hasNoModifiers()){a.tablet.enter.invalidate();return a.tablet.dispatch(e)||super.onKeyPreIme(key,e);}
      if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0)
       a.tablet.enter.observe(e.getDownTime(),e.getDeviceId(),android.view.inputmethod.BaseInputConnection.getComposingSpanStart(getText())>=0);
     }

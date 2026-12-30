@@ -68,6 +68,7 @@ final class Composer {
  }
  boolean insertingPrediction;
  void acceptPrediction(){
+  if(a.tablet.active&&a.tablet.connected)return;
   Editable s=a.editor.getText();
   if(" ".contentEquals(s)&&!prediction.isEmpty()&&files.isEmpty()){
    fillPrediction(s);
@@ -80,7 +81,7 @@ final class Composer {
   hint();
  }
  String predictionKeys(){
-  return a.tablet.tablet&&a.tablet.connected&&a.tablet.active?"空格编辑 · 回车发送":"空格";
+  return a.tablet.tablet&&a.tablet.connected&&a.tablet.active?"Tab 编辑 · 回车发送":"空格";
  }
  // One full-width editor above a fixed bottom toolbar. Keep its IME connection intact.
  void layoutDock(){

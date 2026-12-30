@@ -140,11 +140,11 @@ final class Tablet implements InputManager.InputDeviceListener {
   a.gap(body,16);a.line(body);a.gap(body,12);
   body.addView(a.ui.heading("键盘模式快捷键",16));a.gap(body,5);
   String[][] keys={{"切换会话","Ctrl + P"},{"新对话","Ctrl + N"},{"聚焦输入框","Ctrl + L"},
-    {"实体键盘发送","Enter"},{"换行","Ctrl / Shift + Enter"},{"按住说话，松开识别","长按空格"},{"取消听写","Esc"},{"搜索正文","Ctrl + F"},{"快捷指令","Ctrl + K"},
+    {"应用预测","Tab"},{"实体键盘发送","Enter"},{"换行","Ctrl / Shift + Enter"},{"按住说话，松开识别","长按空格"},{"取消听写","Esc"},{"搜索正文","Ctrl + F"},{"快捷指令","Ctrl + K"},
     {"聚焦会话搜索","Ctrl + B"},{"显示或收起本轮详情","Ctrl + Shift + B"},
     {"翻阅消息","PgUp / PgDn"},{"回到最新消息","Ctrl + End"},{"切换模式与快捷键","Ctrl + /"}};
   for(String[] pair:keys){
-   if((!connected||!active)&&(pair[1].equals("长按空格")||pair[0].equals("取消听写")))continue;
+   if((!connected||!active)&&(pair[1].equals("Tab")||pair[1].equals("长按空格")||pair[0].equals("取消听写")))continue;
    LinearLayout line=a.box(false);a.fill(line,a.txt(pair[0],14,INK,false));
    TextView key=a.txt(pair[1],13,GREY,true);key.setBackground(a.ui.border(a.ui.soft,a.ui.line,7));a.pad(key,9,3);
    line.addView(key);a.add(body,line,-1,32);
@@ -153,9 +153,21 @@ final class Tablet implements InputManager.InputDeviceListener {
   p.showBody(body,true);
  }
  void cancelVoice(){
-  enter.invalidate();
+  enter.invalidate();tabHeld=false;
   spaceHold.clear();
   if(a.dictation!=null&&a.dictation.keyboard)a.dictation.cancel();
+ }
+ boolean tabHeld;
+ boolean predictionKey(KeyEvent e){
+  if(e.getKeyCode()!=KEYCODE_TAB||!active||!connected||!e.hasNoModifiers()||a.ws.locked||!a.resumed
+     ||!a.hasWindowFocus()||a.editor==null||!a.editor.hasFocus()||a.composer==null)return false;
+  if(e.getAction()==ACTION_UP){boolean held=tabHeld;tabHeld=false;return held;}
+  if(e.getRepeatCount()!=0)return tabHeld;
+  tabHeld=false;
+  if(e.getAction()!=ACTION_DOWN||e.isCanceled()||a.editor.length()!=0
+     ||BaseInputConnection.getComposingSpanStart(a.editor.getText())>=0)return false;
+  a.composer.fillVisiblePrediction();
+  return tabHeld=a.editor.length()>0;
  }
  boolean voiceKey(KeyEvent e){return tablet&&spaceHold.handle(e);}
  boolean dispatch(KeyEvent e){
@@ -166,13 +178,19 @@ final class Tablet implements InputManager.InputDeviceListener {
   int k=e.getKeyCode();
   if(e.hasModifiers(META_CTRL_ON)&&k==KEYCODE_SLASH){if(fire)show();return true;}
   if(!active)return false;
+  if(chat&&k==KEYCODE_TAB)return predictionKey(e);
   if(chat&&a.editor.hasFocus()&&(k==KEYCODE_ENTER||k==KEYCODE_NUMPAD_ENTER)){
    boolean newline=e.hasModifiers(META_CTRL_ON)||e.hasModifiers(META_SHIFT_ON);
-   if(!newline&&(!connected||!e.hasNoModifiers()||(e.getFlags()&FLAG_SOFT_KEYBOARD)!=0))return false;
+   if(!newline&&(!connected||!e.hasNoModifiers()))return false;
    boolean composing=BaseInputConnection.getComposingSpanStart(a.editor.getText())>=0;
-   if(!newline&&fire){
-    if(e.getDeviceId()==KeyCharacterMap.VIRTUAL_KEYBOARD||!e.isFromSource(InputDevice.SOURCE_KEYBOARD))return false;
-    if(!enter.accept(e.getDownTime(),e.getDeviceId(),composing))return true;
+   boolean virtual=e.getDeviceId()==KeyCharacterMap.VIRTUAL_KEYBOARD||(e.getFlags()&FLAG_SOFT_KEYBOARD)!=0;
+   if(!newline){
+    if(virtual){
+     if(!fire||!enter.forwarded(e.getEventTime(),composing))return false;
+    }else{
+     if(!e.isFromSource(InputDevice.SOURCE_KEYBOARD))return false;
+     if(fire&&!enter.accept(e.getDownTime(),e.getDeviceId(),composing))return true;
+    }
    }
    if(composing)return false;
    if(fire){
@@ -180,8 +198,7 @@ final class Tablet implements InputManager.InputDeviceListener {
      int x=a.editor.getSelectionStart(),y=a.editor.getSelectionEnd();
      if(x>=0&&y>=0)a.editor.getText().replace(Math.min(x,y),Math.max(x,y),"\n");
     }else{
-     if(e.isFromSource(InputDevice.SOURCE_KEYBOARD)&&e.getDeviceId()!=KeyCharacterMap.VIRTUAL_KEYBOARD
-        &&a.composer!=null&&a.editor.length()==0&&physical())a.composer.fillVisiblePrediction();
+     if(a.composer!=null&&a.editor.length()==0&&physical())a.composer.fillVisiblePrediction();
      submit();
     }
    }

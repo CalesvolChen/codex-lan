@@ -46,11 +46,12 @@ final class Transit {
   }
  }
  void show(){
-  LinearLayout body=a.box(true);
+  TabSwipe body=new TabSwipe(a);body.setOrientation(LinearLayout.VERTICAL);
   LinearLayout filters=a.box(false);a.add(body,filters,-1,44);
   String[] names={"全部","上传","下载","已完成","中断"};
+  body.pages(names.length,()->filter,i->{filter=i;show();},null);
   for(int n=0;n<names.length;n++){
-   int k=n;TextView tab=a.button(names[k],k==filter?a.LIGHT:0,k==filter?a.INK:a.GREY,()->{filter=k;show();});tab.setTextSize(13);a.fill(filters,tab);
+   int k=n;TextView tab=a.button(names[k],k==filter?a.LIGHT:0,k==filter?a.INK:a.GREY,()->{filter=k;show();});tab.setSelected(k==filter);tab.setTextSize(13);tab.setMinHeight(a.dp(44));a.fill(filters,tab);
   }
   a.add(body,a.button("批量续传与缓存管理",a.LIGHT,a.INK,a.media::batchTools),-1,46);
   JSONArray history=a.ws.array("transit");int count=0;
