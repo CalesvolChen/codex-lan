@@ -191,7 +191,8 @@ final class Studio {
    if(i==0)a.submit();if(i==1)enqueue();if(i==2){a.save();ack("已保存当前草稿");}
   });
  }
- void enqueue(){
+ void enqueue(){enqueue(null);}
+ void enqueue(ContentPane queue){
   if(a.sending||a.composer.queueing||a.mobile.readonly)return;
   if(a.editor.getText().toString().matches("(?s).*【(技能|插件)·.*")){a.toast("技能和插件引用请直接发送");return;}
   if(!a.composer.files.isEmpty()){a.toast("自动队列只支持文字，请立即追加附件");return;}
@@ -201,41 +202,44 @@ final class Studio {
   Composer composer=a.composer;composer.queueing=true;composer.state();
   Runnable done=()->{composer.queueing=false;composer.state();};
   w.api("/queue",obj("id",id),d->w.api("/queue",obj("id",id,"turn",turn,"op","add","request",request,"revision",d.optInt("revision"),"text",s,"model",w.get("model"+id),"fast","1".equals(w.get("fast"+id)),"effort",w.get("effort"+id)),r->{
-   done.run();if(draft.equals(a.editor.getText().toString())){a.editor.setText("");quote("");a.save();}ack("电脑已接收 · 排队 "+r.optJSONArray("items").length()+" 项");a.refresh();
+   done.run();if(queue!=null&&queue.live())jobs(queue,r);if(draft.equals(a.editor.getText().toString())){a.editor.setText("");quote("");a.save();}ack("电脑已接收 · 排队 "+r.optJSONArray("items").length()+" 项");a.refresh();
   },done),done);
  }
- void jobs(){w.api("/queue",obj("id",a.thread),this::jobs);}
- void jobs(JSONObject data){
+ void jobs(){
+  ContentPane pane=new ContentPane(a,"电脑队列");
+  w.api("/queue",obj("id",a.thread),r->jobs(pane,r),pane::failed);
+ }
+ void jobs(ContentPane pane,JSONObject data){
+  if(!pane.live())return;
   JSONArray arr=data.optJSONArray("items");boolean paused=data.optBoolean("paused");
   ArrayList<String> names=new ArrayList<>();names.add(paused?"核对记录并恢复队列":"暂停队列");names.add("将输入框文字加入队列");names.add("本机草稿箱");
   for(int i=0;i<arr.length();i++)names.add((i+1)+"   "+arr.optJSONObject(i).optString("text"));
-  menu("电脑队列 · "+arr.length()+" 项  "+(arr.length()>1?"长按拖动排序 ":"")+data.optString("reason"),names.toArray(new String[0]),i->{
-   if(i==0){if(arr.length()==0){a.toast("队列为空");return;}if(paused)w.confirm("请确认上轮记录。恢复后若任务已结束，队首会立即发送。",()->job(data,"resume","",0,""));else job(data,"pause","",0,"");return;}
-   if(i==1){enqueue();return;}if(i==2){w.queue();return;}
+  pane.rows("电脑队列 · "+arr.length()+" 项  "+(arr.length()>1?"长按拖动排序 ":"")+data.optString("reason"),names.toArray(new String[0]),false,i->{
+   if(i==0){if(arr.length()==0){a.toast("队列为空");return;}if(paused)w.confirm("请确认上轮记录。恢复后若任务已结束，队首会立即发送。",()->job(pane,data,"resume","",0,""));else job(pane,data,"pause","",0,"");return;}
+   if(i==1){enqueue(pane);return;}if(i==2){w.queue();return;}
    int pos=i-3;JSONObject entry=arr.optJSONObject(pos);String key=entry.optString("key");
-   menu("排队消息 "+(pos+1),new String[]{"修改","置顶","上移","下移","移除"},j->{
-    if(j==0)w.input("编辑待发文字",entry.optString("text"),s->job(data,"edit",key,pos,s));
-    else job(data,j==4?"drop":"move",key,j==1?0:Math.min(arr.length()-1,Math.max(0,pos+(j==2?-1:1))),"");
+   ContentPane.options(pane.page.rows.getChildAt(i),new String[]{"修改","置顶","上移","下移","移除"},j->{
+    if(j==0)w.input("编辑待发文字",entry.optString("text"),s->job(pane,data,"edit",key,pos,s));
+    else job(pane,data,j==4?"drop":"move",key,j==1?0:Math.min(arr.length()-1,Math.max(0,pos+(j==2?-1:1))),"");
    });
   });
   if(arr.length()>1&&sheet!=null&&sheet.isShowing()){
-   Dialog dialog=sheet;
    for(int j=0;j<arr.length();j++){
-    int dest=j;View row=choices.getChildAt(j+3);if(row==null)continue;
+    int dest=j;View row=pane.page.rows.getChildAt(j+3);if(row==null)continue;
     row.setOnLongClickListener(v->v.startDragAndDrop(ClipData.newPlainText("Queue",""),new View.DragShadowBuilder(v),dest,0));
     row.setOnDragListener((v,e)->{
      if(!(e.getLocalState() instanceof Integer))return false;
      if(e.getAction()==DragEvent.ACTION_DRAG_ENTERED)v.setAlpha(.45f);
      if(e.getAction()==DragEvent.ACTION_DRAG_EXITED||e.getAction()==DragEvent.ACTION_DRAG_ENDED)v.setAlpha(1);
      if(e.getAction()==DragEvent.ACTION_DROP){
-      int from=(Integer)e.getLocalState();if(from!=dest){dialog.dismiss();job(data,"move",arr.optJSONObject(from).optString("key"),dest,"");}
+      int from=(Integer)e.getLocalState();if(from!=dest){job(pane,data,"move",arr.optJSONObject(from).optString("key"),dest,"");}
      }return true;
     });
    }
   }
  }
- void job(JSONObject data,String op,String key,int index,String text){
-  w.api("/queue",obj("id",a.thread,"turn",a.turn,"op",op,"key",key,"index",index,"text",text,"revision",data.optInt("revision")),this::jobs);
+ void job(ContentPane pane,JSONObject data,String op,String key,int index,String text){
+  w.api("/queue",obj("id",a.thread,"turn",a.turn,"op",op,"key",key,"index",index,"text",text,"revision",data.optInt("revision")),r->jobs(pane,r));
  }
  void execution(){
   boolean running="running".equals(a.activity);
@@ -252,14 +256,17 @@ final class Studio {
    });
  }
  void timeline(long before){
+  timeline(new ContentPane(a,"执行时间线"),before);
+ }
+ void timeline(ContentPane pane,long before){
   w.api("/tasks",obj("id",a.thread,"before",before),r->{
    JSONArray rows=r.optJSONArray("steps");ArrayList<String> names=new ArrayList<>();names.add("刷新最新进度");
    for(int i=0;i<rows.length();i++){JSONObject x=rows.optJSONObject(i);names.add(summary(x));}
    if(rows.length()==30)names.add("更早步骤");
-   menu("执行时间线 · 累计 "+r.optLong("tokens")+" tokens",names.toArray(new String[0]),i->{
-    if(i==0)timeline(0);else if(i>rows.length())timeline(rows.optJSONObject(29).optLong("pos"));else step(rows.optJSONObject(i-1),0);
+   pane.rows("执行时间线 · 累计 "+r.optLong("tokens")+" tokens",names.toArray(new String[0]),false,i->{
+    if(i==0)timeline(pane,0);else if(i>rows.length())timeline(rows.optJSONObject(29).optLong("pos"));else step(rows.optJSONObject(i-1),0);
    });
-  });
+  },pane::failed);
  }
  void step(JSONObject x,int offset){
   boolean command="commandExecution".equals(x.optString("type"));
@@ -270,7 +277,7 @@ final class Studio {
  void tools(){
   boolean fresh=a.thread.startsWith("new:");
   Menu items=new Menu(this,"工具");
-  if(!fresh)items.add("folder","引用项目文件",a.files::find).add("file","会话文件",a.mobile::files);
+  if(!fresh)items.add("folder","引用项目文件",a.files::find).add("file>","会话文件",a.mobile::files);
   items.add("clock","草稿历史",a.handoff::menu).add("tools>","快捷指令",a.mobile::commands);
   if(a.files.shared!=null)items.add("share","接收的分享",a.files::applyShare);
   items.show();

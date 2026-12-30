@@ -269,24 +269,23 @@ final class Mobile {
      });
  }
  void catalog(boolean skills){
+  ContentPane pane=new ContentPane(a,skills?"技能":"插件");
   w.api("/inventory",obj("id",a.thread),r->{
    ArrayList<JSONObject> refs=new ArrayList<>();JSONArray rows=r.optJSONArray("rows");
    for(int i=0;i<rows.length();i++){JSONObject x=rows.optJSONObject(i);if(x.optString("type").equals(skills?"skill":"plugin"))refs.add(x);}
    refs.sort(Comparator.comparing(o->o.optString("name")));
-   chooseRef(skills,refs,"",r.optBoolean("native"));
-  });
- }
- void chooseRef(boolean skill,ArrayList<JSONObject> refs,String q,boolean live){
-  ArrayList<String> labels=new ArrayList<>();ArrayList<JSONObject> matched=new ArrayList<>();labels.add("搜索名称和简介");
-  for(JSONObject x:refs){
-   String desc=x.optString("description"),name=x.optString("name");if(!(name+" "+desc).toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT)))continue;
-   matched.add(x);labels.add(name+(skill?desc.isEmpty()?"":"\n"+desc.substring(0,Math.min(96,desc.length())):!live?" · 缓存":x.optBoolean("enabled")?" · 已启用":" · 未启用"));
-  }
-  w.menu((live?"桌面可用清单":"本机缓存 · 仅引用名称")+" · "+matched.size()+" 项",labels.toArray(new String[0]),i->{
-   if(i==0){w.input("搜索",q,s->chooseRef(skill,refs,s,live));return;}
-   JSONObject x=matched.get(i-1);String name=x.optString("name");if(live&&!skill&&!x.optBoolean("enabled")){a.toast("请先在电脑端启用插件");return;}
-   w.insert(live?"【"+(skill?"技能":"插件")+"·"+name+"】 ":skill?"$"+name+" ":"请在可用时使用插件 "+name+" ");
-  });
+   boolean live=r.optBoolean("native");
+   String[] labels=new String[refs.size()];
+   for(int i=0;i<refs.size();i++){
+    JSONObject x=refs.get(i);String desc=x.optString("description");
+    labels[i]=x.optString("name")+(skills?desc.isEmpty()?"":"\n"+desc:!live?" · 缓存":x.optBoolean("enabled")?" · 已启用":" · 未启用");
+   }
+   pane.rows((skills?"技能":"插件")+(live?"":" · 本机缓存，仅引用名称")+" · "+refs.size()+" 项",labels,true,i->{
+    JSONObject x=refs.get(i);String name=x.optString("name");
+    if(live&&!skills&&!x.optBoolean("enabled")){a.toast("请先在电脑端启用插件");return;}
+    pane.win.dismiss();w.insert(live?"【"+(skills?"技能":"插件")+"·"+name+"】 ":skills?"$"+name+" ":"请在可用时使用插件 "+name+" ");
+   });
+  },pane::failed);
  }
  void modes(){
   w.api("/modes",obj("id",a.thread),r->{
@@ -320,35 +319,7 @@ final class Mobile {
    });
   });
  }
- void files(){
-  a.studio.menu("会话文件","file image play folder |folder share",new String[]{"全部附件","图片","视频","其他文件","项目文件树","传输中心"},i->{
-   if(i==5)a.transit.show();
-   else if(i==4)a.files.browse("tree","","",false,0);
-   else listFiles(i,0,"");
-  });
- }
- void listFiles(int kind,int offset,String q){
-  w.api("/files",obj("id",a.thread,"scope","thread","offset",offset),r->{
-   JSONArray rows=r.optJSONArray("rows");ArrayList<String> names=new ArrayList<>();ArrayList<JSONObject> refs=new ArrayList<>();
-   names.add("搜索文件名  "+q);names.add("批量缓存本页匹配文件");
-   String images="png|jpg|gif|webp|jpeg|heic|avif|bmp",videos="mp4|mov|m4v|webm|mkv|avi";
-   String[] patterns={".*",images,videos,"(?!(?:"+images+"|"+videos+")$).*"};
-   for(int i=0;i<rows.length();i++){JSONObject x=rows.optJSONObject(i);String name=x.optString("name").toLowerCase(Locale.ROOT);
-    if(!name.contains(q.toLowerCase(Locale.ROOT))||!name.substring(name.lastIndexOf('.')+1).matches(patterns[kind]))continue;
-    names.add(x.optString("name")+"\n"+android.text.format.Formatter.formatShortFileSize(a,x.optLong("size"))+" · "+android.text.format.DateFormat.format("MM-dd HH:mm",x.optLong("time"))+" · "+x.optString("title"));refs.add(x);}
-   if(r.optInt("next")>0)names.add("更早的文件");
-   w.menu("文件中心 · 本页 "+refs.size()+" 项",names.toArray(new String[0]),i->{
-    if(i==0){w.input("文件名",q,s->listFiles(kind,0,s));return;}
-    if(i==1){a.media.batch(refs);return;}
-    if(i>=refs.size()+2){listFiles(kind,r.optInt("next"),q);return;}
-    JSONObject f=refs.get(i-2);String name=f.optString("name");
-    w.menu(name,new String[]{"预览或另存","保存到手机","打开来源会话"},j->{
-     if(j==2){w.open(obj("id",f.optString("id"),"title",f.optString("title"),"project",a.projectName));a.timeline.explicitJump=true;w.target=f.optLong("pos");return;}
-     a.media.fetch("/media",f,name,j==0);
-    });
-   });
-  });
- }
+ void files(){new FileBrowser(a,false);}
  void git(){
   w.api("/review",obj("id",a.thread,"op","git"),r->a.files.document("Git · "+r.optString("branch"),"分支\n"+r.optString("refs")+"\n工作树\n"+r.optString("trees")+"\n\n最近提交\n"+r.optString("log"),false,null));
  }

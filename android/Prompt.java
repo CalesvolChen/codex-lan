@@ -44,7 +44,14 @@ final class Prompt {
  Panel show(){return show(a.ui.origin!=null);}
  Panel show(boolean dismissOnOutside){
   if(a.isFinishing()||a.isDestroyed()||a.ws.locked)return null;
-  a.studio.close();Panel panel=new Panel(a,title);a.studio.sheet=panel;
+  MenuWindow host=a.studio.sheet instanceof MenuWindow?(MenuWindow)a.studio.sheet:null;
+  boolean nested=host!=null&&host.wide();
+  if(!nested)a.studio.close();
+  Panel panel=new Panel(a,title);
+  if(nested){
+   if(host.child!=null)host.child.dismiss();
+   host.child=panel;
+  }else a.studio.sheet=panel;
   boolean compact=content==null&&message.length()<180;
   panel.box.setBackground(a.bg(a.ui.panel,23));
   LinearLayout b=a.box(true);
@@ -77,6 +84,6 @@ final class Prompt {
   panel.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
   boolean actionsOnly=title.isEmpty()&&content==null&&message.length()==0;
   if(actionsOnly)a.pad(panel.box,8,7);
-  panel.showBody(b,dismissOnOutside,actionsOnly?212:compact?380:520,.16f);return panel;
+  panel.showBody(b,dismissOnOutside,actionsOnly?212:compact?380:520,nested?0f:.16f);return panel;
  }
 }

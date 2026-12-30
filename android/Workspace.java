@@ -363,6 +363,7 @@ final class Workspace {
   new SearchPanel(a,id).show();
  }
  void find(JSONObject b){
+  ContentPane pane=new ContentPane(a,"搜索结果");
   api("/find",b,r->{
    JSONArray arr=r.optJSONArray("matches");JSONObject next=r.optJSONObject("next");
    boolean directory=b.optBoolean("directory");
@@ -375,14 +376,14 @@ final class Workspace {
    }
    if(next!=null)names[arr.length()]=directory?"更早的问题":"继续搜索更早消息";
    String title=directory?"问题目录":b.optString("query");
-   menu(names.length==0?"没有匹配的消息":title,names,i->{
+   pane.rows(names.length==0?"没有匹配的消息":title,names,false,i->{
     if(i==arr.length()){
      try{b.put("index",next.optInt("index")).put("cursor",next.optString("cursor")).put("before",next.optLong("before"));}catch(JSONException ignored){return;}
      find(b);return;
     }
-    a.studio.hit(arr,i,b.optString("query"));
+    pane.win.dismiss();a.studio.hit(arr,i,b.optString("query"));
    });
-  });
+  },pane::failed);
  }
  void locate(){
   if(target<0||a.timeline==null)return;
@@ -434,7 +435,7 @@ final class Workspace {
   JSONArray arr=array("alerts");if(arr.length()==0){a.toast("暂无通知");return;}
   String[] names=new String[arr.length()];
   for(int i=0;i<arr.length();i++){JSONObject t=arr.optJSONObject(i);names[i]=t.optString("label")+" · "+t.optString("when")+"\n"+t.optString("title");}
-  menu("通知记录",names,i->open(arr.optJSONObject(i)));
+  new ContentPane(a,"通知记录").rows("通知记录",names,true,i->{a.studio.close();open(arr.optJSONObject(i));});
  }
  void overlay(){
   EditText field=a.input("例如 100.90.10.2:18773");field.setSingleLine();field.setText(get("overlay"));

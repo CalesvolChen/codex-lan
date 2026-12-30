@@ -144,8 +144,10 @@ final class Handoff {
    if(enabled()&&(a.prefs.contains("conflict:"+id)||"blocked".equals(issue)))m.add("edit","解决草稿冲突",()->remote(id,false));
    if(enabled()||a.prefs.contains("base:"+id))m.add("|trash","清除电脑草稿",()->remote(id,true));
   }
-  if(old.length()==0)a.toast("暂无历史草稿");
-  if(!m.actions.isEmpty())m.show();
+  ContentPane pane=new ContentPane(a,"草稿历史");
+  pane.rows("草稿历史",m.labels.toArray(new String[0]),true,i->{
+   pane.win.dismiss();m.actions.get(i).run();
+  });
  }
  void remote(String id,boolean clear){
    a.ws.api("/handoff",obj("id",id),r->{

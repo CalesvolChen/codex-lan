@@ -29,14 +29,17 @@ final class FileDesk {
   });
  }
  void turn(){
+  ContentPane pane=new ContentPane(a,"本轮修改");
   w.api("/turnfiles",obj("id",a.thread,"turn",a.turn),r->{
-   JSONArray rows=r.optJSONArray("rows");if(rows.length()==0){a.toast("本轮没有文件变更");return;}
+   JSONArray rows=r.optJSONArray("rows");if(rows.length()==0){if(pane.live())pane.message("本轮没有文件变更");return;}
    String[] names=new String[rows.length()];for(int i=0;i<names.length;i++){JSONObject row=rows.optJSONObject(i);int adds=0,deletes=0;for(String line:row.optString("diff").split("\n")){if(line.startsWith("+")&&!line.startsWith("+++"))adds++;if(line.startsWith("-")&&!line.startsWith("---"))deletes++;}names[i]="+"+adds+"  −"+deletes+"    "+row.optString("path");}
-   w.menu("本轮修改 · "+names.length+" 项",names,i->{JSONObject f=rows.optJSONObject(i);document(f.optString("path"),f.optString("diff"),true,null);});
-  });
+   pane.rows("本轮修改 · "+names.length+" 项",names,true,i->{JSONObject f=rows.optJSONObject(i);document(f.optString("path"),f.optString("diff"),true,null);});
+  },pane::failed);
  }
- void find(){w.input("搜索项目文件名","",q->browse("search","",q,false,0));}
+ void find(){new FileBrowser(a,true);}
  void browse(String op,String path,String query,boolean staged,int offset){
+  if(op.equals("tree")){new FileBrowser(a,false).switchTo(4);return;}
+  ContentPane pane=new ContentPane(a,"文件变更");
   boolean branch=op.equals("changes")&&!query.isEmpty();
   JSONObject request=obj("id",a.thread,"op",op,"path",path,"query",query,"staged",staged,"offset",offset);
   if(branch)try{request.put("baseRef",query);}catch(Exception e){return;}
@@ -48,15 +51,15 @@ final class FileDesk {
     names.add((f.optBoolean("dir")?"▸  ":f.optBoolean("new")?"新增   ":f.has("plus")?"+"+f.optString("plus")+"  −"+f.optString("minus")+"   ":"")+p.substring(Math.min(p.length(),up?path.length()+1:0)));
    }
    if(offset+rows.length()<r.optInt("total"))names.add("下一页");
-   if(names.isEmpty()){a.toast("暂无匹配文件");return;}
-   w.menu(branch?query+" → HEAD":op.equals("changes")?(staged?"已暂存":"工作区"):up?path:"项目文件",names.toArray(new String[0]),i->{
+   if(names.isEmpty()){if(pane.live())pane.message("暂无匹配文件");return;}
+   pane.rows(branch?query+" → HEAD":op.equals("changes")?(staged?"已暂存":"工作区"):up?path:"项目文件",names.toArray(new String[0]),true,i->{
     if(up&&i==0){browse("tree",path.contains("/")?path.substring(0,path.lastIndexOf('/')):"","",false,0);return;}
     int pos=i-(up?1:0);if(pos>=rows.length()){browse(op,path,query,staged,offset+rows.length());return;}
     JSONObject f=rows.optJSONObject(pos);String name=f.optString("path");
     if(f.optBoolean("dir")){browse("tree",name,"",false,0);return;}
     boolean diff=f.has("plus");
-    w.menu(name,branch?new String[]{"查看差异","引用路径"}:diff?new String[]{"查看差异","查看文件","引用路径"}:new String[]{"查看文件","引用路径"},j->{
-     if(j==(branch?1:diff?2:1)){if(a.editor.getText().toString().endsWith("@"))a.editor.append(name+" ");else w.insert("@"+name+" ");return;}
+    ContentPane.options(pane.page.rows.getChildAt(i),branch?new String[]{"查看差异","引用路径"}:diff?new String[]{"查看差异","查看文件","引用路径"}:new String[]{"查看文件","引用路径"},j->{
+     if(j==(branch?1:diff?2:1)){pane.win.dismiss();if(a.editor.getText().toString().endsWith("@"))a.editor.append(name+" ");else w.insert("@"+name+" ");return;}
      boolean compare=diff&&j==0;
      if(!compare&&f.has("size")){
       String base=name.substring(name.lastIndexOf('/')+1);
@@ -65,7 +68,7 @@ final class FileDesk {
      w.api("/review",branch?obj("id",a.thread,"op","diff","path",name,"baseRef",query):obj("id",a.thread,"op",compare?"diff":"read","path",name,"staged",staged),data->document(name,data.optString("data"),compare,null));
     });
    });
-  });
+  },pane::failed);
  }
  void document(String title,String value,boolean diff,Runnable next){
   if(document!=null)document.dismiss();
@@ -73,7 +76,7 @@ final class FileDesk {
   LinearLayout box=a.box(true);box.setBackgroundColor(a.WHITE);a.pad(box,12,24);
   LinearLayout bar=a.box(false);a.add(bar,a.ui.action("back","返回",22,a.INK,d::dismiss),42,42);
   TextView label=a.txt(title,15,a.INK,true);a.pad(label,10,5);a.one(label);a.fill(bar,label);
-  a.add(bar,a.button("引用",a.LIGHT,a.GREEN,()->{d.dismiss();w.insert("@"+title+" ");}),64,42);box.addView(bar);
+  a.add(bar,a.button("引用",a.LIGHT,a.GREEN,()->{d.dismiss();a.studio.close();w.insert("@"+title+" ");}),64,42);box.addView(bar);
   EditText search=a.input("查找内容，或 #行号");a.gap(box,10);a.add(box,a.ui.search(search,()->search.setText("")),-1,46);a.gap(box,8);
   ScrollView sc=new ScrollView(a);HorizontalScrollView hor=new HorizontalScrollView(a);TextView text=a.txt("",14,a.INK,false);text.setTypeface(Typeface.MONOSPACE);text.setTextIsSelectable(true);a.pad(text,8,12);hor.addView(text);sc.addView(hor);a.fill(box,sc);
   TextView wrap=a.button("换行",a.LIGHT,a.INK,()->{boolean enable=text.getMaxWidth()==Integer.MAX_VALUE||text.getMaxWidth()<0;text.setMaxWidth(enable?Math.max(a.dp(180),sc.getWidth()-a.dp(8)):Integer.MAX_VALUE);text.requestLayout();});
@@ -121,19 +124,11 @@ final class FileDesk {
   a.add(box,nav,-1,54);for(int i=0;i<nav.getChildCount();i++)nav.getChildAt(i).setMinimumHeight(a.dp(44));
   draw.run();d.setContentView(box);d.show();
  }
- void attachments(long before){
-  w.api("/attachments",obj("id",a.thread,"before",before),r->{
-   JSONArray arr=r.optJSONArray("rows");String[] names=new String[arr.length()+(r.has("before")?1:0)];
-   for(int i=0;i<arr.length();i++)names[i]=arr.optJSONObject(i).optString("name");
-   if(r.has("before"))names[arr.length()]="继续向前查找";
-   if(names.length==0){a.toast("无可下载的附件");return;}
-   w.menu("会话附件",names,i->{if(i==arr.length()){attachments(r.optLong("before"));return;}JSONObject f=arr.optJSONObject(i);a.media.fetch("/media",f,f.optString("name"),true);});
-  });
- }
+ void attachments(long before){a.mobile.files();}
  void history(){
   JSONArray arr=w.array("downloads");if(arr.length()==0){a.toast("暂无下载记录");return;}
   String[] names=new String[arr.length()];for(int i=0;i<arr.length();i++)names[i]=arr.optJSONObject(i).optString("name");
-  w.menu("下载记录 · 重新打开",names,i->{JSONObject f=arr.optJSONObject(i);a.media.fetch("/media",f,f.optString("name"),true);});
+  new ContentPane(a,"下载记录").rows("下载记录 · 重新打开",names,true,i->{JSONObject f=arr.optJSONObject(i);a.media.fetch("/media",f,f.optString("name"),true);});
  }
  void incoming(Intent it){
   if(it==null||!(Intent.ACTION_SEND.equals(it.getAction())||Intent.ACTION_SEND_MULTIPLE.equals(it.getAction())))return;

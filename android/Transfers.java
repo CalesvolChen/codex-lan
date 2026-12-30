@@ -37,8 +37,11 @@ final class Transfers {
   }
   return result;
  }
+ static String cacheKey(Link l,JSONObject b)throws Exception{
+  return "lan-"+hash((l.pin+":"+b.optString("id")+":"+b.optLong("pos")+":"+b.optInt("index")+":"+b.optString("name")+b.optString("projectPath","")).getBytes("UTF-8"));
+ }
  static File download(Main a,Link l,JSONObject b,java.util.function.BooleanSupplier valid)throws Exception{
-  String key="lan-"+hash((l.pin+":"+b.optString("id")+":"+b.optLong("pos")+":"+b.optInt("index")+":"+b.optString("name")+b.optString("projectPath","")).getBytes("UTF-8"));
+  String key=cacheKey(l,b);
   File file=new File(a.getCacheDir(),key+".part");
   return TransferWire.download(l,b,file,a.ws.get(key),tag->a.ws.put(key,tag),valid);
  }

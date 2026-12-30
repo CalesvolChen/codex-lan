@@ -17,6 +17,8 @@ final class MenuWindow extends PopupDialog {
  final FrameLayout surface;
  final ArrayList<FrameLayout> columns=new ArrayList<>();
  Page picking;
+ android.app.Dialog child;
+ boolean wide(){return !path.isEmpty()&&last().wide&&!closing();}
  ValueAnimator resize;
  int generation;
  boolean waiting;
@@ -26,6 +28,8 @@ final class MenuWindow extends PopupDialog {
   final LinearLayout box,rows;
   final View back;
   View selected;
+  boolean wide;
+  java.util.function.BooleanSupplier intercept;
   int x,y,width,height,slot;
   Page(LinearLayout box,LinearLayout rows,View back){
    this.box=box;this.rows=rows;this.back=back;
@@ -51,6 +55,10 @@ final class MenuWindow extends PopupDialog {
    View decor=w.getDecorView();
    decor.setSystemUiVisibility(decor.getSystemUiVisibility()|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
   }
+  w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+  surface.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+   if(wide()&&(b-t!=ob-ot||r-l!=or-ol))render(0);
+  });
   w.setDimAmount(.08f);w.setWindowAnimations(0);w.setGravity(Gravity.TOP|Gravity.LEFT);
   if(!a.ws.get("lock").isEmpty())w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   setCanceledOnTouchOutside(true);
@@ -68,6 +76,7 @@ final class MenuWindow extends PopupDialog {
  }
  @Override public void dismiss(){
   if(resize!=null)resize.cancel();
+  if(child!=null)child.dismiss();
   super.dismiss();
   if(studio.sheet==this){studio.sheet=null;studio.choices=null;}
  }
@@ -83,6 +92,7 @@ final class MenuWindow extends PopupDialog {
  }
  void back(){
   if(closing())return;
+  if(last().intercept!=null&&last().intercept.getAsBoolean())return;
   generation++;
   if(path.size()<2){cancel();return;}
   Page parent=path.get(path.size()-2);
@@ -118,25 +128,40 @@ final class MenuWindow extends PopupDialog {
 
   Rect frame=new Rect();a.frame.getWindowVisibleDisplayFrame(frame);
   int w=frame.width(),h=frame.height(),pad=a.dp(8),gap=a.dp(6);
-  int width=Math.max(1,Math.min(w-2*pad,a.dp(256)));
+  if(wide()&&surface.getHeight()>0)h=Math.min(h,surface.getHeight());
+  int small=Math.max(1,Math.min(w-2*pad,a.dp(256)));
   int max=Math.max(1,Math.min(h-pad*2,(int)(h*.86f)));
   bounds.setEmpty();
   Page prev=null;
   for(Page p:path){
-   p.width=width;p.slot=0;
+   int width=p.wide?Math.max(1,Math.min(w-2*pad,a.dp(520))):small;
+   p.slot=0;
    if(prev!=null){
-    int right=prev.x+width+gap,left=prev.x-gap-width;
+    int right=prev.x+prev.width+gap;
+    if(p.wide&&a.tablet.tablet&&!prev.wide){
+     int space=Math.max(right>=bounds.right?w-pad-right:0,prev.x<=bounds.left?prev.x-gap-pad:0);
+     if(space>=a.dp(352))width=Math.min(width,space);
+    }
+    int left=prev.x-gap-width;
     boolean canRight=right+width<=w-pad&&right>=bounds.right;
     boolean canLeft=left>=pad&&left+width<=bounds.left;
-    boolean next=a.tablet.tablet&&prev.slot<2&&(canRight||canLeft);
+    boolean next=!prev.wide&&a.tablet.tablet&&prev.slot<2&&(canRight||canLeft);
     p.slot=prev.slot+(next?1:0);
     p.x=next?(canRight?right:left):prev.x;
-    p.back.setVisibility(next?View.GONE:View.VISIBLE);
+    if(p.wide&&!next){
+     if(prev.wide){p.x=prev.x;width=prev.width;}
+     else{p.slot=0;p.x=(w-width)/2;}
+    }
+    p.back.setVisibility(next&&!p.wide?View.GONE:View.VISIBLE);
    }
+   p.width=width;
    p.box.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
-     View.MeasureSpec.makeMeasureSpec(max,View.MeasureSpec.AT_MOST));
+     View.MeasureSpec.makeMeasureSpec(max,p.wide?View.MeasureSpec.EXACTLY:View.MeasureSpec.AT_MOST));
    p.height=Math.min(max,p.box.getMeasuredHeight());
-   if(prev==null){
+   if(p.wide){
+    if(prev==null)p.x=(w-width)/2;
+    p.y=(h-p.height)/2;
+   }else if(prev==null){
     if(anchor==null){p.x=(w-width)/2;p.y=(h-p.height)/2;}
     else{
      PopupBounds b=new PopupBounds(w,h,anchor.left-frame.left,anchor.top-frame.top,
@@ -163,14 +188,15 @@ final class MenuWindow extends PopupDialog {
   for(int i=0;i<path.size();i++){
    Page p=path.get(i);FrameLayout col=columns.get(p.slot);
    boolean active=i+1==path.size()||path.get(i+1).slot!=p.slot;
+   if(last().wide&&last().slot==0&&p!=last())active=false;
    if(p.box.getParent()!=col){
     if(p.box.getParent()!=null)((ViewGroup)p.box.getParent()).removeView(p.box);
-    col.addView(p.box,new FrameLayout.LayoutParams(width,p.height));
+    col.addView(p.box,new FrameLayout.LayoutParams(p.width,p.height));
    }
    p.box.setVisibility(active?View.VISIBLE:View.INVISIBLE);
    if(!active)continue;
-   if(p.box.getLayoutParams().height!=p.height||p.box.getLayoutParams().width!=width)
-    p.box.setLayoutParams(new FrameLayout.LayoutParams(width,p.height));
+   if(p.box.getLayoutParams().height!=p.height||p.box.getLayoutParams().width!=p.width)
+    p.box.setLayoutParams(new FrameLayout.LayoutParams(p.width,p.height));
    place(col,p,motion!=0&&p==last()&&!a.tablet.tablet);
   }
   studio.choices=last().rows;
@@ -209,7 +235,7 @@ final class MenuWindow extends PopupDialog {
   int action=event.getActionMasked();
   if(action==MotionEvent.ACTION_DOWN){startX=event.getX();startY=event.getY();swiping=false;}
   float dx=event.getX()-startX,dy=Math.abs(event.getY()-startY);
-  if(action==MotionEvent.ACTION_MOVE&&!swiping&&path.size()>1&&last().back.getVisibility()==View.VISIBLE&&dx>a.dp(22)&&dx>dy*1.6f){
+  if(action==MotionEvent.ACTION_MOVE&&!swiping&&(last().intercept!=null||path.size()>1)&&(!wide()||(startX>=last().x&&startX<last().x+a.dp(28)))&&last().back.getVisibility()==View.VISIBLE&&dx>a.dp(22)&&dx>dy*1.6f){
    MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);
    super.dispatchTouchEvent(cancel);cancel.recycle();swiping=true;
   }
@@ -221,7 +247,7 @@ final class MenuWindow extends PopupDialog {
    }
    if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
     swiping=false;
-    if(action==MotionEvent.ACTION_UP&&dx>a.dp(52)&&dx>dy*1.4f)back();
+    if(action==MotionEvent.ACTION_UP&&dx>a.dp(52)&&dx>dy*1.4f){content.setTranslationX(0);content.setAlpha(1);back();}
     else content.animate().translationX(0).alpha(1).setDuration(130).setInterpolator(Ui.EASE);
    }
    return true;

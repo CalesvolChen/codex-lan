@@ -47,8 +47,7 @@ final class Transit {
  }
  void show(){
   if(a.isFinishing()||a.isDestroyed()||a.ws.locked)return;
-  a.studio.close();
-  Panel panel=new Panel(a,"传输中心");a.studio.sheet=panel;
+  ContentPane panel=new ContentPane(a,"传输中心");panel.body.removeAllViews();
   TabSwipe pages=new TabSwipe(a);pages.setOrientation(LinearLayout.VERTICAL);
   LinearLayout filters=a.box(false);a.add(pages,filters,-1,44);
   ScrollView scroll=new ScrollView(a);LinearLayout body=a.box(true);
@@ -57,7 +56,7 @@ final class Transit {
    ScrollView preview=new ScrollView(a);LinearLayout rows=a.box(true);
    preview.addView(rows);entries(filters,rows,i);return preview;
   });
-  a.fill(panel.box,pages);
+  a.fill(panel.body,pages);
   String[] names={"全部","上传","下载","已完成","中断"};
   pages.pages(names.length,()->filter,i->{filter=i;render(filters,body);scroll.scrollTo(0,0);},scroll);
   for(int n=0;n<names.length;n++){
@@ -66,7 +65,7 @@ final class Transit {
     int dx=k>filter?44:-44;filter=k;render(filters,body);scroll.scrollTo(0,0);a.ui.intro(scroll,dx,0);
    });tab.setTextSize(13);tab.setMinHeight(a.dp(44));a.fill(filters,tab);
   }
-  render(filters,body);panel.showList();
+  render(filters,body);
  }
  void render(LinearLayout filters,LinearLayout body){
   for(int i=0;i<filters.getChildCount();i++){
@@ -108,9 +107,9 @@ final class Transit {
    entry.setBackground(a.ui.touch(0,12));a.pad(entry,8,12);body.addView(entry);
    entry.setOnClickListener(v->{
     String thread=r.optString("thread");JSONObject item=r.optJSONObject("file");
-    a.ws.menu(r.optString("name"),upload?new String[]{"回到会话 · 原文件可重新选择续传"}:new String[]{"查看来源会话","重新打开或续传"},k->{
+    ContentPane.options(v,upload?new String[]{"回到会话 · 原文件可重新选择续传"}:new String[]{"查看来源会话","重新打开或续传"},k->{
      if(k==1&&item!=null){a.media.fetch("/media",item,r.optString("name"),true);return;}
-     for(int n=0;n<a.list.length();n++){JSONObject t=a.list.optJSONObject(n);if(thread.equals(t.optString("id"))){if(!thread.equals(a.thread))a.ws.open(t);return;}}
+     for(int n=0;n<a.list.length();n++){JSONObject t=a.list.optJSONObject(n);if(thread.equals(t.optString("id"))){a.studio.close();if(!thread.equals(a.thread))a.ws.open(t);return;}}
      a.toast("来源会话暂不可用");
     });
    });
