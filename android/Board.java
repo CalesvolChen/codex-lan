@@ -37,7 +37,11 @@ final class Board {
      a.add(root,a.button(expanded?"只看最近 5 条已读":"再看 "+more+" 条已读",0,a.BLUE,()->{expanded=!expanded;redraw.run();}),-1,46);
    }
   }
-  if(root.getChildCount()==0)a.add(root,a.ui.center(query.isEmpty()?"暂无任务":"没有匹配的任务",14,GREY),-1,110);
+  if(root.getChildCount()==0){
+   TextView empty=a.ui.center(query.isEmpty()?"暂无任务":"没有匹配的任务",14,GREY);
+   empty.setCompoundDrawablesRelativeWithIntrinsicBounds(null,a.ui.icon("tasks",a.ui.hint,28),null,null);
+   empty.setCompoundDrawablePadding(a.dp(10));a.add(root,empty,-1,150);
+  }
   a.gap(root,side?16:76);
  }
  void group(LinearLayout root,String label,List<JSONObject> items,boolean side){
@@ -65,7 +69,7 @@ final class Board {
   a.one(title);
   a.add(body,title,-1,-2);a.gap(body,5);
   if(result){
-   String summary=t.optString("resultPreview");
+   String summary=PanelText.summary(t.optString("resultPreview"));
    if(!summary.isEmpty()){TextView line=a.txt(summary,13,GREY,false);a.one(line);a.add(body,line,-1,-2);a.gap(body,5);}
   }
   LinearLayout meta=a.box(false);a.add(body,meta,-1,-2);

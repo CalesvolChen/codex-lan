@@ -371,7 +371,9 @@ final class Workspace {
     JSONObject t=arr.optJSONObject(i);
     String date=t.optLong("time")>0?android.text.format.DateFormat.format("MM-dd HH:mm",t.optLong("time")).toString():"";
     String line=t.optString("text").replaceAll("\\s+"," ").trim();
-    names[i]=directory?line+"\n"+date:(t.optBoolean("user")?"我":"助手")+" · "+date+" · "+t.optString("project")+"\n"+t.optString("title")+"  "+line;
+    String origin=(t.optBoolean("user")?"我":"助手")+" · "+date;
+    if(b.optString("id").isEmpty())origin+=" · "+t.optString("project")+" · "+t.optString("title");
+    names[i]=directory?line+"\n"+date:origin+"\n"+PanelText.excerpt(line,b.optString("query"));
    }
    if(next!=null)names[arr.length()]=directory?"更早的问题":"继续搜索更早消息";
    String title=directory?"问题目录":b.optString("query");
@@ -431,7 +433,7 @@ final class Workspace {
   });
  }
  void history(){
-  JSONArray arr=array("alerts");if(arr.length()==0){a.toast("暂无通知");return;}
+  JSONArray arr=array("alerts");
   String[] names=new String[arr.length()];
   for(int i=0;i<arr.length();i++){JSONObject t=arr.optJSONObject(i);names[i]=t.optString("label")+" · "+t.optString("when")+"\n"+t.optString("title");}
   new ContentPane(a,"通知记录").rows("通知记录",names,true,i->{a.studio.close();open(arr.optJSONObject(i));});

@@ -22,14 +22,9 @@ final class SideList extends TabSwipe {
   tab.setTextSize(15);a.one(tab);tab.setFocusable(true);
   return tab;
  }
- void paintTab(TextView tab,boolean selected){
-  tab.setSelected(selected);tab.setTextColor(selected?a.INK:a.GREY);
-  tab.setBackground(a.ui.touch(selected?a.ui.panel:0,11));
-  tab.setElevation(selected?a.dp(1):0);
- }
  void paintTabs(){
   if(all==null)return;
-  paintTab(all,view.isEmpty());paintTab(recent,view.equals("recent"));paintTab(tasks,view.equals("tasks"));
+  a.ui.paintSegment(all,view.isEmpty());a.ui.paintSegment(recent,view.equals("recent"));a.ui.paintSegment(tasks,view.equals("tasks"));
   heading.setText(archived()?"已归档":view.equals("unread")?"未读":"会话");
  }
  void filter(String kind){

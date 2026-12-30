@@ -12,6 +12,7 @@ final class FileBrowser {
  final ContentPane pane;
  final EditText search;
  final TextView status;
+ final ContentPane.Empty empty;
  final ListView list;
  final ArrayList<JSONObject> project=new ArrayList<>();
  int offset,ticket;
@@ -22,8 +23,11 @@ final class FileBrowser {
   this.a=a;pane=new ContentPane(a,"项目文件");pane.body.removeAllViews();
   search=pane.search("搜索项目文件",q->{query=q;reset();});
   status=a.button("",0,a.BLUE,()->{if(error)load();else up();});status.setTextSize(13);a.one(status);
+  status.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(status,8,0);
   a.add(pane.body,status,-1,42);
+  empty=pane.empty("folder","正在加载…");a.fill(pane.body,empty);
   list=new ListView(a);list.setDivider(null);list.setAdapter(adapter);a.fill(pane.body,list);
+  list.setEmptyView(empty);
   list.setOnItemClickListener((v,row,i,id)->{
    JSONObject f=project.get(i);
    if(f.optBoolean("dir")){folder=name(f);if(query.isEmpty())reset();else search.setText("");}
@@ -45,7 +49,8 @@ final class FileBrowser {
  String name(JSONObject f){return f.optString("path",f.optString("name"));}
  void reset(){
   ticket++;a.h.removeCallbacks(lookup);project.clear();offset=0;busy=true;error=false;
-  status.setText("正在加载…");adapter.notifyDataSetChanged();list.setSelection(0);
+  pane.metadata("");status.setVisibility(!query.isEmpty()||folder.isEmpty()?View.GONE:View.VISIBLE);
+  status.setText("‹  "+folder);empty.setText("正在加载…");adapter.notifyDataSetChanged();list.setSelection(0);
   a.h.postDelayed(lookup,query.isEmpty()?0:300);
  }
  void load(){
@@ -56,9 +61,11 @@ final class FileBrowser {
    busy=false;JSONArray rows=r.optJSONArray("rows");
    for(int i=0;i<rows.length();i++)project.add(rows.optJSONObject(i));
    offset=query.isEmpty()&&rows.length()>0&&project.size()<r.optInt("total")?project.size():-1;
-   status.setText((!query.isEmpty()?"清除搜索 · ":folder.isEmpty()?"":"‹ "+folder+" · ")+project.size()+" 项");
+   status.setVisibility(!query.isEmpty()||folder.isEmpty()?View.GONE:View.VISIBLE);
+   status.setText("‹  "+folder);
+   pane.metadata(project.size()+" 项");empty.setText(query.isEmpty()?"此目录为空":"没有匹配的文件");pane.fit();
    adapter.notifyDataSetChanged();
-  },()->{if(token==ticket&&pane.live()){busy=false;error=true;status.setText("加载失败 · 点此重试");}});
+  },()->{if(token==ticket&&pane.live()){busy=false;error=true;status.setVisibility(View.VISIBLE);status.setText("点此重试");empty.setText("文件加载失败");pane.fit();}});
  }
  final BaseAdapter adapter=new BaseAdapter(){
   public int getCount(){return project.size();}
@@ -67,7 +74,7 @@ final class FileBrowser {
   public View getView(int i,View unused,ViewGroup parent){
    JSONObject f=getItem(i);String path=name(f);
    TextView row=a.txt(query.isEmpty()?path.substring(path.lastIndexOf('/')+1):path,15,a.INK,false);
-   row.setMinHeight(a.dp(50));row.setGravity(Gravity.CENTER_VERTICAL);row.setMaxLines(2);a.pad(row,8,7);
+   row.setMinHeight(a.dp(50));row.setGravity(Gravity.CENTER_VERTICAL);row.setMaxLines(2);row.setEllipsize(android.text.TextUtils.TruncateAt.END);a.pad(row,8,7);
    a.ui.lead(row,f.optBoolean("dir")?"folder":"file",a.BLUE,20,10);return row;
   }
  };

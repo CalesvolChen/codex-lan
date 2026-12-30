@@ -213,7 +213,7 @@ final class Studio {
   if(!pane.live())return;
   JSONArray arr=data.optJSONArray("items");boolean paused=data.optBoolean("paused");
   ArrayList<String> names=new ArrayList<>();names.add(paused?"核对记录并恢复队列":"暂停队列");names.add("将输入框文字加入队列");names.add("本机草稿箱");
-  for(int i=0;i<arr.length();i++)names.add((i+1)+"   "+arr.optJSONObject(i).optString("text"));
+  for(int i=0;i<arr.length();i++)names.add("排队消息 "+(i+1)+"\n"+arr.optJSONObject(i).optString("text"));
   pane.rows("电脑队列 · "+arr.length()+" 项  "+(arr.length()>1?"长按拖动排序 ":"")+data.optString("reason"),names.toArray(new String[0]),false,i->{
    if(i==0){if(arr.length()==0){a.toast("队列为空");return;}if(paused)w.confirm("请确认上轮记录。恢复后若任务已结束，队首会立即发送。",()->job(pane,data,"resume","",0,""));else job(pane,data,"pause","",0,"");return;}
    if(i==1){enqueue(pane);return;}if(i==2){w.queue();return;}
@@ -223,6 +223,7 @@ final class Studio {
     else job(pane,data,j==4?"drop":"move",key,j==1?0:Math.min(arr.length()-1,Math.max(0,pos+(j==2?-1:1))),"");
    });
   });
+  if(arr.length()==0)pane.page.rows.getChildAt(0).setVisibility(View.GONE);
   if(arr.length()>1&&sheet!=null&&sheet.isShowing()){
    for(int j=0;j<arr.length();j++){
     int dest=j;View row=pane.page.rows.getChildAt(j+3);if(row==null)continue;
@@ -257,7 +258,9 @@ final class Studio {
    JSONArray rows=r.optJSONArray("steps");ArrayList<String> names=new ArrayList<>();names.add("刷新最新进度");
    for(int i=0;i<rows.length();i++){JSONObject x=rows.optJSONObject(i);names.add(summary(x));}
    if(rows.length()==30)names.add("更早步骤");
-   pane.rows("执行时间线 · 累计 "+r.optLong("tokens")+" tokens",names.toArray(new String[0]),false,i->{
+   if(!pane.live())return;
+   pane.metadata(String.format(java.util.Locale.US,"累计 %,d tokens",r.optLong("tokens")));
+   pane.rows("执行时间线",names.toArray(new String[0]),false,i->{
     if(i==0)timeline(pane,0);else if(i>rows.length())timeline(rows.optJSONObject(29).optLong("pos"));else step(rows.optJSONObject(i-1),0);
    });
   },pane::failed);

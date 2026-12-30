@@ -87,6 +87,8 @@ require(adb("shell", "getprop", "ro.product.model").strip() == args.model, "Wron
 if args.menus:
     def tap(name):
         hits = [n for n in hierarchy() if name in (n["content-desc"], n["text"])]
+        if len(hits) > 1:
+            hits = [n for n in hits if n["clickable"] == "true"]
         require(len(hits) == 1, "Missing or ambiguous control " + name)
         x, y, r, b = box(hits[0])
         foreground()
@@ -146,6 +148,23 @@ if args.menus:
         window = verify(["会话媒体", "项目文件", "草稿历史", "快捷指令"], ["引用项目文件", "会话文件"])
         tap("会话媒体")
         verify(["全部", "图片", "视频"], ["其他", "传输中心"], window)
+        def media_tab(label):
+            node = next(n for n in hierarchy() if n["clickable"] == "true" and label in (n["text"], n["content-desc"]))
+            return box(node)
+
+        x, y, r, b = media_tab("图片")
+        _, ty, _, tb = box(next(n for n in hierarchy() if n["content-desc"] == "返回上一级"))
+        require((b-y) >= .8*(tb-ty), "Media tab hit area collapsed")
+        if args.swipe:
+            for start, end, selected in [("视频", "全部", "图片"), ("全部", "视频", "全部")]:
+                x1, y1, r1, b1 = media_tab(start)
+                x2, _, r2, _ = media_tab(end)
+                foreground()
+                adb("shell", "input", "swipe", str((x1+r1)//2), str((y1+b1)//2),
+                    str((x2+r2)//2), str((y1+b1)//2), "300")
+                time.sleep(.5)
+                require(any(n["selected"] == "true" and selected in (n["text"], n["content-desc"])
+                            for n in hierarchy()), "Media swipe did not select " + selected)
         tap("视频")
         tap("图片")
         back()

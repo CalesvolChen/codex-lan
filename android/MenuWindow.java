@@ -156,8 +156,8 @@ final class MenuWindow extends PopupDialog {
    }
    p.width=width;
    p.box.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
-     View.MeasureSpec.makeMeasureSpec(max,p.wide?View.MeasureSpec.EXACTLY:View.MeasureSpec.AT_MOST));
-   p.height=Math.min(max,p.box.getMeasuredHeight());
+     View.MeasureSpec.makeMeasureSpec(max,View.MeasureSpec.AT_MOST));
+   p.height=Math.min(max,Math.max(p.wide?a.dp(236):0,p.box.getMeasuredHeight()));
    if(p.wide){
     if(prev==null)p.x=(w-width)/2;
     p.y=(h-p.height)/2;

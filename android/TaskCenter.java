@@ -12,8 +12,9 @@ final class TaskCenter {
   ContentPane pane=new ContentPane(a,"任务");
   pane.body.removeAllViews();
   ScrollView sc=new ScrollView(a);LinearLayout rows=a.box(true);sc.addView(rows);a.fill(pane.body,sc);
+  rows.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b-t!=ob-ot)pane.fit();});
   if(a.list.length()>0)a.board.render(rows,"",true);
-  else a.add(rows,a.ui.center("正在读取任务…",14,a.GREY),-1,86);
+  else a.add(rows,pane.empty("clock","正在读取任务…"),-1,-2);
   Runnable refresh=()->a.ws.api("/list",obj("taskPreview",true),r->{
    if(pane.live())a.board.render(rows,"",true,r.optJSONArray("threads"));
   },()->{if(pane.live()&&a.list.length()==0)pane.failed();});

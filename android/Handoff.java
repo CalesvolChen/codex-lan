@@ -46,8 +46,11 @@ final class Handoff {
  void archive(String id,String text){
   if(text.isEmpty()||text.length()>32000)return;
   JSONArray old=a.ws.array("versions:"+id),next=new JSONArray().put(text);
-  for(int i=0;i<old.length()&&next.length()<5;i++)if(!old.optString(i).equals(text))next.put(old.optString(i));
-  a.ws.put("versions:"+id,next.toString());
+  JSONArray dates=a.ws.array("versionTimes:"+id),times=new JSONArray().put(System.currentTimeMillis());
+  for(int i=0;i<old.length()&&next.length()<5;i++)if(!old.optString(i).equals(text)){
+   next.put(old.optString(i));times.put(dates.optLong(i));
+  }
+  a.prefs.edit().putString("versions:"+id,next.toString()).putString("versionTimes:"+id,times.toString()).apply();
  }
  void persist(boolean network){
   a.h.removeCallbacks(saveLater);
@@ -133,10 +136,13 @@ final class Handoff {
   if(!ready()){a.toast("请先退出问答");return;}
   persist(false);String id=a.thread;
   JSONArray old=a.ws.array("versions:"+id);
+  JSONArray times=a.ws.array("versionTimes:"+id);
   Studio.Menu m=a.ws.section("草稿历史");
   for(int j=0;j<old.length();j++){
    String text=old.optString(j);
-   m.add("clock",text.substring(0,Math.min(60,text.length())),()->{
+   long time=times.optLong(j);
+   String stamp=time>0?android.text.format.DateFormat.format("yyyy-MM-dd HH:mm",time).toString():"历史版本 "+(j+1);
+   m.add("clock",stamp+"\n"+text,()->{
     if(ready()&&id.equals(a.thread)){a.editor.setText(text);a.editor.setSelection(text.length());persist(true);}
    });
   }
@@ -145,7 +151,8 @@ final class Handoff {
    if(enabled()||a.prefs.contains("base:"+id))m.add("|trash","清除电脑草稿",()->remote(id,true));
   }
   ContentPane pane=new ContentPane(a,"草稿历史");
-  pane.rows("草稿历史",m.labels.toArray(new String[0]),true,i->{
+  int clear=m.labels.indexOf("清除电脑草稿");
+  pane.rows("草稿历史",m.labels.toArray(new String[0]),true,old.length(),clear,i->{
    pane.win.dismiss();m.actions.get(i).run();
   });
  }

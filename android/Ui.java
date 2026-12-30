@@ -72,6 +72,16 @@ final class Ui {
   v.setOnClickListener(x->{x.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);from(x,pick);});
   return v;
  }
+ void paintUnderline(View tab,TextView label,View mark,boolean selected){
+  tab.setSelected(selected);label.setTextColor(selected?a.INK:a.GREY);
+  label.setTypeface(selected?android.graphics.Typeface.DEFAULT_BOLD:android.graphics.Typeface.DEFAULT);
+  mark.setBackground(a.bg(selected?a.INK:0,2));
+ }
+ void paintSegment(TextView tab,boolean selected){
+  tab.setSelected(selected);tab.setTextColor(selected?a.INK:a.GREY);
+  tab.setBackground(a.ui.touch(selected?a.ui.panel:0,11));
+  tab.setElevation(selected?a.dp(1):0);
+ }
  TextView heading(String text,int size){
   TextView t=a.txt(text,size,INK,true);t.setTypeface(Typeface.DEFAULT_BOLD);t.setLetterSpacing(-.015f);return t;
  }

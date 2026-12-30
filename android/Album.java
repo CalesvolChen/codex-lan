@@ -17,7 +17,11 @@ final class Album extends BaseAdapter {
  final ContentPane pane;
  final ListView list;
  final TextView select,footer;
- final TextView[] tabs=new TextView[3];
+ final ContentPane.Empty empty;
+ final TextView[] labels=new TextView[3];
+ final View[] marks=new View[3];
+ final String[] categories={"全部","图片","视频"};
+ final View[] tabs=new View[3];
  final ArrayList<JSONObject> all=new ArrayList<>(),shown=new ArrayList<>();
  final ArrayList<Object> rows=new ArrayList<>();
  final Set<String> seen=new HashSet<>();
@@ -27,17 +31,29 @@ final class Album extends BaseAdapter {
  Album(Main a){
   this.a=a;pane=new ContentPane(a,"会话媒体");pane.body.removeAllViews();
   select=a.button("选择",0,a.BLUE,()->selection(!multi));select.setTextSize(14);a.add(pane.bar,select,64,44);
-  LinearLayout rail=a.box(false);rail.setBackground(a.bg(a.LIGHT,14));a.pad(rail,3,3);
-  a.add(pane.body,rail,-1,46);
-  for(int n=0;n<3;n++){
-   int i=n;TextView t=tabs[n]=a.button(new String[]{"全部","图片","视频"}[n],0,a.INK,()->{
-    if(saving||tab==i)return;
-    tab=i;selection(false);listTop();
-   });
-   t.setTextSize(14);a.fill(rail,t);
+  TabSwipe pages=new TabSwipe(a);pages.setOrientation(LinearLayout.VERTICAL);a.fill(pane.body,pages);
+  boolean wide=a.tablet.tablet;
+  LinearLayout rail=a.box(false);a.add(pages,rail,-1,46);
+  if(wide){rail.setBackground(a.bg(a.ui.mix(a.ui.soft,a.INK,.055f),14));a.pad(rail,3,3);}
+  for(int n=0;n<tabs.length;n++){
+   int i=n;TextView label=labels[i]=a.txt(categories[i],wide?15:16,a.INK,false);
+   label.setGravity(Gravity.CENTER);a.one(label);
+   if(wide){
+    tabs[i]=label;rail.addView(label,new LinearLayout.LayoutParams(0,a.dp(40),1));
+   }else{
+    LinearLayout cell=a.box(true);cell.setGravity(Gravity.CENTER_HORIZONTAL);
+    a.add(cell,label,-1,43);marks[i]=new View(a);a.add(cell,marks[i],26,3);
+    cell.setBackground(a.ui.touch(0,12));tabs[i]=cell;rail.addView(cell,new LinearLayout.LayoutParams(0,-1,1));
+   }
+   tabs[i].setFocusable(true);if(!wide)tabs[i].setContentDescription(categories[i]);
+   tabs[i].setOnClickListener(v->{if(!multi&&!saving)change(i,true);});
   }
+  if(!wide)a.line(pages);
   list=new ListView(a);list.setDivider(null);list.setVerticalScrollBarEnabled(false);
-  list.setAdapter(this);a.fill(pane.body,list);
+  list.setAdapter(this);
+  empty=pane.empty("image","正在加载…");
+  FrameLayout stage=new FrameLayout(a);stage.addView(list,-1,-1);stage.addView(empty,-1,-1);
+  pages.deck(stage,this::neighbor);pages.pages(3,()->multi||saving?-1:tab,i->change(i,false),stage);
   footer=a.button("",0,a.BLUE,()->{if(multi)save();else load();});footer.setTextSize(14);a.add(pane.body,footer,-1,44);
   list.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
    int count=a.tablet.tablet?Math.max(3,Math.min(7,(r-l)/a.dp(102))):3;
@@ -53,7 +69,26 @@ final class Album extends BaseAdapter {
   pane.page.intercept=()->{if(multi&&!saving){selection(false);return true;}return false;};
   rebuild();load();
  }
- void listTop(){list.setSelection(0);}
+ void change(int i,boolean tap){
+  if(i==tab){list.smoothScrollToPosition(0);return;}
+  int dx=i>tab?36:-36;tab=i;rebuild();list.setSelection(0);
+  if(tap)a.ui.intro(shown.isEmpty()?empty:list,dx,0);
+  if(shown.isEmpty()&&offset>=0&&!failed)load();
+ }
+ View neighbor(int i){
+  ArrayList<JSONObject> items=new ArrayList<>();ArrayList<Object> groups=new ArrayList<>();
+  group(i,items,groups);
+  if(items.isEmpty())return pane.empty(i==2?"play":"image",emptyLabel(i));
+  ListView preview=new ListView(a);preview.setDivider(null);
+  preview.setAdapter(new BaseAdapter(){
+   public int getCount(){return groups.size();}
+   public Object getItem(int position){return groups.get(position);}
+   public long getItemId(int position){return position;}
+   public View getView(int pos,View recycled,ViewGroup parent){return render(groups.get(pos),items,parent,true);}
+  });
+  return preview;
+ }
+ String emptyLabel(int i){return i==0?"暂无媒体":"暂无"+categories[i];}
  void selection(boolean enabled){multi=enabled;selected.clear();rebuild();}
  void load(){
   if(loading||offset<0||!pane.live()||pane.win.last()!=pane.page)return;
@@ -75,15 +110,29 @@ final class Album extends BaseAdapter {
  void controls(){
   select.setText(multi?"取消":"选择");select.setEnabled(!saving);
   select.setVisibility(shown.isEmpty()?View.INVISIBLE:View.VISIBLE);
+  for(View t:tabs){t.setEnabled(!multi&&!saving);t.setAlpha(multi?.55f:1f);}
+  boolean blank=shown.isEmpty();
+  list.setVisibility(blank?View.GONE:View.VISIBLE);empty.setVisibility(blank?View.VISIBLE:View.GONE);
+  if(blank)empty.state(failed?"refresh":tab==2?"play":"image",
+    loading?"正在加载…":failed?"加载失败":offset>=0?"当前范围内没有"+(tab==0?"媒体":categories[tab]):emptyLabel(tab));
   if(saving)return;
   footer.setEnabled(multi?!selected.isEmpty():offset>=0&&!loading);
-  footer.setVisibility(!multi&&offset<0&&!shown.isEmpty()?View.GONE:View.VISIBLE);
-  footer.setText(multi?"保存到相册 · "+selected.size():loading?"正在加载…":failed?"加载失败，点此重试":offset>=0?"查看更早的媒体":"暂无可预览的媒体");
+  footer.setVisibility(multi||offset>=0&&!loading?View.VISIBLE:View.GONE);
+  footer.setText(multi?"保存到相册 · "+selected.size():failed?"加载失败，点此重试":"查看更早的媒体");
+  footer.setTextColor(footer.isEnabled()?a.BLUE:a.GREY);
+  pane.fit();
  }
  void rebuild(){
   for(int i=0;i<tabs.length;i++){
-   tabs[i].setSelected(i==tab);tabs[i].setBackground(a.ui.touch(i==tab?a.WHITE:0,11));
+   boolean on=i==tab;
+   if(marks[i]==null)a.ui.paintSegment(labels[i],on);
+   else{
+    a.ui.paintUnderline(tabs[i],labels[i],marks[i],on);
+   }
   }
+  group(tab,shown,rows);controls();notifyDataSetChanged();
+ }
+ void group(int tab,ArrayList<JSONObject> shown,ArrayList<Object> rows){
   rows.clear();shown.clear();String last="";
   Calendar c=Calendar.getInstance();c.add(Calendar.DAY_OF_YEAR,-1);
   java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("yyyy年M月d日",Locale.CHINA);
@@ -97,24 +146,25 @@ final class Album extends BaseAdapter {
    ((int[])rows.get(rows.size()-1))[1]++;
    shown.add(f);col=(col+1)%columns;
   }
-  controls();notifyDataSetChanged();
  }
  public int getCount(){return rows.size();}
  public Object getItem(int i){return rows.get(i);}
  public long getItemId(int i){return i;}
  public View getView(int i,View unused,ViewGroup parent){
-  Object item=rows.get(i);
+  return render(rows.get(i),shown,parent,false);
+ }
+ View render(Object item,ArrayList<JSONObject> shown,ViewGroup parent,boolean previewOnly){
   if(item instanceof String){
    TextView label=a.txt((String)item,14,a.INK,true);a.pad(label,4,10);return label;
   }
   int start=((int[])item)[0],end=start+((int[])item)[1];
   LinearLayout line=a.box(false);
-  int size=Math.max(1,parent.getWidth()/columns);
+  int size=Math.max(1,(parent.getWidth()>0?parent.getWidth():pane.page.width-a.dp(20))/columns);
   for(int n=0;n<columns;n++){
    if(start+n>=end){line.addView(new Space(a),size,size);continue;}
    JSONObject f=shown.get(start+n);
    FrameLayout cell=new FrameLayout(a);a.pad(cell,2,2);line.addView(cell,size,size);
-   ImageView picture=new ImageView(a);picture.setBackgroundColor(a.LIGHT);
+   ImageView picture=new ImageView(a);picture.setBackground(a.bg(a.LIGHT,7));picture.setClipToOutline(true);
    boolean video=Clip.video(f.optString("name"));
    picture.setImageDrawable(a.ui.icon(video?"play":"image",a.GREY,24));picture.setScaleType(ImageView.ScaleType.CENTER);
    cell.addView(picture,-1,-1);
@@ -129,7 +179,10 @@ final class Album extends BaseAdapter {
    }
    cell.setOnClickListener(v->{if(saving)return;if(multi)toggle(f);else preview(f);});
    cell.setOnLongClickListener(v->{if(!saving){multi=true;toggle(f);}return true;});
-   thumb(picture,f,time);
+   if(previewOnly){
+    Bitmap cached=a.media.thumbnails.get(key(f,a.version));
+    if(cached!=null)paint(picture,cached,time,f.optInt("seconds"));
+   }else thumb(picture,f,time);
   }
   return line;
  }
@@ -138,9 +191,10 @@ final class Album extends BaseAdapter {
   FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,gravity);lp.setMargins(10,10,10,10);cell.addView(t,lp);return t;
  }
  void toggle(JSONObject f){if(!selected.remove(f))selected.add(f);controls();notifyDataSetChanged();}
+ String key(JSONObject f,int rev){return "album:"+rev+":"+pane.thread+":"+f.optLong("pos")+":"+f.optInt("index")+":"+f.optLong("size");}
  void thumb(ImageView view,JSONObject f,TextView time){
   Link link=a.link;int rev=a.version;
-  String key="album:"+rev+":"+pane.thread+":"+f.optLong("pos")+":"+f.optInt("index")+":"+f.optLong("size");
+  String key=key(f,rev);
   Bitmap cached=a.media.thumbnails.get(key);
   if(cached!=null){paint(view,cached,time,f.optInt("seconds"));return;}
   view.post(()->{

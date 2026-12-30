@@ -89,10 +89,9 @@ final class Library {
    int target=n;boolean on=n==page&&a.ws.folder.isEmpty();
    LinearLayout tab=a.box(true);tab.setGravity(Gravity.CENTER_HORIZONTAL);tab.setClipChildren(false);
    TextView title=a.txt(n==2?"任务":n==1?"最近":"全部",16,on?INK:GREY,on);
-   if(on)title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
    title.setGravity(Gravity.CENTER);a.add(tab,title,64,43);
-   View marker=new View(a);if(on)marker.setBackground(a.bg(INK,2));a.add(tab,marker,26,3);
-   tab.setFocusable(true);tab.setSelected(on);tab.setBackground(ui.touch(0,12));
+   View marker=new View(a);a.add(tab,marker,26,3);
+   tab.setFocusable(true);a.ui.paintUnderline(tab,title,marker,on);tab.setBackground(ui.touch(0,12));
    tab.setOnClickListener(v->{
     a.hide();
     if(pager.dragging)return;

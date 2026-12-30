@@ -278,7 +278,8 @@ final class Mobile {
    String[] labels=new String[refs.size()];
    for(int i=0;i<refs.size();i++){
     JSONObject x=refs.get(i);String desc=x.optString("description");
-    labels[i]=x.optString("name")+(skills?desc.isEmpty()?"":"\n"+desc:!live?" · 缓存":x.optBoolean("enabled")?" · 已启用":" · 未启用");
+    String detail=skills?desc:!live?"缓存":x.optBoolean("enabled")?"已启用":"未启用";
+    labels[i]=x.optString("name")+(detail.isEmpty()?"":"\n"+detail);
    }
    pane.rows((skills?"技能":"插件")+(live?"":" · 本机缓存，仅引用名称")+" · "+refs.size()+" 项",labels,true,i->{
     JSONObject x=refs.get(i);String name=x.optString("name");
