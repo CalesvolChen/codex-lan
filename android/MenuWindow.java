@@ -16,6 +16,7 @@ final class MenuWindow extends Dialog {
  final Rect anchor,bounds=new Rect();
  final ArrayList<Page> path=new ArrayList<>();
  final FrameLayout surface;
+ final ArrayList<FrameLayout> columns=new ArrayList<>();
  Page picking;
  ValueAnimator resize;
  int generation;
@@ -34,8 +35,11 @@ final class MenuWindow extends Dialog {
  MenuWindow(Studio s){
   super(s.a);studio=s;a=s.a;anchor=a.ui.origin==null?null:new Rect(a.ui.origin);
   requestWindowFeature(Window.FEATURE_NO_TITLE);
-  surface=new FrameLayout(a);surface.setOnClickListener(v->dismiss());setContentView(surface);
+  surface=new FrameLayout(a);surface.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+  surface.setOnClickListener(v->dismiss());setContentView(surface);
   Window w=getWindow();w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+  // Keep the native window fixed. Only the menu columns change size.
+  w.setLayout(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT);
   w.setDimAmount(.08f);w.setWindowAnimations(0);w.setGravity(Gravity.TOP|Gravity.LEFT);
   if(!a.ws.get("lock").isEmpty())w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   setCanceledOnTouchOutside(true);
@@ -58,7 +62,7 @@ final class MenuWindow extends Dialog {
  }
  Page last(){return path.get(path.size()-1);}
  void trim(Page p){
-  while(last()!=p){Page gone=path.remove(path.size()-1);surface.removeView(gone.box);}
+  while(last()!=p){Page gone=path.remove(path.size()-1);columns.get(gone.slot).removeView(gone.box);}
   if(p.selected!=null){
    p.selected.setBackground(a.ui.touch(0,12));p.selected.setSelected(false);p.selected=null;
   }
@@ -91,13 +95,12 @@ final class MenuWindow extends Dialog {
   };
  }
  void push(Page page){
-  page.box.setClickable(true);page.box.setElevation(a.dp(3));page.box.setClipToOutline(true);
-  path.add(page);surface.addView(page.box);render(1);
+  path.add(page);render(1);
   if(!isShowing())show();
  }
  void render(int motion){
   if(resize!=null)resize.cancel();
-  Rect old=new Rect(bounds);
+
   Rect frame=new Rect();a.frame.getWindowVisibleDisplayFrame(frame);
   int w=frame.width(),h=frame.height(),pad=a.dp(8),gap=a.dp(6);
   int width=Math.max(1,Math.min(w-2*pad,a.dp(256)));
@@ -126,37 +129,60 @@ final class MenuWindow extends Dialog {
      p.x=b.x;p.y=b.y;p.height=b.height;
     }
    }else if(p.slot==prev.slot){
-    prev.box.setVisibility(View.INVISIBLE);
     boolean up=anchor!=null&&p.slot==0&&anchor.centerY()-frame.top>h/2;
     p.y=PopupBounds.clamp(up?prev.y+prev.height-p.height:prev.y,pad,h-pad-p.height);
    }else{
     Rect r=new Rect();prev.selected.getDrawingRect(r);prev.box.offsetDescendantRectToMyCoords(prev.selected,r);
     p.y=PopupBounds.clamp(prev.y+r.top,pad,h-pad-p.height);
    }
-   p.box.setVisibility(View.VISIBLE);
+
    bounds.union(p.x,p.y,p.x+width,p.y+p.height);
    prev=p;
   }
-  bounds.setEmpty();
-  for(Page p:path)if(p.box.getVisibility()==View.VISIBLE)bounds.union(p.x,p.y,p.x+width,p.y+p.height);
-  for(Page p:path){
-   FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(width,p.height);
-   lp.leftMargin=p.x-bounds.left;lp.topMargin=p.y-bounds.top;p.box.setLayoutParams(lp);
+  while(columns.size()<=last().slot){
+   FrameLayout col=new FrameLayout(a);col.setBackground(a.bg(a.ui.panel,20));
+   col.setClickable(true);col.setElevation(a.dp(3));col.setClipToOutline(true);
+   columns.add(col);surface.addView(col);
   }
-  Window win=getWindow();WindowManager.LayoutParams params=win.getAttributes();
-  params.x=bounds.left;params.y=bounds.top;params.width=bounds.width();params.height=bounds.height();
+  for(int i=0;i<columns.size();i++)columns.get(i).setVisibility(i<=last().slot?View.VISIBLE:View.GONE);
+  for(int i=0;i<path.size();i++){
+   Page p=path.get(i);FrameLayout col=columns.get(p.slot);
+   boolean active=i+1==path.size()||path.get(i+1).slot!=p.slot;
+   if(p.box.getParent()!=col){
+    if(p.box.getParent()!=null)((ViewGroup)p.box.getParent()).removeView(p.box);
+    col.addView(p.box,new FrameLayout.LayoutParams(width,p.height));
+   }
+   p.box.setVisibility(active?View.VISIBLE:View.INVISIBLE);
+   if(!active)continue;
+   if(p.box.getLayoutParams().height!=p.height||p.box.getLayoutParams().width!=width)
+    p.box.setLayoutParams(new FrameLayout.LayoutParams(width,p.height));
+   place(col,p,motion!=0&&p==last()&&!a.tablet.tablet);
+  }
   studio.choices=last().rows;
-  if(!a.tablet.tablet&&!old.isEmpty()&&old.height()!=bounds.height()&&ValueAnimator.areAnimatorsEnabled()){
+  // Never replay the entrance animation on the panel or on retained ancestors.
+  if(motion!=0&&isShowing()&&ValueAnimator.areAnimatorsEnabled()){
+   View content=last().box;
+   content.animate().cancel();content.setTranslationX(a.dp(motion*12));
+   content.animate().translationX(0).setDuration(Ui.MOTION_MS).setInterpolator(Ui.EASE);
+  }
+ }
+ void place(FrameLayout col,Page page,boolean animate){
+  FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)col.getLayoutParams();
+  if(lp.width==page.width&&lp.height==page.height&&lp.leftMargin==page.x&&lp.topMargin==page.y)return;
+  int oldTop=lp.topMargin,oldHeight=lp.height;
+  lp.leftMargin=page.x;lp.width=page.width;
+  if(animate&&oldHeight>0&&ValueAnimator.areAnimatorsEnabled()){
    resize=ValueAnimator.ofFloat(0,1);resize.setDuration(Ui.MOTION_MS);resize.setInterpolator(Ui.EASE);
    resize.addUpdateListener(anim->{
     float f=(float)anim.getAnimatedValue();
-    params.y=old.top+Math.round((bounds.top-old.top)*f);
-    params.height=old.height()+Math.round((bounds.height()-old.height())*f);
-    win.setAttributes(params);
+    lp.topMargin=oldTop+Math.round((page.y-oldTop)*f);
+    lp.height=oldHeight+Math.round((page.height-oldHeight)*f);
+    col.setLayoutParams(lp);
    });
    resize.start();
-  }else win.setAttributes(params);
-  if(motion!=0)a.ui.intro(last().box,path.size()==1&&motion>0?0:motion*22,0);
+  }else{
+   lp.topMargin=page.y;lp.height=page.height;col.setLayoutParams(lp);
+  }
  }
  @Override public boolean dispatchTouchEvent(MotionEvent event){
   int action=event.getActionMasked();

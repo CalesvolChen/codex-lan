@@ -38,7 +38,7 @@ final class ActionSheet {
   boolean nested=current!=null&&current.picking!=null;
   if(!nested){s.close();a.hide();}
   MenuWindow d=nested?current:new MenuWindow(s);s.sheet=d;
-  LinearLayout box=a.box(true);box.setBackground(a.bg(ui.panel,20));a.pad(box,8,7);
+  LinearLayout box=a.box(true);a.pad(box,8,7);
   LinearLayout head=a.box(false);a.add(box,head,-1,-2);
   ImageView back=ui.action("back","返回上一级",19,INK,d::back);
   back.setVisibility(View.GONE);a.add(head,back,40,44);

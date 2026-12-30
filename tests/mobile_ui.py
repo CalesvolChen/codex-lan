@@ -95,25 +95,36 @@ if args.menus:
         adb("shell", "input", "tap", str((x+r)//2), str((y+b)//2))
         time.sleep(.45)
 
-    def verify(expected, removed):
-        labels = [n["text"] for n in hierarchy()]
+    def verify(expected, removed, stable=None):
+        nodes = hierarchy()
+        labels = [n["text"] for n in nodes]
         for label in expected:
             require(any(t.startswith(label) for t in labels), "Missing menu action " + label)
         for label in removed:
             require(label not in labels, "Obsolete action " + label)
+        window = box(nodes[0])
+        if stable is not None:
+            require(window == stable, "Submenu resized or moved the native window")
+        return window
 
     def back():
         foreground()
         adb("shell", "input", "keyevent", "4")
         time.sleep(.45)
 
-    def dismiss_outside(screen, title):
+    def dismiss_outside(screen, title, menu=False):
         popup = hierarchy()
         require(any(n["text"] == title for n in popup), "Unexpected popup")
         require(not any(n["content-desc"] == "关闭" for n in popup), "Redundant close icon")
         left, top, right, bottom = screen
         x, y, r, b = box(popup[0])
-        # Only tap inside the app and outside the dialog window.
+        if menu:
+            # The transparent overlay spans the screen. Only the column is visible.
+            columns = [box(n) for n in popup if n["class"] == "android.widget.FrameLayout"
+                       and n["clickable"] == "true" and box(n) != box(popup[0])]
+            require(len(columns) == 1, "Expected one menu column")
+            x, y, r, b = columns[0]
+        # Only tap inside the app and outside the visible panel.
         spaces = [(x-left, (left+x)//2, (top+bottom)//2),
                   (right-r, (right+r)//2, (top+bottom)//2),
                   (y-top, (left+right)//2, (top+y)//2),
@@ -129,16 +140,16 @@ if args.menus:
         screen = box(hierarchy()[0])
         tap("更多操作")
         verify(["任务详情与文件变更", "搜索本会话", "管理会话", "设置"], ["问题目录", "继续生成"])
-        dismiss_outside(screen, "搜索本会话")
+        dismiss_outside(screen, "搜索本会话", menu=True)
         tap("更多操作")
         tap("搜索本会话")
         dismiss_outside(screen, "搜索本会话")
         tap("工具")
-        verify(["引用项目文件", "会话文件", "草稿历史", "快捷指令"], ["更多工具", "草稿接续"])
+        window = verify(["引用项目文件", "会话文件", "草稿历史", "快捷指令"], ["更多工具", "草稿接续"])
         tap("快捷指令")
-        verify(["/skills", "/plan", "高级指令"], ["项目模型偏好", "宽屏布局"])
+        verify(["/skills", "/plan", "高级指令"], ["项目模型偏好", "宽屏布局"], window)
         tap("高级指令")
-        verify(["/plugins"], [])
+        verify(["/plugins"], [], window)
         back()
         back()
         back()
@@ -164,18 +175,19 @@ if args.menus:
 
         def settings():
             tap("更多" if args.layout == "tablet" else "更多操作")
-            verify(["会话筛选", "电脑与连接", "设置"], ["通知记录", "任务中心", "批量管理"])
+            window = verify(["会话筛选", "电脑与连接", "设置"], ["通知记录", "任务中心", "批量管理"])
             tap("设置")
+            return window
 
-        settings()
+        window = settings()
         verify(["电脑与连接", "外观与显示", "消息与同步", "通知", "隐私与安全", "高级设置"],
-               ["清除离线记录", "异地组网地址", "文字与间距"])
+               ["清除离线记录", "异地组网地址", "文字与间距"], window)
         tap("消息与同步")
-        verify(["执行中发送消息", "输入框文字同步", "自动同步阅读位置", "听写"], ["分享当前阅读位置"])
+        verify(["执行中发送消息", "输入框文字同步", "自动同步阅读位置", "听写"], ["分享当前阅读位置"], window)
         back()
         tap("外观与显示")
         verify(["主题", "阅读样式", "跟随系统", "浅色", "深色", "标准", "舒展", "大字", "紧凑"] +
-               (["平板交互与快捷键", "消息与同步", "会话筛选"] if args.layout == "tablet" else []), [])
+               (["平板交互与快捷键", "消息与同步", "会话筛选"] if args.layout == "tablet" else []), [], window)
         back()
         back()
         back()
