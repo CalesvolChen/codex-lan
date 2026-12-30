@@ -177,11 +177,12 @@ const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
   return call(id,turn,{text:item.text,items:[],...settings(item),queued:true})
  }});
 const sync=coordination(record),notices=alerts(record);
+const desktopFirst=!test&&fs.existsSync(file('desktop-draft-sync.enabled'));
 const mirror=composerSync({
  exchange:sync.exchange,
  allowed:(owner,id)=>devices.has(owner)&&!!identity?.compatible&&storage&&db('state_5',d=>
   !!d.prepare("SELECT 1 FROM threads WHERE id=? AND source='vscode' AND archived=0 AND creator_account_id=? AND creator_user_id=?").get(id,identity.account,identity.user)),
- reflect:(id,{draft,previous})=>call(id,null,{mirrorDraft:{draft,previous},account:identity.account,user:identity.user})
+ reflect:(id,{draft,previous,observe})=>call(id,null,{mirrorDraft:{draft,previous,observe},account:identity.account,user:identity.user})
 });
 if(!test)setInterval(()=>mirror.tick().catch(()=>{}),950).unref();
 if(!test)setInterval(()=>jobs.tick().catch(()=>console.error('Queue storage unavailable')),1800).unref();
@@ -613,7 +614,8 @@ async function route(q,b,reply,r){
   page.card=db('thread_history_1',d=>activityCard(d,b.id,page.turn));
   page.tokens=target.tokens_used;page.archived=!!target.archived;page.readonly=page.archived||identity?.compatible===false;
   page.model=target.model||"";page.effort=target.reasoning_effort||"";
-  const qstate=jobs.action(b.id,{});page.handoff=sync.exchange(b.id,{}).rev;page.queued=qstate.items.length;page.paused=qstate.paused;
+  const handoff=sync.exchange(b.id,{});
+  const qstate=jobs.action(b.id,{});page.handoff=handoff.rev;page.queued=qstate.items.length;page.paused=qstate.paused;
   page.step=db('thread_history_1',d=>d.prepare("SELECT item_type AS type,created_at_ms AS time FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type IN ('commandExecution','fileChange','plan','collabAgentToolCall','mcpToolCall','webSearch') ORDER BY rollout_ordinal DESC LIMIT 1").get(b.id,page.turn));
   const live=page.readonly?null:await liveState(available.map(t=>t.id));
   page.activity=activity({...page,id:b.id},live);
@@ -623,6 +625,9 @@ async function route(q,b,reply,r){
    page.replyReady=page.activity==='idle';
   }
   page.live=!!live;
+  if(desktopFirst&&page.live&&!b.before&&!page.readonly&&!page.inherited&&!page.question&&!['approval','input'].includes(page.activity)){
+   mirror.opened(b.id,device.id,handoff);
+  }
   page.canReview=canReview()&&!!identity?.features.includes('review');
   if(page.canReview&&['approval','input'].includes(page.activity)){
    const result=await call(b.id,null,null,{});

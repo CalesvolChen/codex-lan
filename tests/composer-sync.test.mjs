@@ -18,7 +18,7 @@ function setup(){
   return row;
  };
  const link=composerSync({exchange,reflect:reflectDraft,allowed:()=>ok,now:()=>time});
- return {mobile(draft){link.changed('a','device',exchange('a',{draft,rev:row.rev}))},tick:link.tick,
+ return {open(){link.opened('a','device',row)},mobile(draft){link.changed('a','device',exchange('a',{draft,rev:row.rev}))},tick:link.tick,
   get text(){return text},set text(v){text=v},get value(){return row.draft},ime(v){composing=v},switch(v){active=v},expire(){time=610000},revoke(){ok=false}};
 }
 test('mobile only starts on matching conversation and waits for IME',async()=>{
@@ -42,4 +42,23 @@ test('expiry, unpairing and leaving linked thread stop propagation',async()=>{
  for(const end of [x=>x.expire(),x=>x.revoke(),x=>x.switch('b')]){
   const x=setup();x.mobile('a');await x.tick();end(x);await x.tick();x.switch('a');x.text='private';await x.tick();await x.tick();assert.equal(x.value,'a');
  }
+});
+test('desktop starts, phone continues and desktop restarts after clearing',async()=>{
+ const x=setup();x.open();await x.tick();x.text='第一行\n第二行';await x.tick();
+ x.open();await x.tick();assert.equal(x.value,x.text);
+ x.mobile('继续');await x.tick();assert.equal(x.text,'继续');
+ x.text='';await x.tick();await x.tick();assert.equal(x.value,'');
+ x.text='再写';x.open();await x.tick();await x.tick();assert.equal(x.value,'再写');
+});
+test('desktop-first waits for consent, matching thread and composition end',async()=>{
+ const x=setup();x.text='先写';await x.tick();await x.tick();assert.equal(x.value,'');
+ x.switch('b');x.open();await x.tick();await x.tick();assert.equal(x.value,'');
+ x.switch('a');x.ime(true);x.open();await x.tick();await x.tick();assert.equal(x.value,'');
+ x.ime(false);await x.tick();x.expire();await x.tick();assert.equal(x.value,'');
+ x.open();await x.tick();await x.tick();assert.equal(x.value,'先写');
+});
+test('desktop observation cannot overwrite divergent drafts or a newer mobile revision',async()=>{
+ const x=setup();x.open();x.text='pc';await x.tick();x.mobile('tablet');await x.tick();
+ x.open();await x.tick();await x.tick();assert.equal(x.text,'pc');assert.equal(x.value,'tablet');
+ x.text='tablet';x.open();await x.tick();x.text='both';await x.tick();await x.tick();assert.equal(x.value,'both');
 });

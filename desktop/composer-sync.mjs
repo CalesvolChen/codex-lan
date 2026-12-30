@@ -1,5 +1,5 @@
 // Runs in the desktop renderer. Never focus the editor or dispatch keyboard events.
-export function reflectDraft(id,{draft,previous}){
+export function reflectDraft(id,{draft,previous,observe}){
  const editors=[...document.querySelectorAll('[data-app-shell-active-page="true"] [data-thread-find-composer] [data-codex-composer][contenteditable="true"]')].filter(e=>e.offsetWidth);
  if(editors.length!==1)return {status:'away'};
  const el=editors[0],root=el.parentElement;
@@ -25,6 +25,12 @@ export function reflectDraft(id,{draft,previous}){
  if(!plain())return {status:'blocked'};
  const text=c.getPlainText();
  if(typeof text!=='string'||text.length>32000)return {status:'blocked'};
+ // An initial desktop read must never write an old mobile draft into the editor.
+ if(observe){
+  if(text===draft)return {status:'ok',value:text};
+  if(draft!=='')return {status:'blocked'};
+  return {status:'edited',value:text};
+ }
  if(previous===null&&text!=='')return {status:'blocked'};
  if(previous!==null&&text!==previous){
   if(text===draft)return {status:'ok',value:text};
@@ -35,10 +41,19 @@ export function reflectDraft(id,{draft,previous}){
  return {status:'ok',value:c.getPlainText()};
 }
 
-// A fresh mobile edit opens a short-lived link. Never import an unrelated PC draft.
+// Only an opted-in desktop with a paired reader in this thread can start a link.
 export function composerSync({exchange,reflect,allowed,now=Date.now}){
  const links=new Map();
  let busy=false;
+ function opened(id,owner,row){
+  const old=links.get(id);
+  if(old){
+   if(old.observe&&old.rev===row.rev){old.until=now()+8000;old.owner=owner}
+   return;
+  }
+  if(links.size>=12)return;
+  links.set(id,{owner,rev:row.rev,draft:row.draft,previous:null,observe:true,until:now()+8000});
+ }
  function changed(id,owner,row){
   const old=links.get(id);
   if(!old&&!row.draft)return;
@@ -58,7 +73,10 @@ export function composerSync({exchange,reflect,allowed,now=Date.now}){
     if(result.status==='ok'&&typeof result.value==='string'){
      current.previous=result.value;
      if(current===s){current.draft=result.value;delete current.candidate}
-     if(current===s&&!s.draft)links.delete(id);
+     if(current===s&&s.observe&&s.draft){
+      s.observe=false;s.until=now()+600000;
+     }
+     if(current===s&&!s.observe&&!s.draft)links.delete(id);
     }else if(current===s&&result.status==='edited'&&allowed(s.owner,id)){
      if(s.candidate!==result.value){s.candidate=result.value;continue}
      const row=exchange(id,{rev:s.rev,draft:result.value});
@@ -69,5 +87,5 @@ export function composerSync({exchange,reflect,allowed,now=Date.now}){
    }
   }finally{busy=false}
  }
- return {changed,tick};
+ return {changed,opened,tick};
 }
