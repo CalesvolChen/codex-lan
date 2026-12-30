@@ -1,0 +1,90 @@
+import {question} from './answers.mjs';
+import {call} from './bridge.mjs';
+export function groups(db){
+ const buckets=new Map(),pins=new Map(),rank=new Map(),threadOrder=new Map();
+ const projectKey=x=>typeof x==='string'&&x.startsWith('codex:project:')?x.slice(14):null;
+ const names=new Map(),assign=new Map(),none=new Set(),alias=new Map(),order=[];
+ try{
+  db('state_5',d=>{
+   for(const p of d.prepare('SELECT id,name FROM projects').all())names.set(p.id,p.name);
+  });
+  db('.codex-global-state',d=>{
+   const read=d.prepare('SELECT value FROM settings WHERE key=?');
+   const get=(k,f)=>JSON.parse(read.get(k)?.value??JSON.stringify(f));
+   for(const p of Object.values(get('local-projects',{})))names.set(p.id,p.name);
+   for(const [host,map] of Object.entries(get('app-server-project-id-by-legacy-project-id-by-host',{}))){
+    if(host.startsWith('local:'))for(const [legacy,id] of Object.entries(map))alias.set(id,legacy);
+   }
+   for(const [key,p] of Object.entries(get('thread-project-assignments',{})))if(p.projectKind==='local')assign.set(key,p.projectId);
+   for(const t of get('projectless-thread-ids',[]))none.add(t);
+   for(const [i,x] of get('unified-sidebar-pinned-order-v1',[]).entries()){
+    const k=projectKey(x);if(k)pins.set(k,i);
+    if(typeof x==='string'&&x.startsWith('codex:thread:local:'))threadOrder.set(x.slice('codex:thread:local:'.length),i);
+   }
+   for(const [i,x] of get('unified-sidebar-project-order-v1',[]).entries()){
+    const k=projectKey(x);if(k)rank.set(k,i);
+   }
+   const configs=Object.values(get('sidebar-custom-sections-v3',{}));
+   const score=c=>(c.sections||[]).flatMap(s=>s.itemKeys||[]).filter(x=>names.has(projectKey(x))).length;
+   const config=configs.sort((a,b)=>score(b)-score(a))[0];
+   for(const [j,section] of (config?.sections||[]).entries()){
+    const pos=config.sectionOrder?.indexOf('custom:'+section.id)??-1;
+    for(const [i,item] of (section.itemKeys||[]).entries()){
+     const k=projectKey(item);
+     if(k)buckets.set(k,{section:section.name,sectionOrder:pos<0?j:pos,order:i});
+    }
+   }
+   for(const p of [...get('pinned-project-ids',[]),...get('project-order',[])])order.push(p);
+  });
+ }catch{/* Desktop metadata may be unavailable during an upgrade. */}
+ return t=>{
+  const raw=none.has(t.id)?null:assign.get(t.id)||t.project_id;
+  const key=alias.get(raw)||raw;
+  const index=rank.get(key)??order.indexOf(key);
+  const bucket=buckets.get(key);
+  return {threadPinOrder:threadOrder.get(t.id),pinOrder:pins.get(key),projectKey:key||'none',project:names.get(key)||names.get(raw)||(key?'未命名项目':'常规会话'),section:key?'项目':'会话',sectionOrder:key?10000:10001,order:!key?10000:index<0?999:index,...bucket};
+ };
+}
+// Async questions can be present without a waitingOnUserInput runtime flag.
+const completed=new Map();
+export function withQuestion(d,meta,state){
+ if(state==='approval'||state==='input')return state;
+ if(meta.status!=='completed')return question(d,meta)?'input':state;
+ const key=meta.id+':'+meta.turn;
+ const old=completed.get(key);
+ if(old&&old.until>Date.now())return old.pending?'input':state;
+ const pending=!!question(d,meta);
+ if(completed.size>10000)completed.clear();
+ completed.set(key,{pending,until:Date.now()+60000});
+ return pending?'input':state;
+}
+export function activity(meta,live){
+ if(!live)return meta.status==='inProgress'?'unknown':'idle';
+ const item=live[meta.id];
+ if(!item)return 'idle';
+ if(item.flags.includes('waitingOnApproval'))return 'approval';
+ if(item.flags.includes('waitingOnUserInput')||item.pending)return 'input';
+ return item.running?'running':'idle';
+}
+let last,expires=0;
+export function liveState(ids){
+ const now=Date.now();
+ if(now>=expires){
+  expires=now+1600;
+  last=call(ids).then(v=>v?.states??null).catch(()=>null);
+ }
+ return last;
+}
+export async function overview(db,threads,projects=[]){
+ const group=groups(db);
+ const live=await liveState(threads.filter(t=>!t.archived).map(t=>t.id));
+ const data=db('thread_history_1',d=>{
+  const read=d.prepare('SELECT turn_id AS turn,status,started_at AS started,duration_ms AS durationMs,completed_at AS finished FROM thread_turns WHERE thread_id=? ORDER BY rollout_ordinal DESC LIMIT 1');
+  return threads.map(t=>{
+   const meta=read.get(t.id)||{turn:'',status:'unknown'};
+   return {id:t.id,archived:!!t.archived,title:t.title?.slice(0,100)||'未命名对话',...group(t),effort:t.reasoning_effort,model:t.model||'',updated:t.updated_at,...meta,
+    activity:t.archived?'idle':withQuestion(d,{...meta,id:t.id},activity({...meta,id:t.id},live))};
+  });
+ });
+ return {threads:data,live:!!live,...(projects.length?{sidebar:projects.map(p=>group({project_id:p.id}))}:{})};
+}

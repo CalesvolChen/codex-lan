@@ -1,0 +1,248 @@
+package lan.codex.mobile;
+import android.app.*;
+import android.content.*;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import android.net.Uri;
+import org.json.*;
+import java.util.*;
+
+public final class Watch extends Service {
+ public static final class Upgrade extends BroadcastReceiver {
+  public void onReceive(Context c,Intent it){
+   if(!Intent.ACTION_MY_PACKAGE_REPLACED.equals(it.getAction()))return;
+   SharedPreferences p=Workspace.current(c);
+   if(p.getBoolean(ENABLED,false)&&!p.getString("key","").isEmpty()&&manager(c).areNotificationsEnabled()){
+    try{c.startForegroundService(new Intent(c,Watch.class));}catch(RuntimeException ignored){/* Relaunch from Main if the system restricts background starts. */}
+   }
+  }
+ }
+ static final int REQUEST=81;
+ static final String ENABLED="watchEnabled", SNAP="watchSnapshot", SERVICE="lan_connection";
+ static final String[] kinds={"done","approval","input"}, labels={"任务已完成","需要审批","需要你回复"};
+ static volatile String visible="";
+ volatile boolean stopped;
+ Thread worker;
+ NotificationManager nm;
+ SharedPreferences prefs;
+ volatile String last="";
+ static NotificationManager manager(Context c){return c.getSystemService(NotificationManager.class);}
+ static void channels(Context c){
+  NotificationManager m=manager(c);
+  NotificationChannel low=new NotificationChannel(SERVICE,"局域网连接",NotificationManager.IMPORTANCE_LOW);
+  low.setShowBadge(false);m.createNotificationChannel(low);
+  for(int i=0;i<3;i++){
+   NotificationChannel ch=new NotificationChannel(kinds[i],labels[i],NotificationManager.IMPORTANCE_HIGH);
+   ch.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+   m.createNotificationChannel(ch);
+  }
+ }
+ static void start(Main a){
+  channels(a);
+  if(!manager(a).areNotificationsEnabled()){
+   if(Build.VERSION.SDK_INT>=33)a.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},REQUEST);
+   else settings(a);
+   return;
+  }
+  a.prefs.edit().putBoolean(ENABLED,true).apply();
+  try{a.startForegroundService(new Intent(a,Watch.class));}
+  catch(IllegalStateException denied){if(a.resumed)a.toast("系统暂时限制后台服务，请解锁后重新打开应用");}
+ }
+ static void recover(Main a){
+  if(!a.resumed||a.isFinishing()||a.isDestroyed()||a.link==null||a.prefs!=Workspace.current(a)||!a.prefs.getBoolean(ENABLED,false))return;
+  KeyguardManager keyguard=a.getSystemService(KeyguardManager.class);
+  if(keyguard!=null&&keyguard.isKeyguardLocked())return;
+  NotificationManager m=manager(a);if(!m.areNotificationsEnabled())return;
+  for(android.service.notification.StatusBarNotification s:m.getActiveNotifications()){
+   if(s.getId()==1&&(s.getNotification().flags&Notification.FLAG_FOREGROUND_SERVICE)!=0)return;
+  }
+  start(a);
+ }
+ static void settings(Main a){
+  a.startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,a.getPackageName()));
+ }
+ static void stop(Main a){
+  a.prefs.edit().putBoolean(ENABLED,false).remove(SNAP).apply();
+  a.stopService(new Intent(a,Watch.class));manager(a).cancelAll();
+ }
+ static void show(Main a){
+  channels(a);
+  boolean on=a.prefs.getBoolean(ENABLED,false)&&manager(a).areNotificationsEnabled();
+  new Prompt(a).setTitle("后台通知")
+   .setMessage("任务完成、需要审批或回复时提醒。点击直达会话。\n\n开启后会显示常驻连接通知。请保持同一局域网。若锁屏后提醒延迟，请检查系统通知和省电限制。")
+   .setPositiveButton(on?"关闭提醒":"开启提醒",(d,i)->{if(on)stop(a);else start(a);})
+   .setNeutralButton("系统设置",(d,i)->settings(a)).setNegativeButton("返回",null).show();
+ }
+ static boolean allHosts(Context c,SharedPreferences active){
+  return c.getSharedPreferences("alerts-global",0).getBoolean("allHosts",active.getBoolean("allHosts",false));
+ }
+ static void launch(Main a){
+  if(a.link==null)return;
+  SharedPreferences global=a.getSharedPreferences("alerts-global",0);
+  if(!global.contains("allHosts")&&a.prefs.contains("allHosts"))global.edit().putBoolean("allHosts",a.prefs.getBoolean("allHosts",false)).apply();
+  if(a.prefs.getBoolean(ENABLED,false)&&manager(a).areNotificationsEnabled())start(a);
+  else if(!a.prefs.contains(ENABLED)){
+   a.frame.post(()->{
+    if(!a.resumed||a.ws.locked||a.isFinishing()||a.prefs.contains(ENABLED))return;
+    a.prefs.edit().putBoolean(ENABLED,false).apply();show(a);
+   });
+  }
+ }
+ static void open(Main a,Intent it){
+  if(it==null||!"lan.codex.mobile.NOTICE".equals(it.getAction())||a.link==null)return;
+  String id=it.getStringExtra("target");
+  String pin=it.getStringExtra("profile");
+  if(pin==null||!pin.matches("[a-f0-9]{64}")||id==null||!id.matches("[-a-f0-9]{36}"))return;
+  it=new Intent(a,Main.class).setAction("lan.codex.mobile.NOTICE").putExtra("target",id).putExtra("profile",pin);
+  if(a.ws.locked){a.ws.pendingNotice=it;return;}
+  Intent notice=it;
+  if(!pin.equals(a.link.pin)&&a.ws.profiles().contains(pin)){
+   a.setIntent(new Intent(a,Main.class));a.ws.confirm("切换至另一台已配对电脑查看提醒？",()->{
+    if(a.sending){a.toast("请等待发送结束再切换");return;}
+    a.save();a.version++;a.stopService(new Intent(a,Watch.class));
+    a.ws.profiles().edit().putString("active",pin).apply();a.ws.pendingNotice=notice;a.recreate();
+   });return;
+  }
+  if(!a.link.pin.equals(pin))return;
+  a.setIntent(new Intent(a,Main.class));
+  try{
+   JSONObject cached=new JSONObject(a.prefs.getString(SNAP,"{}")).getJSONObject(id);
+   a.save();a.projectName=cached.getString("project");a.chat(cached);a.ws.notice=id;
+   manager(a).cancel(id,2);manager(a).cancel(pin+id,3);
+  }catch(Exception e){a.toast("会话已不在列表中");}
+ }
+ PendingIntent action(String id){
+  Intent i=new Intent(this,Main.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+  if(id!=null)i.setAction("lan.codex.mobile.NOTICE").setData(Uri.parse("codexlan://thread/"+id)).putExtra("target",id).putExtra("profile",prefs.getString("pin",""));
+  return PendingIntent.getActivity(this,0,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+ }
+ Notification connection(String text){
+  return new Notification.Builder(this,SERVICE).setSmallIcon(getResources().getIdentifier("notice","drawable",getPackageName())).setContentTitle("Codex LAN")
+   .setContentText(text).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setContentIntent(action(null)).build();
+ }
+ void status(String text){
+  if(!stopped&&!last.equals(text)){last=text;nm.notify(1,connection(text));}
+ }
+ void post(JSONObject o,String kind){
+  String id=o.optString("id");
+  if(id.equals(visible))return;
+  String label=labels[Arrays.asList(kinds).indexOf(kind)];
+  try{
+   JSONArray log=new JSONArray().put(new JSONObject(o.toString()).put("label",label).put("when",new java.text.SimpleDateFormat("MM/dd HH:mm",Locale.CHINA).format(new Date())));
+   JSONArray old=new JSONArray(prefs.getString("alerts","[]"));for(int i=0;i<Math.min(49,old.length());i++)log.put(old.opt(i));
+   prefs.edit().putString("alerts",log.toString()).apply();
+  }catch(Exception ignored){}
+  Main a=front;
+  if(kind.equals("done")&&a!=null&&a.prefs==prefs){
+   a.h.post(()->{
+    if(stopped||prefs!=Workspace.current(this)||id.equals(visible))return;
+    if(front==a&&a.banners.active())a.banners.offer(o);
+    else systemAlert(o,kind,label);
+   });
+   return;
+  }
+  systemAlert(o,kind,label);
+ }
+ void systemAlert(JSONObject o,String kind,String label){
+  String id=o.optString("id");
+  Notification pub=new Notification.Builder(this,kind).setSmallIcon(getResources().getIdentifier("notice","drawable",getPackageName())).setContentTitle("Codex LAN").setContentText(label).build();
+  Notification.Builder builder=new Notification.Builder(this,kind).setGroup("computer-"+prefs.getString("pin","")).setSmallIcon(getResources().getIdentifier("notice","drawable",getPackageName()))
+   .setContentTitle(label+" · "+o.optString("project")).setContentText(o.optString("title"))
+   .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(action(id))
+   .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,kind.equals("approval")?"查看审批":kind.equals("input")?"回答问题":"回复",action(id)).build())
+   .setAutoCancel(true).setCategory(Notification.CATEGORY_STATUS);
+  if(kind.equals("done")&&prefs.getString("lock","").isEmpty()){
+   String turn=o.optString("turn");
+   Intent reply=new Intent(this,Quick.class).setAction("lan.codex.REPLY").setData(Uri.parse("codexlan://reply/"+id+"/"+turn))
+    .putExtra("id",id).putExtra("turn",turn).putExtra("pin",prefs.getString("pin",""));
+   PendingIntent pending=PendingIntent.getBroadcast(this,0,reply,PendingIntent.FLAG_ONE_SHOT|PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));
+   Notification.Action.Builder quick=new Notification.Action.Builder((android.graphics.drawable.Icon)null,"直接回复",pending)
+    .addRemoteInput(new RemoteInput.Builder("text").setLabel("发送至当前会话").build());
+   if(Build.VERSION.SDK_INT>=31)quick.setAuthenticationRequired(true);
+   builder.addAction(quick.build());
+  }
+  nm.notify(id,2,builder.build());
+ }
+ void accept(JSONArray rows)throws Exception{
+  String raw=prefs.getString(SNAP,null);
+  JSONObject prev=new JSONObject(raw==null?"{}":raw),next=new JSONObject();
+  Map<String,String> alerts=new LinkedHashMap<>();
+  Set<String> clear=new HashSet<>();
+  for(int i=0;i<rows.length();i++){
+   JSONObject r=rows.getJSONObject(i);
+   String id=r.getString("id");
+   JSONObject old=prev.optJSONObject(id);
+   String before=old==null?"":old.optString("state");
+   String state=Changes.state(r.optString("turn"),r.optString("status"),r.optString("activity"));
+   String event=Changes.event(before,state,raw==null);
+   if(!before.equals(state)||state.endsWith("|done")&&r.has("unread")&&!r.optBoolean("unread"))clear.add(id);
+   if(!event.isEmpty()&&(!event.equals("done")||r.optBoolean("unread",true)))alerts.put(id,event);
+   next.put(id,new JSONObject().put("id",id).put("turn",r.optString("turn")).put("project",r.optString("project")).put("title",r.optString("title")).put("state",state)
+    .put("projectKey",r.opt("projectKey")).put("durationMs",r.opt("durationMs")).put("started",r.opt("started")).put("finished",r.opt("finished")));
+  }
+  for(Iterator<String> it=prev.keys();it.hasNext();){String id=it.next();if(!next.has(id))clear.add(id);}
+  if(stopped||prefs!=Workspace.current(this)||!prefs.getBoolean(ENABLED,false))return;
+  prefs.edit().putString(SNAP,next.toString()).apply();
+  Main current=front;
+  if(current!=null&&current.prefs==prefs&&!clear.isEmpty())current.h.post(()->{
+   if(front==current)for(String id:clear)current.banners.remove(id);
+  });
+  for(String id:clear){nm.cancel(id,2);nm.cancel(prefs.getString("pin","")+id,3);}
+  for(String id:alerts.keySet())post(next.getJSONObject(id),alerts.get(id));
+ }
+ static volatile Main front;JSONObject events=new JSONObject();
+ void delta(JSONObject page)throws Exception{
+  if(stopped||!page.has("rows")||prefs!=Workspace.current(this))return;
+  if(page.optBoolean("initial"))events=new JSONObject();JSONObject map=events;
+  JSONArray changes=page.getJSONArray("rows"),gone=page.getJSONArray("removed");
+  for(int n=0;n<gone.length();n++)map.remove(gone.getString(n));
+  for(int n=0;n<changes.length();n++){JSONObject item=changes.getJSONObject(n);map.put(item.getString("id"),item);}
+  
+  JSONArray rows=new JSONArray();for(Iterator<String> it=map.keys();it.hasNext();)rows.put(map.get(it.next()));
+  accept(rows);
+  Main a=front;
+  if(a!=null&&a.prefs==prefs)a.h.post(()->{if(front==a&&a.resumed)a.refresh();});
+ }
+ void runWatch(){
+  String tag="";int delay=2;
+  while(!stopped){
+   try{
+    if(!nm.areNotificationsEnabled()||!prefs.getBoolean(ENABLED,false)){stopSelf();return;}
+    Link link=new Link(prefs.getString("host",""),prefs.getString("pin",""));
+    link.token=prefs.getString("key","");
+    link.request("/events",new JSONObject(),page->{
+     if(stopped||prefs!=Workspace.current(this))return false;
+     try{delta(page);status("已连接电脑 · 正在接收任务提醒");return true;}catch(Exception e){return false;}
+    });delay=2;Thread.sleep(1500);
+   }catch(Exception e){
+    if(stopped)return;
+    if("HTTP401".equals(e.getMessage())){
+     prefs.edit().remove(SNAP).putBoolean(ENABLED,false).apply();nm.cancelAll();stopSelf();return;
+    }
+    try{Link l=new Link(prefs.getString("host",""),prefs.getString("pin",""));l.token=prefs.getString("key","");Link.discover(prefs,l);}catch(Exception ignored){}
+    status("等待电脑连接 · 自动重试");
+    try{Thread.sleep(1000L*delay);}catch(InterruptedException ex){return;}
+    delay=Math.min(30,delay*2);
+   }
+  }
+ }
+ public void onCreate(){
+  super.onCreate();nm=manager(this);prefs=Workspace.current(this);channels(this);
+  startForeground(1,connection("正在连接电脑…"));
+  if(allHosts(this,prefs)){
+   for(String pin:getSharedPreferences("computers",0).getAll().keySet())if(pin.matches("[a-f0-9]{64}")&&!pin.equals(prefs.getString("pin",""))){
+    PeerAlerts peer=new PeerAlerts(this,pin);new Thread(peer::run,"OtherPC").start();
+   }
+  }
+  worker=new Thread(this::runWatch,"LanWatch");worker.start();
+ }
+ public int onStartCommand(Intent i,int flags,int startId){
+  if(startId>1&&prefs==Workspace.current(this)&&prefs.getBoolean(ENABLED,false)){
+   startForeground(1,connection(last.isEmpty()?"正在连接电脑…":last));
+  }
+  return START_STICKY;
+ }
+ public void onDestroy(){stopped=true;if(worker!=null)worker.interrupt();super.onDestroy();}
+ public IBinder onBind(Intent intent){return null;}
+}

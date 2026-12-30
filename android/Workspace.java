@@ -1,0 +1,446 @@
+package lan.codex.mobile;
+import android.app.*;
+import android.content.*;
+import android.view.*;
+import android.widget.*;
+import android.graphics.*;
+import android.os.*;
+import org.json.*;
+import java.util.*;
+import java.util.function.Consumer;
+
+final class Workspace {
+ final Main a;
+ String folder="",seen="",notice="";
+ Dialog drawer;
+ long target=-1;int offset;
+ boolean locked;
+ Intent pendingNotice;
+ void processNotice(){if(!locked&&pendingNotice!=null){Intent it=pendingNotice;pendingNotice=null;Watch.open(a,it);}}
+ Workspace(Main a){this.a=a;}
+ static JSONObject obj(Object... args){
+  JSONObject o=new JSONObject();try{for(int i=0;i<args.length;i+=2)o.put((String)args[i],args[i+1]);}catch(Exception ignored){}return o;
+ }
+ JSONArray array(String k){try{return new JSONArray(a.prefs.getString(k,"[]"));}catch(Exception e){return new JSONArray();}}
+ void put(String k,String s){a.prefs.edit().putString(k,s).apply();}
+ String get(String k){return a.prefs.getString(k,"");}
+ void api(String route,JSONObject b,Consumer<JSONObject> ok){
+  api(route,b,ok,()->{});
+ }
+ void api(String route,JSONObject b,Consumer<JSONObject> ok,Runnable discarded){
+  Link l=a.link;int rev=a.version;
+  a.io.execute(()->{try{
+   JSONObject r=l.post(route,b);
+   a.h.post(()->{if(rev==a.version&&a.resumed&&!locked)ok.accept(r);else discarded.run();});
+  }catch(Exception e){a.h.post(()->{discarded.run();if(rev==a.version)a.toast("HTTP412".equals(e.getMessage())?"当前桌面接口不可用，请核对版本或账号":"HTTP422".equals(e.getMessage())?"无法读取该文件或当前目录不是 Git 仓库根目录":"HTTP403".equals(e.getMessage())?"当前设备没有此权限，请在电脑托盘核对":"HTTP423".equals(e.getMessage())?"请先处理正在执行、等待回复或排队的任务":"HTTP409".equals(e.getMessage())?"状态已变化，请刷新":"未确认操作结果，请核对电脑端");});}});
+ }
+ void menu(String title,String[] names,Consumer<Integer> pick){
+  a.studio.menu(title,names,pick);
+ }
+ void input(String title,String value,Consumer<String> done){
+  EditText e=a.input(title);a.pad(e,22,12);e.setText(value);e.selectAll();
+  Panel prompt=new Prompt(a).setTitle(title).setView(e).setPositiveButton("确定",(d,i)->{String s=e.getText().toString().trim();if(!s.isEmpty())done.accept(s);}).setNegativeButton("取消",null).show();
+  if(a.tablet.active&&prompt!=null){
+   e.requestFocus();
+   if(title.equals("搜索消息正文")){
+    e.setSingleLine();e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+    e.setOnEditorActionListener((v,i,k)->{
+     String query=e.getText().toString().trim();
+     if(!query.isEmpty()&&prompt.isShowing()&&(k==null||k.getAction()==KeyEvent.ACTION_DOWN)){prompt.dismiss();done.accept(query);}
+     return true;
+    });
+   }
+  }
+ }
+ void confirm(String msg,Runnable run){
+  new Prompt(a).setMessage(msg).setPositiveButton("确定",(d,i)->run.run()).setNegativeButton("取消",null).show();
+ }
+ JSONObject row(String id){
+  for(int n=0;n<a.list.length();n++){JSONObject t=a.list.optJSONObject(n);if(id.equals(t.optString("id")))return t;}
+  return obj("id",id,"title",a.title,"project",a.projectName,"turn",a.turn,"archived",id.equals(a.thread)&&a.studio.last!=null&&a.studio.last.optBoolean("archived"));
+ }
+ boolean show(JSONObject o){
+  if(folder.equals("unread"))return o.optBoolean("unread")&&o.optString("folder").isEmpty();
+  return folder.equals(o.optString("folder"));
+ }
+ void open(JSONObject t){if(drawer!=null)drawer.dismiss();a.save();a.projectName=t.optString("project");a.chat(t);}
+ void panel(){
+  a.hide();
+  Drawer menu=new Drawer(a);drawer=menu;menu.open();
+ }
+ android.content.pm.PackageInfo installed(){
+  try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0);}catch(android.content.pm.PackageManager.NameNotFoundException e){throw new IllegalStateException(e);}
+ }
+ int buildCode(){return installed().versionCode;}
+ String buildName(){return installed().versionName;}
+ Panel infoPanel;
+ TextView infoState,infoModel;
+ void closeInfo(){
+  if(infoPanel!=null)infoPanel.dismiss();
+  infoPanel=null;infoState=infoModel=null;
+ }
+ void conversationInfo(){
+  if(locked||infoPanel!=null)return;
+  a.hide();
+  Panel sheet=infoPanel=new Panel(a,"会话信息");
+  LinearLayout body=a.box(true);a.pad(body,8,4);
+  LinearLayout heading=a.box(false);heading.setGravity(Gravity.TOP);
+  String title=a.title.trim().isEmpty()?"未命名对话":a.title;
+  TextView name=a.ui.heading(title,18);
+  name.setLineSpacing(a.dp(3),1.08f);name.setTextIsSelectable(true);a.pad(name,2,8);
+  a.fill(heading,name);
+  a.add(heading,a.ui.action("copy","复制标题",18,a.GREY,()->a.copyText(title)),44,44);
+  body.addView(heading);a.gap(body,10);
+  LinearLayout facts=a.box(true);facts.setBackground(a.bg(a.ui.soft,20));a.pad(facts,14,5);
+  String project=row(a.thread).optString("project",a.projectName);
+  infoRow(facts,"folder","项目").setText(project.isEmpty()?"常规会话":project);
+  infoModel=infoRow(facts,"tools","模型");
+  infoState=infoRow(facts,"running","状态");
+  body.addView(facts);a.gap(body,8);
+  sheet.setOnDismissListener(d->{if(infoPanel==sheet){infoPanel=null;infoState=infoModel=null;}});
+  refreshInfo();sheet.showBody(body,true);
+ }
+ TextView infoRow(LinearLayout parent,String icon,String label){
+  LinearLayout line=a.box(false);line.setMinimumHeight(a.dp(44));
+  TextView key=a.txt(label,14,a.GREY,false);a.ui.lead(key,icon,a.GREY,17,9);
+  line.addView(key);a.space(line,16);
+  TextView value=a.txt("",14,a.INK,false);value.setGravity(Gravity.END);a.pad(value,0,8);
+  a.fill(line,value);parent.addView(line);return value;
+ }
+ void refreshInfo(){
+  if(infoPanel==null)return;
+  String model=a.studio.modelLabel;
+  infoModel.setText(model.isEmpty()?"未指定":model);
+  String state=a.sending?"正在发送":!a.liveKnown?"实时状态暂不可用":
+    a.studio.state(obj("activity",a.activity,"status",a.phase));
+  infoState.setText(state);
+  infoState.setTextColor(a.liveKnown&&!a.sending&&!"idle".equals(a.activity)?a.color(a.activity):a.INK);
+ }
+ void options(){
+  if(!a.thread.isEmpty()){
+   if(a.thread.startsWith("new:"))return;
+   boolean running="running".equals(a.activity);
+   boolean layout=a.tablet.split()&&a.mobile.fitsRail();
+   ArrayList<String> actions=new ArrayList<>(Arrays.asList("任务详情与文件变更","搜索本会话","管理会话"));
+   if(!running)actions.add("继续生成");
+   if(layout)actions.add("本轮详情栏");
+   actions.add("设置");
+   String icons="tasks search edit"+(running?"":" |chat")+(layout?" |columns tools":" |tools");
+   a.studio.menu(a.title,icons,actions.toArray(new String[0]),i->{
+    if(i==actions.size()-1){settings();return;}
+    if(layout&&i==actions.size()-2){a.mobile.layout();return;}
+    switch(i){
+     case 0:a.studio.execution();break;
+     case 1:search(a.thread);break;
+     case 2:{
+      String id=a.thread;
+      JSONObject item=row(id);
+      if(item.optBoolean("archived")||!item.optString("folder").isEmpty())manage(item);
+      else api("/pin",obj("id",id),r->{
+       try{item.put("pin",r.getBoolean("pin"));manage(item);}catch(JSONException invalid){a.toast("无法读取置顶状态");}
+      },()->{if(id.equals(a.thread)&&a.resumed&&!locked)manage(item);});break;
+     }
+     case 3:insert("请继续上一次的回答。");break;
+    }
+   });return;
+  }
+  libraryOptions();
+ }
+ void libraryOptions(){
+  a.studio.menu("Codex LAN","search tasks bell archive |clock monitor tools",new String[]{"搜索消息正文","任务中心","未读","已归档","通知记录","已配对电脑","设置"},i->{
+   switch(i){
+    case 0:search("");break;
+    case 1:a.studio.hub();break;
+    case 2:case 3:
+     if(a.tablet.split()&&a.sidebar!=null)a.sidebar.filter(i==2?"unread":"archive");
+     else{folder=i==2?"unread":"archive";a.home();}
+     break;
+    case 4:history();break;
+    case 5:computers();break;
+    case 6:settings();
+   }
+  });
+ }
+ enum FollowUp {
+  APPEND("追加到当前轮次","追加指令","send"),
+  QUEUE("排队发送","排队发送","queue"),
+  ASK("每次询问","选择发送方式","more");
+  final String label,hint,icon;
+  FollowUp(String label,String hint,String icon){this.label=label;this.hint=hint;this.icon=icon;}
+ }
+ FollowUp followUp(){
+  String value=get("followUp");
+  return "QUEUE".equals(value)?FollowUp.QUEUE:"ASK".equals(value)?FollowUp.ASK:FollowUp.APPEND;
+ }
+ void followUpSettings(){
+  FollowUp selected=followUp();
+  String[] labels={"追加到当前轮次\n立即补充当前任务的指令","排队发送\n本轮结束后自动发送，仅支持文字","每次询问\n发送前选择追加或排队"};
+  StringJoiner icons=new StringJoiner(" ");
+  for(FollowUp mode:FollowUp.values())icons.add(mode==selected?"check":mode.icon);
+  a.studio.menu("执行中发送消息",icons.toString(),labels,i->{
+   put("followUp",FollowUp.values()[i].name());
+   if(a.composer!=null){a.composer.state();if("running".equals(a.activity))a.composer.hint();}
+  });
+ }
+ void settings(){
+  a.studio.menu("设置","image bell lock |monitor plus tools trash |select send monitor",new String[]{"外观","通知与电池设置","应用锁  ·  "+(get("lock").isEmpty()?"关":"开"),"连接诊断与 APK 更新","切换或添加电脑","当前设备与解除配对","清除离线记录","文字与间距","执行中发送消息\n"+followUp().label,"异地组网地址"},i->{
+   switch(i){
+    case 0:menu("外观",new String[]{"跟随系统","浅色","深色"},j->{a.save();put("theme",""+j);a.recreate();});break;
+    case 1:Watch.show(a);break;
+    case 2:lockSetting();break;
+    case 3:info();break;
+    case 4:computers();break;
+    case 5:a.options();break;
+    case 9:overlay();break;
+    case 8:followUpSettings();break;case 7:a.studio.type();break;case 6:confirm("清除这台手机上的离线记录与通知历史？",()->{clearCache();a.toast("已清除会话缓存与通知记录");});
+   }
+  });
+ }
+ void manage(JSONObject t){
+  String id=t.optString("id");
+  boolean pin=t.optBoolean("pin"),archived=t.optBoolean("archived"),legacy=!t.optString("legacyFolder").isEmpty();
+  if(archived||legacy||!t.optString("folder").isEmpty()){
+   a.studio.menu(t.optString("title"),"copy archive",new String[]{"复制会话 ID",archived?"取消归档":"恢复至列表"},i->{
+    if(i==0)a.copyText(id);else mark(id,"folder","");
+   });return;
+  }
+  a.studio.menu(t.optString("title"),"copy edit pin |archive",new String[]{"复制会话 ID","重命名桌面会话",pin?"取消置顶":"置顶","归档"},i->{
+   switch(i){
+    case 0:if(t.isNull("id")||id.isEmpty()||id.startsWith("new:"))a.toast("暂无会话 ID");else a.copyText(id);break;
+    case 1:input("重命名",t.optString("title"),s->api("/control",obj("id",id,"turn",id.equals(a.thread)?a.turn:t.optString("turn"),"action","rename","title",s),r->{
+      if(a.tablet.split()&&a.sidebar!=null){
+       if(id.equals(a.thread)){a.title=s;a.tablet.remember();a.bar.removeAllViews();a.header(s,true);}
+       a.sidebar.refreshOnOpen();
+      }else{a.save();a.home();}
+     }));break;
+    case 2:mark(id,"pin",!pin);break;
+    case 3:mark(id,"folder","archive");break;
+   }
+  });
+ }
+ void mark(String id,String k,Object v){
+  boolean folderChange=k.equals("folder"),archive="archive".equals(v);
+  api(folderChange?"/archive":"/mark",folderChange?obj("id",id,"archived",archive):obj("id",id,"key",k,"value",v),r->{
+   if(!folderChange&&(!r.has("pin")||!v.equals(r.optBoolean("pin")))){a.toast("请更新电脑端后重试");return;}
+   for(int i=0;i<a.list.length();i++){
+    JSONObject item=a.list.optJSONObject(i);
+    if(item!=null&&id.equals(item.optString("id"))){
+     try{item.put(k,v);item.remove("threadPinOrder");if(folderChange)item.put("archived",archive).remove("legacyFolder");}catch(JSONException invalid){a.refresh();return;}
+     if(!folder.equals("archive")&&(a.sidebar==null||!a.sidebar.archived()))cache("",obj("threads",a.list));
+     break;
+    }
+   }
+   if(drawer instanceof Drawer&&drawer.isShowing())((Drawer)drawer).side.update();
+   if(a.sidebar!=null)a.sidebar.update();
+   if("list".equals(a.screen)){a.etag="";a.signature="";a.renderList();a.refresh();}
+   if(!folderChange&&drawer instanceof Drawer&&drawer.isShowing())((Drawer)drawer).side.refreshOnOpen();
+   if(folderChange){
+    if(id.equals(a.thread)){a.etag="";a.refresh();}
+    a.toast(archive?"已归档":"已恢复至列表");
+   }
+  });
+ }
+ void read(){
+  String id=a.thread,state=a.turn+"|"+a.phase;
+  if(!a.resumed||locked||a.turn.isEmpty())return;
+  if(notice.equals(id)){
+   notice="";
+   if("approval".equals(a.activity)&&a.approvals.requests.length()>0)a.approvals.show(0);
+   else if("input".equals(a.activity)&&a.questions.form!=null)a.questions.open();
+   else if("idle".equals(a.activity))a.editor.requestFocus();
+  }
+  if(seen.equals(id+state))return;
+  seen=id+state;Link l=a.link;
+  a.io.execute(()->{
+   try{
+    l.post("/mark",obj("id",id,"key","seen","value",state));
+    a.h.post(()->{
+     if(a.link!=l)return;
+     JSONObject item=row(id);
+     if(item.optBoolean("unread")&&state.equals(item.optString("turn")+"|"+item.optString("status"))){
+      try{item.put("unread",false);}catch(JSONException ignored){}
+      if(a.sidebar!=null)a.sidebar.update();
+      if(a.screen.equals("list"))a.renderList();
+     }
+    });
+   }catch(Exception ignored){a.h.post(()->{if(seen.equals(id+state))seen="";});}
+  });
+ }
+ void stop(){
+  String id=a.thread,turn=a.turn;
+  confirm("停止「"+a.title+"」的当前轮次？",()->api("/control",obj("id",id,"turn",turn,"action","stop"),r->a.refresh()));
+ }
+ void rememberModel(JSONObject r){
+  JSONObject d=r.optJSONObject("defaultModel");JSONArray models=r.optJSONArray("models");
+  if(d==null||d.optString("model").isEmpty())d=models==null?null:models.optJSONObject(0);
+  if(d!=null){put("baseModel",d.optString("model"));put("baseEffort",d.optString("effort"));}
+ }
+ void models(){
+  String id=a.thread;
+  api("/info",obj(),r->{
+   if(!id.equals(a.thread)||a.studio.model==null)return;
+   rememberModel(r);
+   ModelPanel.open(a,r.optJSONArray("models"));
+  });
+ }
+ void search(String id){
+  input("搜索消息正文",id.isEmpty()?a.query:"",s->find(obj("id",id,"query",s)));
+ }
+ void find(JSONObject b){
+  api("/find",b,r->{
+   JSONArray arr=r.optJSONArray("matches");JSONObject next=r.optJSONObject("next");
+   String[] names=new String[arr.length()+(next!=null?1:0)];
+   for(int i=0;i<arr.length();i++){JSONObject t=arr.optJSONObject(i);names[i]=t.optString("title")+"\n"+t.optString("text");}
+   if(next!=null)names[arr.length()]="继续搜索更早消息";
+   menu(names.length==0?"没有匹配的消息":b.optString("query"),names,i->{
+    if(i==arr.length()){find(obj("id",b.optString("id"),"query",b.optString("query"),"index",next.optInt("index"),"before",next.optLong("before")));return;}
+    a.studio.hit(arr,i,b.optString("query"));
+   });
+  });
+ }
+ void locate(){
+  if(target<0||a.timeline==null)return;
+  View v=a.timeline.rows.get(target);
+  if(v==null){if(a.timeline.earlier.getVisibility()==0){a.load(a.timeline.first);return;}target=-1;return;}
+  if(v instanceof Space){a.timeline.window();v=a.timeline.rows.get(target);}target=-1;a.timeline.stick=false;ScrollView sc=a.scroll;
+  int delta=offset;offset=0;
+  final View focus=v;highlight(focus,a.studio.needle);
+  focus.post(()->{sc.scrollTo(0,focus.getTop()+delta);if(!a.studio.needle.isEmpty())a.ui.intro(focus,0,3);});
+ }
+ void highlight(View v,String needle){
+  if(needle.isEmpty())return;
+  if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)highlight(g.getChildAt(i),needle);}
+  if(v instanceof TextView){
+   TextView t=(TextView)v;android.text.SpannableString s=new android.text.SpannableString(t.getText());
+   java.util.regex.Matcher m=java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(needle),66).matcher(s);
+   while(m.find())s.setSpan(new android.text.style.BackgroundColorSpan(0x66ffc24b),m.start(),m.end(),33);
+   t.setText(s);
+  }
+ }
+ void insert(String s){
+  EditText e=a.editor;if(e.length()>0)e.append("\n");e.append(s);e.requestFocus();e.setSelection(e.length());
+  a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(e,1);
+ }
+ void queue(){
+  String k="queue"+a.thread;JSONArray q=array(k);String[] names=new String[q.length()+1];names[0]="保存输入框文字到队列";
+  for(int i=0;i<q.length();i++)names[i+1]=q.optString(i);
+  menu("草稿队列 · 手动发送",names,i->{
+   if(i==0){if(a.editor.length()==0)return;q.put(a.editor.getText().toString());put(k,q.toString());a.editor.setText("");a.save();return;}
+   menu("管理草稿",new String[]{"取出编辑","移到最前","移除"},j->{String s=q.optString(i-1);q.remove(i-1);
+    if(j==0){insert(s);a.save();}if(j==1){JSONArray copy=new JSONArray().put(s);for(int n=0;n<q.length();n++)copy.put(q.opt(n));put(k,copy.toString());}else put(k,q.toString());
+   });
+  });
+ }
+ void history(){
+  JSONArray arr=array("alerts");if(arr.length()==0){a.toast("暂无通知");return;}
+  String[] names=new String[arr.length()];
+  for(int i=0;i<arr.length();i++){JSONObject t=arr.optJSONObject(i);names[i]=t.optString("label")+" · "+t.optString("when")+"\n"+t.optString("title");}
+  menu("通知记录",names,i->open(arr.optJSONObject(i)));
+ }
+ void overlay(){
+  EditText field=a.input("例如 100.90.10.2:18773");field.setSingleLine();field.setText(get("overlay"));
+  new Prompt(a).setTitle("异地组网地址").setMessage("仅在系统 VPN 生效时使用这台电脑的虚拟 IPv4 和端口。留空时沿用原地址。")
+   .setView(field).setPositiveButton("保存",(d,i)->{
+    String value=field.getText().toString().trim();
+    if(!value.isEmpty()&&!RoutePolicy.valid(value,true)){a.toast("请输入私网或 100.64–100.127 地址及端口");return;}
+    put("overlay",value);LanRoutes.changed();a.toast(value.isEmpty()?"已恢复原地址":"已保存异地组网地址");
+   }).setNegativeButton("取消",null).show();
+ }
+ void info(){
+  long start=SystemClock.elapsedRealtime();
+  api("/info",obj(),r->new Prompt(a).setTitle("连接诊断").setMessage(a.link.route+"\n证书已核对 · "+(SystemClock.elapsedRealtime()-start)+" ms\n桌面服务 "+r.optString("version")+" · "+(r.optBoolean("connected")?"已接入 Codex":"桌面不可用")+"\n"+(r.optBoolean("review")?"有审批权限":"仅会话")+"\n"+(r.optInt("code")>buildCode()?"有新版本":"当前手机版本 "+buildName()))
+   .setPositiveButton("关闭",null).setNeutralButton("下载 APK",(d,i)->a.media.fetch("/apk",obj(),"Codex-LAN.apk",false)).show());
+ }
+ SharedPreferences profiles(){return a.getSharedPreferences("computers",0);}
+ void remember(Link l){
+  
+  profiles().edit().putString(l.pin,obj("host",l.base).toString()).apply();
+ }
+ void newProject(){
+  input("新建本地项目","",name->confirm("在电脑配置的项目目录下新建独立文件夹和项目「"+name+"」？",()->api("/project",obj("name",name),r->{
+   Composer.destination(a,r.optString("id"),name);
+  })));
+ }
+ void switchTo(String pin){
+  if(a.sending){a.toast("请等待发送结束再切换");return;}
+  a.save();a.version++;a.stopService(new Intent(a,Watch.class));Watch.manager(a).cancelAll();
+  profiles().edit().putString("active",pin).apply();
+  a.setIntent(new Intent(a,Main.class));a.recreate();
+ }
+ void computers(){
+  if(a.link!=null)remember(a.link);ArrayList<String> pins=new ArrayList<>(profiles().getAll().keySet());pins.remove("active");
+  String[] names=new String[pins.size()+1];names[0]="＋ 扫码添加电脑";
+  for(int i=0;i<pins.size();i++)try{names[i+1]=new JSONObject(profiles().getString(pins.get(i),"")).getString("host")+(a.link!=null&&pins.get(i).equals(a.link.pin)?" · 当前":"");}catch(Exception ignored){}
+  names=java.util.Arrays.copyOf(names,names.length+1);
+  names[names.length-1]="同时监听其他已开启通知的电脑 · "+(Watch.allHosts(a,a.prefs)?"开":"关");
+  menu("已配对电脑",names,i->{
+   if(i==pins.size()+1){
+    boolean all=!Watch.allHosts(a,a.prefs);a.getSharedPreferences("alerts-global",0).edit().putBoolean("allHosts",all).apply();
+    a.stopService(new Intent(a,Watch.class));if(a.link!=null)Watch.launch(a);a.toast(all?"已开启多电脑提醒，请确保各电脑分别开启通知":"只接收当前电脑提醒");return;
+   }
+   if(i==0){a.save();a.pair();}else if(a.link==null||!pins.get(i-1).equals(a.link.pin))switchTo(pins.get(i-1));
+  });
+ }
+ void activate(Link l){
+  remember(l);SharedPreferences p=l.pin.equals(a.getSharedPreferences("private",0).getString("pin",""))?a.getSharedPreferences("private",0):a.getSharedPreferences("peer-"+l.pin,0);
+  p.edit().putString("host",l.base).putString("pin",l.pin).putString("key",l.token).apply();
+  switchTo(l.pin);
+ }
+ static SharedPreferences current(Context c){
+  String key=c.getSharedPreferences("computers",0).getString("active","");if(!key.isEmpty()&&key.equals(c.getSharedPreferences("private",0).getString("pin","")))return c.getSharedPreferences("private",0);
+  return c.getSharedPreferences(key.isEmpty()?"private":"peer-"+key,0);
+ }
+ void clearCache(){
+  a.media.posters.clear();
+  SharedPreferences.Editor e=a.prefs.edit().remove("alerts");
+  for(String k:a.prefs.getAll().keySet())if(k.startsWith("cache:")||k.startsWith("lan-"))e.remove(k);e.remove("downloads").apply();
+  java.io.File[] files=a.getCacheDir().listFiles();if(files!=null)for(java.io.File f:files)if(f.getName().matches("lan-[a-f0-9]{64}[.]part"))f.delete();
+ }
+ void cache(String id,JSONObject data){cache(id,cacheText(id,data));}
+ static String cacheText(String id,JSONObject data){
+  if(data.optBoolean("same"))return null;
+  if(id.isEmpty())return data.optJSONArray("threads").toString();
+  JSONArray rows=data.optJSONArray("messages");
+  String page=obj("messages",rows,"more",data.optBoolean("more")).toString();
+  if(page.length()<=400000)return page;
+  // Retain a bounded suffix of long threads within the existing per-thread limit.
+  int start=rows.length(),budget=399900;
+  while(start>0&&(budget-=rows.optJSONObject(start-1).toString().length()+1)>=0)start--;
+  JSONArray tail=new JSONArray();
+  for(int i=start;i<rows.length();i++)tail.put(rows.optJSONObject(i));
+  return obj("messages",tail,"more",true).toString();
+ }
+ void cache(String id,String s){
+  if(s==null)return;
+  if(s.length()>400000||get("cache:"+id).equals(s))return;
+  String key="cache:"+id;
+  ArrayList<String> order=new ArrayList<>(Arrays.asList(get("recent").split(",")));
+  order.remove(key);order.add(0,key);
+  if(order.size()>8)a.prefs.edit().remove(order.remove(order.size()-1)).apply();
+  put("recent",String.join(",",order));put(key,s);
+ }
+ void offline(){
+  if(!a.resumed)return;
+  if(a.thread.isEmpty()&&a.list.length()==0){a.list=array("cache:");for(int i=0;i<a.list.length();i++)try{a.list.optJSONObject(i).put("activity","unknown");}catch(Exception ignored){}a.renderList();}
+  if(a.timeline!=null){a.timeline.cancelWork();if(a.timeline.rows.isEmpty())a.timeline.failed();}
+ }
+ void lockSetting(){
+  if(!get("lock").isEmpty()){put("lock","");a.recreate();return;}
+  authenticate(true);
+ }
+ boolean prompting;
+ void authenticate(boolean enable){
+  if(prompting)return;prompting=true;
+  android.hardware.biometrics.BiometricPrompt.Builder b=new android.hardware.biometrics.BiometricPrompt.Builder(a).setTitle("解锁 Codex LAN");
+  if(Build.VERSION.SDK_INT>=30)b.setAllowedAuthenticators(0x000f|0x8000);
+  else b.setNegativeButton("取消",a.getMainExecutor(),(d,i)->{prompting=false;if(!enable)a.finish();});
+  b.build().authenticate(new CancellationSignal(),a.getMainExecutor(),new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
+   public void onAuthenticationError(int code,CharSequence err){prompting=false;a.toast(err.toString());if(!enable)a.finish();}
+   public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result){
+    prompting=false;locked=false;a.frame.setVisibility(View.VISIBLE);processNotice();
+    if(enable){put("lock","1");a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);a.toast("应用锁已开启");}
+    if(a.resumed)a.refresh();
+   }
+  });
+ }
+}

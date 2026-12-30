@@ -1,0 +1,300 @@
+import {assistantText} from './workspace.mjs';
+import {desktopReviews} from './reviews.mjs';
+async function inside(id,previous,prompt,review,handle){
+ const scripts=Array.from(document.scripts).filter(s=>/^app:\/\/-\/assets\/[a-zA-Z0-9_-]+\.[a-z0-9]+\.js$/.test(s.src)&&s.type==='module'||/^app:\/\/-\/assets\/348410\.[a-z0-9]+\.js$/.test(s.src));
+ scripts.sort((a,b)=>Number(b.src.includes('/348410.'))-Number(a.src.includes('/348410.')));
+ let req;
+ for(const entry of scripts.slice(0,12)){
+  try{const candidate=(await import(entry.src)).__webpack_require__;if(typeof candidate==='function'&&typeof candidate('qVVw').l==='function'){req=candidate;break}}catch{}
+ }
+ if(!req)return {error:'version'};
+ const ctx=req('qVVw').l();
+ if(!ctx)return {error:'No window context'};
+ if(prompt?.threadPins){
+  const scope=ctx.scope,service=req('J3me').appServices?.pinnedThreads;
+  const read=async()=>{
+   const state=await service.list({useAppServerPins:true});
+   const local=state.threadIdsByHostId?.local;
+   if(!Array.isArray(local)||!Array.isArray(state.threadIds))throw Error('Pins unavailable');
+   const ordered=new Set(state.serverOrderedThreadIds??[]);
+   return state.threadIds.filter(key=>!ordered.has(key)||local.includes(key));
+  };
+  let ids=await read();
+  if(id!==null&&typeof prompt.pin==='boolean'&&ids.includes(id)!==prompt.pin){
+   const ok=await req('bEt4').L(scope,id,prompt.pin,undefined,{hostId:'local'});
+   if(!ok)return {error:'pin rejected'};
+   for(let i=0;i<8;i++){
+    ids=await read();
+    if(ids.includes(id)===prompt.pin)break;
+    await new Promise(resolve=>setTimeout(resolve,150));
+   }
+   if(ids.includes(id)!==prompt.pin)return {error:'pin not confirmed'};
+  }
+  return {ids};
+ }
+ if(id===null&&prompt?.identity){
+  const auth=req('tIwb'),manager=ctx.getManagerForHost(ctx.scope,'local');
+  const features=[];
+  for(const [module,key,name] of [['OO8O','y','fork'],['yy1r','g','create'],['jzIZ','$','dictate']]){
+   try{if(typeof req(module)[key]==='function')features.push(name)}catch{}
+  }
+  return {features,account:ctx.scope.get(auth.chatGptAuthenticatedAccountId$),user:ctx.scope.get(auth.o),
+   compatible:features.includes('create')&&['getCachedConversationMetadata','getWorkInProgress','sendFollowUpMessage','interruptConversation'].every(k=>typeof manager[k]==='function')};
+ }
+ if(id===null&&prompt?.wav){
+  const transcribe=req('jzIZ').$;
+  const bytes=Uint8Array.from(atob(prompt.wav),c=>c.charCodeAt(0));
+  const auth=req('tIwb');
+  const expectedIdentity={accountId:ctx.scope.get(auth.chatGptAuthenticatedAccountId$),userId:ctx.scope.get(auth.o)};
+  if(!expectedIdentity.accountId||!expectedIdentity.userId)throw Error('sign in');
+  const result=await transcribe(new Blob([bytes],{type:'audio/wav'}),{
+   expectedIdentity,durationMs:(bytes.length-44)/32,signal:AbortSignal.timeout(60000)
+  });
+  return {text:result?.text?.trim()||''};
+ }
+ const manager=ctx.getManagerForHost(ctx.scope,'local');
+ if(id===null&&prompt?.quota){
+  const auth=req('tIwb');
+  const matches=()=>prompt.account&&prompt.user&&ctx.scope.get(auth.chatGptAuthenticatedAccountId$)===prompt.account&&ctx.scope.get(auth.o)===prompt.user;
+  if(!matches())return {error:'identity'};
+  const r=await manager.sendRequest('account/rateLimits/read',{});
+  try{
+   if(!matches())return {error:'identity'};
+   const q=r.rateLimitsByLimitId?.codex??r.rateLimits;
+   const windows=[q?.primary,q?.secondary].filter(w=>Number.isFinite(w?.usedPercent)&&w.usedPercent>=0)
+    .map(w=>({remaining:Math.max(0,100-w.usedPercent),
+      minutes:Number.isSafeInteger(w.windowDurationMins)?w.windowDurationMins:null,
+      reset:Number.isSafeInteger(w.resetsAt)?w.resetsAt:null}));
+   return {windows,credits:q?.credits?.hasCredits&&Number(q.credits.balance)>0?Number(q.credits.balance):null};
+  }finally{r?.[Symbol.dispose]?.()}
+ }
+ if(id===null&&prompt?.catalog){
+  const c=prompt.catalog?{cwds:[prompt.catalog]}:{},rows=[];
+  let skills=false,plugins=false;
+  try{
+   const r=await manager.sendRequest("skills/list",c);
+   try{for(const root of r.data||[])for(const s of root.skills||[]){
+    if(s.enabled&&s.name&&s.path)rows.push({type:'skill',name:s.name,path:s.path,description:String(s.description||'').slice(0,200)});
+   }skills=true}finally{r?.[Symbol.dispose]?.()}
+  }catch{}
+  try{
+   const r=await manager.sendRequest('plugin/list',{...c,marketplaceKinds:['local']});
+   try{for(const source of r.marketplaces||[])for(const p of source.plugins||[]){
+    if(p.installed&&p.id)rows.push({type:'plugin',name:p.name||p.id,pluginId:p.id,enabled:!!p.enabled});
+   }plugins=true}finally{r?.[Symbol.dispose]?.()}
+  }catch{}
+  return {skills,plugins,rows:rows.slice(0,600)};
+ }
+ if(prompt?.stream){
+  const t=await manager.getLatestTurnMessages(id);
+  try{
+   if(!t||t.turnId!==previous)return {end:true};
+   return {end:t.status!=='inProgress',text:typeof t.response==='string'?t.response.slice(0,65000):''};
+  }finally{t?.[Symbol.dispose]?.()}
+ }
+ if(review)return handle(manager,id,review.snapshot?review:null);
+ if(Array.isArray(id)&&prompt?.readFlags){
+  const flags={},mark=prompt.mark===true;
+  // Never load a conversation just to inspect its dot. Compare the latest turn again in the PC process.
+  for(const [key,turn] of id){
+   let meta,summary;
+   try{
+    meta=await manager.getCachedConversationMetadata(key);
+    if(!turn||(meta?.latestTurnId&&meta.latestTurnId!==turn))continue;
+    summary=await manager.getThreadListSummary(key);
+    if(typeof summary?.hasUnreadTurn!=='boolean'||summary.threadRuntimeStatus?.type==='active')continue;
+    if(mark&&summary.hasUnreadTurn){
+     const current=await manager.getCachedConversationMetadata(key);
+     try{if(current?.latestTurnId&&current.latestTurnId!==turn)continue;}finally{current?.[Symbol.dispose]?.()}
+     await manager.markConversationAsRead(key);
+     flags[key]=false;
+    }else flags[key]=summary.hasUnreadTurn;
+   }catch{}finally{summary?.[Symbol.dispose]?.();meta?.[Symbol.dispose]?.()}
+  }
+  return {flags};
+ }
+ if(Array.isArray(id)){
+  const allowed=new Set(id),states={};
+  const jobs=await manager.getWorkInProgress();
+  try{
+   for(const job of jobs){
+    const key=job.conversationId;
+    if(!allowed.has(key))continue;
+    const item=states[key]??={flags:[],running:false,pending:false};
+    if(['active-turn','active-runtime','pending-send','unconfirmed-submission'].includes(job.kind))item.running=true;
+    if(job.kind==='pending-request')item.pending=true;
+   }
+   await Promise.all(Object.entries(states).map(async ([key,item])=>{
+    const summary=await manager.getThreadListSummary(key);
+    try{
+     const runtime=summary?.threadRuntimeStatus;
+     if(runtime?.type==='active'){
+      item.flags=Array.from(runtime.activeFlags||[]);
+      item.running=true;
+     }
+     if(item.pending&&!item.flags.length){
+      const meta=await manager.getConversationHistoryMetadata(key);
+      try{
+       if(meta?.requests?.some(r=>/requestApproval|applyPatchApproval|execCommandApproval/i.test(r.method)))item.flags=['waitingOnApproval'];
+      }finally{meta?.[Symbol.dispose]?.()}
+     }
+    }finally{summary?.[Symbol.dispose]?.()}
+   }));
+   return {states};
+  }finally{jobs?.[Symbol.dispose]?.()}
+ }
+ if(id?.projectRoot){
+  const created=await req('f1Jb').y().createLocal({appearance:null,initializeDefaultWorkspaceGitRepository:false,name:id.name,setActive:false,sources:[id.projectRoot]});
+  return {id:created?.projectId}
+ }
+ if(id?.create||id?.general){
+  const result=await req('yy1r').g(ctx.scope,'local',{
+   cwd:id.roots[0],workspaceRoots:id.roots,workspaceKind:id.general?'projectless':'project',
+   ...(id.general?{}:{projectAssignment:{projectKind:'local',projectId:id.create}}),
+   input:prompt.text?[{type:'text',text:prompt.text,text_elements:[]},...prompt.items]:prompt.items,
+   ...(prompt.model?{model:prompt.model,reasoningEffort:prompt.reasoningEffort}:{}),useAppServerPermissionDefault:true,serviceTier:prompt.serviceTier??null
+  },{});
+  return {id:result.conversationId,turn:result.firstTurn?.turnId,status:result.firstTurn?.status,error:result.firstTurn?.message?.slice(0,120)};
+ }
+ if(typeof prompt?.archived==='boolean'){
+  const result=await manager.sendRequest(prompt.archived?'thread/archive':'thread/unarchive',{threadId:id});
+  result?.[Symbol.dispose]?.();
+  return {archived:prompt.archived};
+ }
+ const meta=await manager.getCachedConversationMetadata(id);
+ if(prompt?.modes){
+  const r=await manager.sendRequest('collaborationMode/list',{});
+  try{return {modes:r.data.map(m=>m.mode).filter(m=>['plan','default'].includes(m))}}
+  finally{r?.[Symbol.dispose]?.();meta?.[Symbol.dispose]?.()}
+ }
+ if(prompt?.readGoal){
+  try{
+   if(!meta?.historyAttached||meta.latestTurnId!==previous)return {error:'stale'};
+   const result=await manager.sendRequest("thread/goal/get",{threadId:id});
+   try{return {status:result.goal?.status||'',objective:result.goal?.objective||''}}
+   finally{result?.[Symbol.dispose]?.()}
+  }finally{meta?.[Symbol.dispose]?.()}
+ }
+ if(prompt?.action){
+  try{
+   if(!meta?.historyAttached||meta.latestTurnId!==previous)return {error:'stale'};
+   const snapshot=await manager.getConversationHistoryMetadata(id);
+   try{if(snapshot?.requests?.length)return {error:'waiting'}}finally{snapshot?.[Symbol.dispose]?.()}
+   if(prompt.action==='fork'){
+    const result=await req('OO8O').y(ctx.scope,'local',{sourceConversationId:id,targetTurnId:prompt.target,cwd:prompt.cwd,workspaceRoots:[prompt.cwd]});
+    if(result.conversationId&&result.conversationId!==id)try{await manager.setThreadTitle(result.conversationId,('分支 · '+(meta.title||'独立会话')).slice(0,100),{source:'manual',requireAcknowledgement:true})}catch{}
+    return {id:result.conversationId,synced:result.synchronization?.status!=='failed'};
+   }
+   if(['plan','default'].includes(prompt.action)){
+    const modes=await manager.sendRequest('collaborationMode/list',{});
+    try{
+     if(!modes.data.some(m=>m.mode===prompt.action))return {error:'unavailable'};
+     await manager.updateThreadSettingsForNextTurn(id,{collaborationMode:{mode:prompt.action,settings:{model:prompt.model,reasoning_effort:prompt.effort,developer_instructions:null}}});
+    }finally{modes?.[Symbol.dispose]?.()}
+   }
+   else if(prompt.action==='goal'){
+    const current=await manager.sendRequest('thread/goal/get',{threadId:id});
+    try{if(current?.goal&&!['complete','completed'].includes(current.goal.status))return {error:'existing-goal'}}
+    finally{current?.[Symbol.dispose]?.()}
+    await manager.setThreadGoal(id,{objective:prompt.objective,appendTranscriptItem:true});
+   }
+   else if(prompt.action==='compact')await manager.compactThread(id);
+   else return {error:'unavailable'};
+   return {ok:true}
+  }finally{meta?.[Symbol.dispose]?.()}
+ }
+ if(prompt?.control){
+  if(!meta?.historyAttached||meta.latestTurnId!==previous)return {ok:false};
+  if(prompt.control==='rename')return {ok:await manager.setThreadTitle(id,prompt.title,{source:'manual',requireAcknowledgement:true})!==false};
+  if(prompt.control==='stop')return {ok:await manager.interruptConversation(id,'user-stop',previous)!=null};
+  return {ok:false}
+ }
+ if(prompt?.question){
+  if(!meta?.historyAttached||meta.latestTurnId!==previous)return {error:'stale'};
+  const h=await manager.getConversationHistoryMetadata(id);
+  try{
+   const r=h.requests?.find(r=>r.method==='item/tool/requestUserInput'&&r.params?.threadId===id&&r.params.turnId===previous);
+   const request=r?JSON.parse(JSON.stringify({id:r.id,questions:r.params.questions})):null;
+   if(prompt.question==='read')return {request};
+   if(prompt.question==='tool'){
+    if(!r||JSON.stringify(request)!==JSON.stringify(prompt.request)||request.questions.some(q=>q.isSecret))return {error:'stale'};
+    const answers=Object.fromEntries(request.questions.map((q,i)=>[q.id,{answers:[prompt.answers[i]]}]));
+    await manager.replyWithUserInputResponse(id,r.id,{answers});
+    return {resolved:true};
+   }
+   if(h.requests?.length)return {error:'blocked'};
+   const format=req('Grdb');
+   const replies=prompt.rows.map((q,i)=>({questionItemId:format.A(prompt.source,i),question:q.title,answer:prompt.answers[i]}));
+   const turn=await manager.sendFollowUpMessage(id,{prompt:format.F(replies),serviceTier:null});
+   return {resolved:!!turn};
+  }finally{h?.[Symbol.dispose]?.()}
+ }
+ if(prompt?.predict){
+  if(!meta?.historyAttached||meta.latestTurnId!==previous)return {reason:'inactive'};
+  const api=req('J3me').appServices.cumberbatch;
+  if(!api||!ctx.scope.get(req('ppbW').S))return {reason:'off'};
+  const target={hostId:'local',threadId:id,latestTurnId:previous};
+  const auth=req('tIwb');
+  let result=await api.readCachedUserMessagePrediction(target,{accountId:ctx.scope.get(auth.chatGptAuthenticatedAccountId$),userId:ctx.scope.get(auth.o)});
+  if(result?.sourceTurnId!==previous)result=await api.requestUserMessagePrediction({...target,generationTrigger:'catch_up'});
+  return {text:result?.sourceTurnId===previous?result.text:null};
+ }
+ if(prompt?.queued){
+  const h=await manager.getConversationHistoryMetadata(id);
+  try{if(h?.requests?.length)return {error:'waiting'}}finally{h?.[Symbol.dispose]?.()}
+ }
+ if(prompt){
+  if(!meta?.historyAttached||meta.latestTurnId!==previous)return {error:'target mismatch'};
+  const turn=await manager.sendFollowUpMessage(id,{prompt:prompt.text??prompt,inputItems:prompt.items,...(prompt.model?{model:prompt.model,reasoningEffort:prompt.reasoningEffort}:{}),serviceTier:prompt.serviceTier??null});
+  return {turn};
+ }
+ return {found:!!meta,attached:meta?.historyAttached,last:meta?.latestTurnId,};
+}
+async function socket(){
+ const pages=await (await fetch('http://127.0.0.1:9336/json/list',{redirect:'error',signal:AbortSignal.timeout(2500)})).json();
+ const targets=pages.filter(t=>t.type==='page' && t.url.split(/[?#]/)[0]==='app://-/index.html');
+ if(targets.length!==1||!/^ws:\/\/127\.0\.0\.1:9336\/devtools\/page\/[a-f0-9-]+$/i.test(targets[0].webSocketDebuggerUrl))throw Error('Unexpected page');
+ const ws=new WebSocket(targets[0].webSocketDebuggerUrl);
+ return ws;
+}
+export async function call(id,previous,prompt,review,connection){
+ const ws=connection??await socket();
+ try{
+  return await new Promise((ok,fail)=>{
+   const timer=setTimeout(()=>fail(Error('Timeout, do not retry')),prompt?.wav?65000:Array.isArray(id)?2800:12000);timer.unref();
+   const send=()=>ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(review?desktopReviews.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}}));
+   if(ws.readyState===1)send();else ws.onopen=send;
+   ws.onerror=()=>fail(Error('Connection failed'));
+   ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id!==1)return;
+    const value=m.result?.result?.value;
+    if(m.result?.exceptionDetails||!value)fail(Error(m.result?.exceptionDetails?.exception?.description?.split('\n')[0]?.slice(0,120)||'No result'));
+    else ok(value);
+   };
+  });
+ }finally{if(!connection)ws.close()}
+}
+
+
+
+
+
+export async function follow(id,turn,write,active){
+ const ws=await socket();
+ try{
+  let prev='',heartbeat=0;
+  const until=Date.now()+22000;
+  while(active()&&Date.now()<until){
+   const {text:raw='',end}=await call(id,turn,{stream:true},null,ws);
+   const text=assistantText(raw,!end);
+   if(!active())return;
+   if(text!==prev||end||Date.now()>heartbeat){
+    const append=text.startsWith(prev);
+    if(!write({turn,end,append,text:append?text.slice(prev.length):text}))return;
+    heartbeat=Date.now()+1800;
+    prev=text;
+   }
+   if(end)return;
+   await new Promise(resolve=>setTimeout(resolve,text?230:450));
+  }
+ }finally{ws.close()}
+}

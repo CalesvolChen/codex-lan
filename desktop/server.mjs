@@ -1,0 +1,655 @@
+import {turnFlow,commandGroup,failureSummary} from './turn-flow.mjs';
+import {branchViews,inventory,activityCard,related,usage,expandMentions} from './mobile.mjs';
+import {videoInfo,videoPoster} from './poster.mjs';
+import {changeArchive} from './archive.mjs';
+import {queue} from './queue.mjs';
+import {review,transfer,assemble,part} from './library.mjs';
+import {dirname} from 'node:path';
+import {workspace,models,defaultModel,settings,find,tasks,media,assistantText} from './workspace.mjs';
+import {createSocket} from 'node:dgram';
+import {question,batch,validate} from './answers.mjs';
+import {watcher} from './watch.mjs';
+import {wav} from './dictation.mjs';
+let dictating=false;
+import {projects,prepare,validMessage} from './compose.mjs';
+import {registry} from './devices.mjs';
+import {overlayConfig} from './overlay.mjs';
+import {createServer} from 'node:https';
+import {DatabaseSync} from 'node:sqlite';
+import {createHash,randomBytes,X509Certificate} from 'node:crypto';
+import {homedir,networkInterfaces} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import fs from 'node:fs';
+import {overview,activity,liveState,withQuestion} from './overview.mjs';
+import {describe,resolveReview} from './reviews.mjs';
+import {call,follow} from './bridge.mjs';
+import {createInterface} from 'node:readline';
+process.chdir(import.meta.dirname);
+const test=process.argv.includes('--test');
+const managed=process.argv.includes('--tray');
+const fixture=process.env.CODEX_LAN_TEST_THREAD||'sandbox-empty';
+const addr=test?'127.0.0.1':process.argv[2];
+const privateIp=x=>/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x);
+const net=Object.values(networkInterfaces()).flat().find(x=>x.address===addr);
+function local(x){
+ if(!privateIp(x)||!net)return false;
+ const a=addr.split('.'),m=net.netmask.split('.');
+ return x.split('.').every((v,i)=>(v&m[i])===(a[i]&m[i]))
+}
+if(!test&&(!privateIp(addr)||!Object.values(networkInterfaces()).flat().some(x=>x.address===addr)))throw Error('Check LAN address');
+const port=test?18774:Number(process.env.CODEX_LAN_PORT||18773);if(!Number.isInteger(port)||port<1024||port>65535)throw Error('port');
+const root=join(process.env.LOCALAPPDATA,'CodexLAN',test?'sandbox':'phone');
+fs.mkdirSync(root,{recursive:true});
+const file=n=>join(root,n);
+const hash=v=>createHash('sha256').update(v).digest('hex');
+const secret=()=>randomBytes(32).toString('hex');
+const pem=file('tls.pem');
+if(!fs.existsSync(pem)&&spawnSync('python',['cert.py',root],{windowsHide:true}).status!==0)throw Error('TLS setup failed');
+const key=fs.readFileSync(pem);
+const pin=hash(new X509Certificate(key).raw);
+const record=new DatabaseSync(file('receipts.sqlite'));
+record.exec('CREATE TABLE IF NOT EXISTS sent (id TEXT PRIMARY KEY,stamp TEXT,result TEXT)');
+const desk=workspace(record),seen=new Map();
+record.exec("CREATE TABLE IF NOT EXISTS branches(child TEXT PRIMARY KEY, source TEXT, target TEXT)");
+const origin=id=>record.prepare("SELECT source,target FROM branches WHERE child=?").get(id);
+const claimed=new Set();
+const devices=registry(file);
+let code='',expires=0,expiry,grantReview=false;
+function clearCode(){
+ clearTimeout(expiry);
+ code='';for(const name of ['pair.png','pair.txt','pair-role'])fs.rmSync(file(name),{force:true});
+}
+function pair(review=false){
+ grantReview=review;
+ clearCode();code=secret();expires=Date.now()+300000;
+ const data=[test?'10.0.2.2':addr,port,pin,code].join('-');
+ if(!test||process.argv.includes('--qr-test')){
+  const res=spawnSync('java',['-cp','../lib/core.jar','Pair.java',file('pair.png')],{input:data+'\n',windowsHide:true,timeout:15000});
+  if(res.status!==0)throw Error('QR generation failed');
+ }
+ fs.writeFileSync(file('pair-role'),review?'review':'chat');
+ fs.writeFileSync(file('pair.txt'),data);
+ expiry=setTimeout(clearCode,300000);expiry.unref();
+}
+function db(name,fn){
+ const d=new DatabaseSync(join(homedir(),'.codex',name+'.sqlite'),{readOnly:true,timeout:300});
+ try{d.exec('PRAGMA query_only=ON');return fn(d)}finally{d.close()}
+}
+let identity,until=0,pending;
+async function identify(force=false){
+ if(test)return true;
+ if(!force&&Date.now()<until)return !!identity;
+ if(pending)return pending;
+ pending=call(null,null,{identity:true}).then(i=>{
+  if(!i.account||!i.user)throw Error('incompatible');
+  const current=hash(JSON.stringify([i.account,i.user]));
+  const anchor=file('account.sha256');
+  if(i.compatible&&!fs.existsSync(anchor))fs.writeFileSync(anchor,current,{flag:'wx'});
+  if(fs.readFileSync(anchor,'utf8')!==current)throw Error('account changed');
+  identity=i;until=Date.now()+2500;return true;
+ }).catch(()=>{identity=null;until=Date.now()+1500;return false}).finally(()=>pending=null);
+ return pending
+}
+function threads(includeArchived=false,extraId=null){
+ if(!test&&!identity)return [];
+ return db('state_5',d=>d.prepare(`SELECT id,archived,project_id,COALESCE(NULLIF(name,''),title) AS title,updated_at,model,tokens_used,reasoning_effort,cwd FROM threads
+ WHERE source='vscode' AND (archived=0 OR ?=1 OR id=?) AND (? IS NULL OR id=?)
+ AND (?=1 OR (creator_account_id=? AND creator_user_id=?))
+ ORDER BY updated_at DESC`).all(includeArchived?1:0,extraId,test?fixture:null,test?fixture:null,test?1:0,identity?.account??null,identity?.user??null));
+}
+function latest(d,id){
+ return d.prepare('SELECT turn_id AS turn,status,started_at AS started,duration_ms AS durationMs,completed_at AS finished FROM thread_turns WHERE thread_id=? ORDER BY rollout_ordinal DESC LIMIT 1').get(id)||{turn:'',status:'unknown'};
+}
+function history(id,before,t,offset=0,anchor){
+ return db('thread_history_1',d=>{
+  let rows=d.prepare("SELECT i.turn_id AS turnId,i.rollout_ordinal AS pos,i.created_at_ms,i.item_json,t.final_agent_item_id AS finalId,t.duration_ms AS durationMs,t.started_at AS started,t.completed_at AS finished FROM (SELECT * FROM thread_items WHERE thread_id=? AND rollout_ordinal<? AND item_type IN ('agentMessage','userMessage') ORDER BY rollout_ordinal DESC LIMIT 41) i LEFT JOIN thread_turns t ON t.thread_id=i.thread_id AND t.turn_id=i.turn_id AND t.status='completed' ORDER BY i.rollout_ordinal DESC").all(id,before||Number.MAX_SAFE_INTEGER);
+  const more=rows.length>40;
+  const page=rows.slice(0,40).reverse();
+  const focus=Number.isSafeInteger(anchor)?(anchor<0?page.length-1:page.findIndex(r=>r.pos===anchor)):-1;
+  let budget=2;
+  const flow=turnFlow(d,id,page);
+  const messages=page.map((r,index)=>{
+   const m=JSON.parse(r.item_json);
+   let text=m.type==='userMessage'?m.content?.map(c=>c.type==='text'?c.text:c.type==='localImage'||c.type==='image'?'〔图片〕':'').join('\n'):assistantText(m.text);
+   if(m.questions?.length)text=m.questions.map(q=>[q.title,...(q.options||[]).map(x=>'• '+x)].join('\n')).join('\n\n');
+   if(m.type==='userMessage'&&text?.startsWith('<send_user_message_question_reply>')){
+    try{text=JSON.parse(text.slice(text.indexOf('>')+1,text.lastIndexOf('</'))).map(x=>x.answer).join('\n')}catch{}
+   }
+   const timing=m.type==='agentMessage'&&m.id&&m.id===r.finalId?{durationMs:r.durationMs,started:r.started,finished:r.finished}:{};
+   const files=media(m,t,root).map(f=>{
+    const info=videoInfo(f);
+    // Warm at most two nearby frames while the status query is in flight.
+    if(info&&budget&&focus>=0&&Math.abs(index-focus)<=1&&text?.includes('![')){
+     budget--;void videoPoster(f,info.posterKey);
+    }
+    return {name:f.name,size:f.size,fileName:f.fileName,source:f.source,...info};
+   });
+   return {...flow.get(r.pos),...timing,time:r.created_at_ms,files,id:m.id,pos:r.pos,user:m.type==='userMessage',text:(text||'〔非文本消息〕').slice(offset,offset+65000),total:text?.length||0,progress:m.phase==='commentary'};
+  });
+  const meta=latest(d,id);return {...meta,messages,more,question:withQuestion(d,{...meta,id},null)==="input"};
+ });
+}
+async function currentQuestion(id){
+ const m=db('thread_history_1',d=>({...latest(d,id),id}));
+ if(m.status==='inProgress'){
+  const {request}=await call(id,m.turn,{question:'read'});
+  if(request)return {q:batch(id,m.turn,'tool',request.id,request.questions),request};
+ }
+ return {q:db('thread_history_1',d=>question(d,m))};
+}
+async function withReadState(page){
+ const rows=page.threads.filter(t=>!t.archived&&t.status==='completed'&&t.turn).map(t=>[t.id,t.turn]);
+ const flags=!test&&rows.length?(await call(rows,null,{readFlags:true}).catch(()=>null))?.flags:null;
+ return desk.enrich(page,flags);
+}
+async function markRead(rows){
+ const completed=rows.filter(t=>t.status==='completed'&&t.turn).map(t=>[t.id,t.turn]);
+ if(!test&&completed.length)await call(completed,null,{readFlags:true,mark:true});
+ for(const t of rows)desk.mark(t.id,'seen',t.turn+'|'+t.status);
+}
+const watch=watcher(async()=>{if(!await identify())throw Error('offline');return withReadState(await overview(db,threads()))});
+const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
+ async state(id){
+  if(!await identify())return null;
+  const t=threads().find(t=>t.id===id);if(!t)return null;
+  const cur=db('thread_history_1',d=>latest(d,id));
+  const live=await liveState(threads().map(x=>x.id));if(!live)return null;
+  const a=db('thread_history_1',d=>withQuestion(d,{...cur,id},activity({...cur,id},live)));
+  return {...cur,activity:a}
+ },
+ async deliver(id,turn,item){
+  if(!await identify(true)||!identity?.compatible||!devices.has(item.owner))throw Error('device');
+  const cur=db('thread_history_1',d=>latest(d,id));
+  if(cur.turn!==turn||cur.status==='inProgress')throw Error('stale');
+  const target=threads().find(x=>x.id===id);if(!target)throw Error('missing thread');
+  if(item.text.includes("【技能·")||item.text.includes("【插件·"))throw Error('direct mentions only');
+  return call(id,turn,{text:item.text,items:[],...settings(item),queued:true})
+ }});
+if(!test)setInterval(()=>jobs.tick().catch(()=>{}),1800).unref();
+async function pack(device,b,cwd){
+ const input=await expandMentions(b.text,cwd.replace(/^\\\\\?\\/,''),device.review,call);
+ const packed=b.files?.some(f=>f.digest)?await assemble(root,device.id,input.text,b.files):prepare(root,input.text,b.files);
+ packed.items.push(...input.items);
+ return packed
+}
+const feeds=new Map();
+function prune(){
+ const base=file('chunks');if(!fs.existsSync(base))return;
+ for(const device of fs.readdirSync(base)){
+  if(!/^[a-f0-9-]{36}$/.test(device))continue;
+  const dir=join(base,device);if(!fs.lstatSync(dir).isDirectory())continue;
+  for(const name of fs.readdirSync(dir))if(/^[a-f0-9]{64}$/.test(name)){
+   const f=join(dir,name),s=fs.lstatSync(f);
+   if(s.isFile()&&s.mtimeMs<Date.now()-86400000)fs.unlinkSync(f);
+  }
+ }
+}
+setInterval(()=>{try{prune()}catch{}},3600000).unref();
+const waiting=new Set();
+const streams=new Map();
+function receiptStamp(b,create){
+ return hash(JSON.stringify([...(create?[b.project]:[b.id,b.turn]),b.text,b.files,b.model,b.effort,...(b.fast===true?['fast']:[])]));
+}
+function receipt(b){
+ const create=typeof b.id==='string'&&b.id.startsWith('new:');
+ const old=record.prepare('SELECT stamp,result FROM sent WHERE id=?').get(b.request);
+ if(!old||old.stamp!==receiptStamp(b,create))return {confirmed:false};
+ if(!old.result)return {confirmed:false,pending:true};
+ return create?JSON.parse(old.result):{turn:old.result};
+}
+async function route(q,b,reply,r){
+ if(q.url==='/pair'){
+  if(!code||Date.now()>expires||b.code!==code)return reply(403);
+  clearCode();const token=secret();
+  devices.add(token,b.model,grantReview);
+  return reply(200,{token});
+ }
+ const auth=q.headers.authorization||'';
+ const device=devices.find(auth);
+ if(!device)return reply(401);
+ if(Date.now()-(seen.get(device.id)||0)>12000){
+  seen.set(device.id,Date.now());
+  try{fs.writeFileSync(file('last-'+device.id),new Date().toISOString())}catch{}
+ }
+ const canReview=()=>devices.find(auth)?.review===true;
+ if(q.url==='/unpair'){devices.remove(device.id);return reply(200,{removed:true})}
+ if(typeof b!=='object'||!b)return reply(400);
+ const known=await identify(q.url==='/mark'&&b.key==='pin'||['/archive','/quota','/create','/send','/control','/answer','/decision','/project'].includes(q.url));
+ if(q.url==='/info')return reply(200,{version:'1.5.35',code:63,defaultModel:defaultModel(),features:identity?.features||[],readonly:!known||identity?.compatible===false,models:models(),review:canReview(),connected:known&&!!await liveState(threads().map(t=>t.id)),compatible:known&&identity?.compatible!==false});
+ if(!known)return reply(412);
+ if(identity?.compatible===false&&!['/list','/history','/tasks','/media','/text','/attachments','/files','/find','/branches'].includes(q.url))return reply(412);
+ if(q.url==='/receipt'){
+  if(typeof b.request!=='string'||!/^[-a-f0-9]{36}$/.test(b.request)||!validMessage(b))return reply(400);
+  return reply(200,receipt(b));
+ }
+ if(!test&&q.url==='/quota'){
+  const {account,user}=identity;
+  try{
+   const result=await call(null,null,{quota:true,account,user});
+   if(!devices.find(auth))return reply(401);
+   if(result.error||!Array.isArray(result.windows))return reply(412);
+   return reply(200,{...result,checkedAt:Date.now()});
+  }catch{return reply(503)}
+ }
+ if(!test&&q.url==='/inventory'){
+  if(!canReview())return reply(403);
+  const cwd=b.id?.startsWith('new:')?projects(db).find(p=>p.id===b.id.slice(4))?.rootPaths[0]:threads().find(x=>x.id===b.id)?.cwd;
+  if(!cwd)return reply(404);
+  try{
+   const cat=await call(null,null,{catalog:cwd.replace(/^\\\\\?\\/,'')});
+   if(cat.skills||cat.plugins)return reply(200,{native:true,rows:cat.rows.map(({name,type,enabled,description})=>({name,type,enabled,description}))})
+  }catch{}
+  return reply(200,inventory())
+ }
+ if(!test&&q.url==='/chunk')return reply(200,transfer(root,device.id,b));
+ if(q.url==='/events'){
+  const prev=feeds.get(device.id);if(prev)prev.end();feeds.set(device.id,r);
+  r.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store'});r.flushHeaders();
+  let tag='',last=new Map();
+  try{
+   while(!r.destroyed&&!r.writableEnded&&devices.find(auth)){
+    const page=await watch(tag,()=>!r.destroyed&&!r.writableEnded&&!!devices.find(auth));
+    if(!page||!devices.find(auth)||r.destroyed||r.writableEnded)break;
+    if(page.same){r.write('{}\n');continue}
+    const next=new Map(page.rows.map(x=>[x.id,JSON.stringify(x)]));
+    if(r.writableLength>2097152)break;
+    const rows=page.rows.filter(x=>last.get(x.id)!==next.get(x.id));
+    r.write(JSON.stringify({initial:!tag,rows,removed:[...last.keys()].filter(k=>!next.has(k))})+'\n');
+    last=next;tag=page.tag
+   }
+  }finally{if(feeds.get(device.id)===r)feeds.delete(device.id);r.end()}
+  return
+ }
+ if(!test&&q.url==='/apk')return reply(200,{data:fs.readFileSync('../dist/Codex-LAN.apk').toString('base64')});
+ if(q.url==='/watch'){
+  if(waiting.has(device.id)||waiting.size>=8)return reply(429);
+  const socket=q.socket;
+  waiting.add(device.id);
+  try{
+   const page=await watch(b.tag,()=>!socket.destroyed&&devices.find(auth)!=null);
+   if(socket.destroyed)return;
+   if(!page||!devices.find(auth))return reply(401);
+   return reply(200,page);
+  }finally{waiting.delete(device.id)}
+ }
+ if(!test&&q.url==='/dictate'){
+  if(dictating)return reply(429);
+  let audio;
+  try{audio=wav(b.pcm)}catch{return reply(400)}
+  dictating=true;
+  try{
+   const result=await call(null,null,{wav:audio});
+   if(!devices.find(auth))return reply(401);
+   return reply(200,{text:result.text||''});
+  }finally{dictating=false}
+ }
+ if(!test&&q.url==='/project'){
+  if(!canReview())return reply(403);
+  if(typeof b.name!=='string'||!/^[\p{L}\p{N}_-][\p{L}\p{N}_ -]{0,59}$/u.test(b.name)||b.name!==b.name.trim()||/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(b.name))return reply(400);
+  const base=process.env.CODEX_LAN_PROJECTS||dirname(dirname(import.meta.dirname));
+  if(fs.realpathSync.native(base).toLowerCase()!==base.toLowerCase())return reply(412);
+  const projectRoot=join(base,b.name);
+  if(fs.existsSync(projectRoot))return reply(409);
+  fs.mkdirSync(projectRoot);
+  const created=await call({projectRoot,name:b.name});
+  if(!created.id)return reply(412);
+  return reply(200,{id:created.id})
+ }
+ if(!test&&q.url==='/projects')return reply(200,{projects:projects(db).map(({id,name})=>({id,name}))});
+ if(!test&&q.url==='/create'){
+  if(typeof b.request!=='string'||!/^[-a-f0-9]{36}$/.test(b.request))return reply(400);
+  const general=b.project===''&&b.id==='new:';
+  const project=general?{id:null,rootPaths:[join(homedir(),'Documents','Codex','LAN',b.request)]}:projects(db).find(p=>p.id===b.project);
+  if(!project||!general&&!project.rootPaths.every(r=>fs.statSync(r,{throwIfNoEntry:false})?.isDirectory())||!validMessage(b)||!/^[-a-f0-9]{36}$/.test(b.request))return reply(400);
+  const stamp=receiptStamp(b,true);
+  const old=record.prepare('SELECT * FROM sent WHERE id=?').get(b.request);
+  if(old)return old.stamp===stamp&&old.result?reply(200,JSON.parse(old.result)):reply(409);
+  if(general)fs.mkdirSync(project.rootPaths[0],{recursive:true});
+  const prompt={...settings(b.model?b:defaultModel()),...await pack(device,b,project.rootPaths[0])};
+  record.prepare('INSERT INTO sent VALUES (?,?,NULL)').run(b.request,stamp);
+  const result=await call({create:project.id,general,roots:project.rootPaths},null,prompt);
+  if(!result.id||!result.turn)return reply(412);
+  const data={id:result.id,turn:result.turn,model:prompt.model,effort:prompt.reasoningEffort};
+  record.prepare('UPDATE sent SET result=? WHERE id=?').run(JSON.stringify(data),b.request);
+  return reply(200,data);
+ }
+ const allowArchived=['/archive','/history','/tasks','/media','/text','/attachments','/files'].includes(q.url);
+ const available=threads(q.url==='/list'&&b.archived===true,allowArchived&&typeof b.id==='string'?b.id:null);
+ if(q.url==='/seen'){
+  if(!Array.isArray(b.rows)||b.rows.length>1000)return reply(400);
+  const matches=[],ids=new Set(available.map(t=>t.id));
+  db('thread_history_1',d=>{for(const t of b.rows){if(!ids.has(t.id))continue;const s=latest(d,t.id);if(s.turn+'|'+s.status===t.value)matches.push({id:t.id,...s})}});
+  await markRead(matches);return reply(200,{count:matches.length})
+ }
+ if(q.url==='/list'){
+  const [page,pins]=await Promise.all([overview(db,available,test?[]:projects(db)),
+   test?null:call(null,null,{threadPins:true}).catch(()=>null)]);
+  const data=await withReadState(page);
+  const order=new Map(pins?.ids?.map((id,i)=>[id,i]));
+  for(const t of data.threads){
+   t.pin=!t.archived&&order.has(t.id);
+   if(t.pin)t.threadPinOrder??=100000+order.get(t.id);
+   else delete t.threadPinOrder;
+  }
+  const etag=hash(JSON.stringify(data));
+  return reply(200,b.etag===etag?{same:true}:{...data,etag})
+ }
+ if(q.url==='/find')return reply(200,find(db,available,b));
+ if(typeof b.id!=='string'||!available.some(t=>t.id===b.id))return reply(404);
+ let target=available.find(t=>t.id===b.id);
+ if(q.url==='/pin'&&!test){
+  const result=await call(null,null,{threadPins:true});
+  if(!Array.isArray(result.ids))return reply(412);
+  return reply(200,{pin:result.ids.includes(b.id)});
+ }
+ if(q.url==='/archive'){
+  if(test)return reply(403);
+  const status=await changeArchive(target,b,{claimed,jobs,desk,call,
+   latest:()=>db('thread_history_1',d=>latest(d,b.id)),
+   read:()=>threads(false,b.id).find(t=>t.id===b.id),authorized:()=>devices.has(device.id)});
+  return reply(status,{archived:!!b.archived});
+ }
+ if(!test&&['/files','/history','/attachments','/text','/media'].includes(q.url)&&canReview()){
+  const folder=target.cwd?.replace(/^\\\\\?\\/,'');
+  if(folder&&projects(db).some(p=>p.rootPaths.some(x=>x.toLowerCase()===folder.toLowerCase())))target={...target,projectFiles:true};
+ }
+ if(q.url==='/branches')return reply(200,branchViews(db,record,b,available));
+ if(q.url==='/files')return reply(200,related(db,target,b,available,root,media));
+ if(q.url==='/usage')return reply(200,usage(db,b.id));
+ if(!test&&q.url==='/modes')return reply(200,await call(b.id,null,{modes:true}));
+ if(!test&&q.url==='/goal'){
+  if(!canReview())return reply(403);
+  const cur=db('thread_history_1',d=>latest(d,b.id));
+  if(!cur.turn||b.turn!==cur.turn)return reply(409);
+  const goal=await call(b.id,b.turn,{readGoal:true});
+  return goal.error?reply(412):reply(200,goal)
+ }
+ if(!test&&q.url==='/action'){
+  if(!canReview()||!['fork','goal','compact','plan','default'].includes(b.action))return reply(403);
+  if(!/^[-a-f0-9]{36}$/.test(b.request)||!b.turn||claimed.has(b.id))return reply(409);
+  const cur=db('thread_history_1',d=>latest(d,b.id));
+  if(cur.status!=='completed'||b.turn!==cur.turn||jobs.action(b.id,{}).items.length)return reply(409);
+  const data={action:b.action};
+  if(b.action==='fork'){
+   if(!identity?.features?.includes('fork')||!Number.isSafeInteger(b.pos))return reply(412);
+   const item=db('thread_history_1',d=>d.prepare("SELECT i.turn_id AS target FROM thread_items i JOIN thread_turns t ON i.thread_id=t.thread_id AND i.turn_id=t.turn_id WHERE i.thread_id=? AND i.rollout_ordinal=? AND i.item_type IN ('agentMessage','userMessage') AND t.status='completed'").get(b.id,b.pos));
+   if(!item)return reply(409);
+   data.target=item.target;data.cwd=target.cwd.replace(/^\\\\\?\\/,'');
+  }
+  if(['plan','default'].includes(b.action)){
+   if(!target.model||!target.reasoning_effort)return reply(412);
+   data.model=target.model;data.effort=target.reasoning_effort;
+  }
+  if(b.action==='goal'){
+   if(typeof b.objective!=='string'||!b.objective.trim()||b.objective.length>3000)return reply(400);
+   data.objective=b.objective.trim()
+  }
+  const key='action:'+b.request,stamp=hash(JSON.stringify([b.id,b.turn,data]));
+  const old=record.prepare('SELECT * FROM sent WHERE id=?').get(key);
+  if(old)return old.stamp===stamp&&old.result?reply(200,JSON.parse(old.result)):reply(409);
+  claimed.add(b.id);
+  try{
+   record.prepare('INSERT INTO sent VALUES (?,?,NULL)').run(key,stamp);
+   if(!await identify(true)||!identity?.compatible||!canReview())return reply(412);
+   const live=await liveState(threads().map(t=>t.id));
+   if(!live||!canReview())return reply(412);
+   const idle=db('thread_history_1',d=>{
+    const cur={...latest(d,b.id),id:b.id};
+    return cur.turn===b.turn&&cur.status==='completed'&&withQuestion(d,cur,activity(cur,live))==='idle'
+   });
+   if(!idle)return reply(409);
+   const result=await call(b.id,b.turn,data);
+   if(['waiting','existing-goal','stale'].includes(result.error))return reply(409);
+   if(!result.id&&!result.ok)return reply(412);
+   if(data.action==='fork'&&result.id&&result.id!==b.id)record.prepare("INSERT OR IGNORE INTO branches VALUES (?,?,?)").run(result.id,b.id,data.target);
+   record.prepare('UPDATE sent SET result=? WHERE id=?').run(JSON.stringify(result),key);
+   return reply(200,result)
+  }finally{claimed.delete(b.id)}
+ }
+ if(!test&&q.url==='/queue'){
+  if(b.op==='add')settings(b);
+  if(['add','edit'].includes(b.op)&&/【(?:技能|插件)·/.test(b.text))return reply(422);
+  const data=jobs.action(b.id,b,device.id,db('thread_history_1',d=>latest(d,b.id)));
+  return reply(data?200:409,data||{})
+ }
+ if(!test&&(q.url==='/review'||q.url==='/media'&&b.projectPath!=null)){
+  if(!canReview())return reply(403);
+  const folder=target.cwd?.startsWith('\\\\?\\')?target.cwd.slice(4):target.cwd;
+  if(!folder||!projects(db).some(p=>p.rootPaths.some(x=>x.toLowerCase()===folder.toLowerCase())))return reply(403);
+  const request=q.url==='/media'?{op:'preview',path:b.projectPath,name:b.name,offset:b.offset}:b;
+  try{return reply(200,await review(folder,request))}catch{return reply(422)}
+ }
+ if(q.url==='/turnfiles'){
+  const rows=db('thread_history_1',d=>d.prepare("SELECT item_json FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type='fileChange' ORDER BY rollout_ordinal DESC LIMIT 100").all(b.id,b.turn).flatMap(r=>JSON.parse(r.item_json).changes||[]).map(c=>({path:c.path,diff:c.diff||''})));
+  return reply(200,{rows})
+ }
+ if(q.url==='/attachments'){
+  const page=history(b.id,b.before,target);
+  const rows=page.messages.reverse().flatMap(m=>m.files.map((f,index)=>({...f,id:b.id,pos:m.pos,index})));
+  return reply(200,{rows,before:page.more?page.messages.at(-1)?.pos:undefined})
+ }
+ if(q.url==='/text'){
+  if(!Number.isSafeInteger(b.pos)||!Number.isSafeInteger(b.offset)||b.offset<0)return reply(400);
+  const m=history(b.id,b.pos+1,target,b.offset).messages.at(-1);
+  return m?.pos===b.pos?reply(200,m):reply(404)
+ }
+ if(q.url==='/tasks'&&typeof b.failureFlow==='string'){
+  return reply(200,db('thread_history_1',d=>failureSummary(d,target.id,b.failureFlow)));
+ }
+ if(q.url==='/tasks'&&b.group!==undefined){
+  const result=db('thread_history_1',d=>commandGroup(d,target.id,b));
+  return result?reply(200,{commandGroup:b.group,...result}):reply(409);
+ }
+ if(q.url==='/tasks')return reply(200,tasks(db,target,b));
+ if(q.url==='/media'){
+  const row=db('thread_history_1',d=>d.prepare("SELECT item_json FROM thread_items WHERE thread_id=? AND rollout_ordinal=? AND item_type IN ('userMessage','agentMessage')").get(b.id,b.pos));
+  const item=row&&media(JSON.parse(row.item_json),target,root)[b.index];
+  if(!item?.path||item.name!==b.name)return reply(404);
+  if(item.projectDoc&&!canReview())return reply(403);
+  if(b.posterKey&&b.offset==null){
+   const poster=await videoPoster(item,b.posterKey);
+   return poster?reply(200,poster):reply(404);
+  }
+  if(b.offset!=null)return reply(200,part(item,b.offset));
+  if(item.size>16777216)return reply(413);
+  return reply(200,{data:fs.readFileSync(item.path).toString('base64')});
+ }
+ if(q.url==='/mark'){
+  if(b.key==='folder')return reply(412);
+  if(b.key==='pin'){
+   if(test)return reply(412);
+   if(typeof b.value!=='boolean')return reply(400);
+   if(claimed.has(b.id))return reply(409);
+   claimed.add(b.id);
+   try{
+    const result=await call(b.id,null,{threadPins:true,pin:b.value});
+    if(!Array.isArray(result.ids)||result.ids.includes(b.id)!==b.value)return reply(412);
+    return reply(200,{pin:b.value});
+   }finally{claimed.delete(b.id)}
+  }
+  if(b.key==='seen'){
+   const cur=db('thread_history_1',d=>latest(d,b.id));
+   if(b.value!==cur.turn+'|'+cur.status)return reply(409);
+   await markRead([{id:b.id,...cur}]);return reply(200)
+  }
+  return reply(desk.mark(b.id,b.key,b.value)?200:400);
+ }
+ if(!test&&q.url==='/control'){
+  const cur=db('thread_history_1',d=>latest(d,b.id));
+  if(!cur.turn||cur.turn!==b.turn||claimed.has(b.id))return reply(409);
+  if(b.action==='stop'?cur.status!=='inProgress':b.action!=='rename'||typeof b.title!=='string'||!b.title.trim()||b.title.length>100)return reply(400);
+  claimed.add(b.id);
+  try{
+   const result=await call(b.id,b.turn,{control:b.action,title:b.title});
+   return reply(result.ok?200:412)
+  }finally{claimed.delete(b.id)}
+ }
+ if(q.url==='/stream'){
+  const cur=db('thread_history_1',d=>latest(d,b.id));
+  if(!b.turn||cur.turn!==b.turn||cur.status!=='inProgress')return reply(409);
+  if(!streams.has(device.id)&&streams.size>=5)return reply(429);
+  const old=streams.get(device.id);
+  if(old)old.end();
+  streams.set(device.id,r);
+  r.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'});
+  r.flushHeaders();
+  try{
+   await follow(b.id,b.turn,v=>{r.write(JSON.stringify(v)+'\n');return !r.destroyed},
+    ()=>!r.destroyed&&!r.writableEnded&&!!devices.find(auth));
+  }finally{
+   if(streams.get(device.id)===r)streams.delete(device.id);
+   r.end();
+  }
+  return;
+ }
+ if(q.url==='/predict'){
+  const cur=db('thread_history_1',d=>latest(d,b.id));
+  if(!b.turn||cur.turn!==b.turn||cur.status!=='completed')return reply(409);
+  const pred=await call(b.id,b.turn,{predict:true});
+  return reply(200,{text:typeof pred.text==='string'?pred.text.slice(0,12000):''});
+ }
+ if(q.url==='/answer'){
+  if(claimed.has(b.id))return reply(409);
+  claimed.add(b.id);
+  try{
+   const {q:pending,request}=await currentQuestion(b.id);
+   const status=validate(pending,b);
+   if(status!==200)return reply(status);
+   if(!devices.find(auth))return reply(401);
+   const receipt='answer:'+pending.key;
+   if(record.prepare('SELECT id FROM sent WHERE id=?').get(receipt))return reply(409);
+   const fresh=db('thread_history_1',d=>latest(d,b.id));
+   if(fresh.turn!==pending.turn||(!request&&db('thread_history_1',d=>question(d,{...fresh,id:b.id}))?.key!==pending.key))return reply(409);
+   const result=await call(b.id,pending.turn,{question:pending.kind,source:pending.source,rows:pending.questions,answers:b.answers,request});
+   if(!result.resolved)return reply(result.error==='stale'?409:412);
+   record.prepare('INSERT OR IGNORE INTO sent VALUES (?,?,?)').run(receipt,'answer','ok');
+   return reply(200,{resolved:true});
+  }finally{claimed.delete(b.id)}
+ }
+ if(q.url==='/decision'){
+  if(!canReview())return reply(403);
+  if(claimed.has(b.id))return reply(409);
+  claimed.add(b.id);
+  try{
+   const status=await resolveReview(call,b.id,b.turn,b.key,b.choice,canReview);
+   return reply(status,{resolved:status===200});
+  }finally{claimed.delete(b.id)}
+ }
+ if(q.url==='/history'){
+  let page=history(b.id,b.before,target,0,b.posterAnchor);
+  const parent=origin(b.id);
+  if(!page.more&&parent&&available.some(x=>x.id===parent.source)){
+   const fork=db('thread_history_1',d=>d.prepare('SELECT rollout_end_ordinal AS end FROM thread_turns WHERE thread_id=? AND turn_id=? AND status=?').get(parent.source,parent.target,'completed'));
+   if(fork?.end){
+    const inherited=history(parent.source,Math.min(fork.end+1,b.before||Number.MAX_SAFE_INTEGER),target);
+    if(!page.turn)Object.assign(page,{status:'completed',turn:parent.target,inherited:true});
+    const earlier=inherited.messages.filter(m=>m.pos<(page.messages[0]?.pos??Infinity)).map(m=>({...m,files:[],total:m.text.length,inherited:true}));
+    page.messages=[...earlier,...page.messages];page.more=inherited.more;
+    page.parent=parent.source;
+   }
+  }
+  page.card=db('thread_history_1',d=>activityCard(d,b.id,page.turn));
+  page.tokens=target.tokens_used;page.archived=!!target.archived;page.readonly=page.archived||identity?.compatible===false;
+  page.model=target.model||"";page.effort=target.reasoning_effort||"";
+  const qstate=jobs.action(b.id,{});page.queued=qstate.items.length;page.paused=qstate.paused;
+  page.step=db('thread_history_1',d=>d.prepare("SELECT item_type AS type,created_at_ms AS time FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type IN ('commandExecution','fileChange','plan','collabAgentToolCall','mcpToolCall','webSearch') ORDER BY rollout_ordinal DESC LIMIT 1").get(b.id,page.turn));
+  const live=page.readonly?null:await liveState(available.map(t=>t.id));
+  page.activity=activity({...page,id:b.id},live);
+  if(page.question&&page.activity!=="approval")page.activity="input";
+  page.live=!!live;
+  page.canReview=canReview();
+  if(page.canReview&&['approval','input'].includes(page.activity)){
+   const result=await call(b.id,null,null,{});
+   page.reviews=(result.pending||[]).map(describe);
+   if(page.reviews.length)page.activity='approval';
+  }
+  if(page.activity==='input'&&page.live){
+   const {q:pending}=await currentQuestion(b.id);
+   if(pending&&pending.turn===page.turn&&!record.prepare('SELECT id FROM sent WHERE id=?').get('answer:'+pending.key)){
+    page.form={key:pending.key,turn:pending.turn,questions:pending.questions};
+   }
+  }
+  const etag=hash(JSON.stringify(page));
+  if(b.etag===etag)return reply(200,{same:true});
+  return reply(200,{...page,etag});
+ }
+ if(q.url!=='/send'||!validMessage(b)||!/^[-a-f0-9]{36}$/.test(b.request))return reply(400);
+ if(test&&b.id!==fixture)return reply(403);
+ const stamp=receiptStamp(b,false);
+ const old=record.prepare('SELECT * FROM sent WHERE id=?').get(b.request);
+ if(old)return old.stamp===stamp&&old.result?reply(200,{turn:old.result}):reply(409);
+ const cur=db('thread_history_1',d=>latest(d,b.id));
+ if(!cur.turn){
+  const parent=origin(b.id);
+  if(parent&&available.some(x=>x.id===parent.source)&&parent.target===b.turn){cur.turn=parent.target;cur.status='completed'}
+ }
+ if(!cur.turn||cur.turn!==b.turn||cur.status!==b.status||claimed.has(b.id))return reply(409);
+ claimed.add(b.id);
+ try{
+  const prompt={...settings(b),...await pack(device,b,target.cwd)};
+  record.prepare('INSERT INTO sent VALUES (?,?,NULL)').run(b.request,stamp);
+  const sent=await call(b.id,b.turn,prompt);
+  if(!sent.turn)return reply(412);
+  record.prepare('UPDATE sent SET result=? WHERE id=?').run(sent.turn,b.request);
+  reply(200,{turn:sent.turn});
+ }finally{claimed.delete(b.id)}
+}
+function listener(allowed,overlay=false){
+const server=createServer({key,cert:key,minVersion:'TLSv1.2',requestTimeout:35000},async(q,r)=>{
+ const reply=(status,data={})=>{const json=JSON.stringify(data);r.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','Content-Length':Buffer.byteLength(json)});r.end(json)};
+ try{
+  if(q.method!=='POST'||q.headers.origin||q.headers['content-type']!=='application/json'||(!test&&!allowed(q.socket.remoteAddress))||(overlay&&q.url==='/pair'))return reply(403);
+  const limit=q.url==='/chunk'&&devices.find(q.headers.authorization||'')?750000:q.url==='/dictate'&&devices.find(q.headers.authorization||'')?5200000:['/create','/send'].includes(q.url)&&devices.find(q.headers.authorization||'')?12*1024*1024:160000;
+  let length=0,buf=[];
+  for await(const part of q){length+=part.length;if(length>limit)return reply(413);buf.push(part)}
+  await route(q,JSON.parse(Buffer.concat(buf)),reply,r);
+ }catch{if(!r.headersSent)reply(503);else r.end()}
+});
+// Each device can have watch, generation stream, list, history and media connections.
+server.maxConnections=48;
+return server;
+}
+const server=listener(local);
+server.listen(port,addr,()=>{
+ if(!test){
+  try{
+   const config=overlayConfig(addr,networkInterfaces(),process.env);
+   if(config){
+    const extra=listener(config.allows,true);
+    extra.on('error',()=>console.error('Overlay listener unavailable'));
+    extra.listen(port,config.addr);
+   }
+  }catch{console.error('Overlay disabled: check interface and peers')}
+ }
+ if(!test)identify();
+ fs.writeFileSync(file('pid'),String(process.pid));
+ if(managed&&!test){
+  const udp=createSocket('udp4');
+  udp.on('error',()=>{try{udp.close()}catch{}});
+  udp.on('message',(msg,peer)=>{
+   if(local(peer.address)&&msg.toString()==='CodexLAN-discover-1')udp.send('CodexLAN '+pin,peer.port,peer.address);
+  });
+  udp.bind(port,'0.0.0.0');
+ }
+ if(managed){
+  clearCode();
+  const control=createInterface({input:process.stdin,terminal:false});
+  control.on('line',line=>{
+   if(line==='stop')return control.close();
+   const [action,id]=line.split(' ');
+   if(action==='remove')devices.remove(id);
+   if(action==='enable'||action==='disable')devices.role(id,action==='enable');
+   if(action==='cancel')clearCode();
+   if(line==='pair'||line==='review'){
+    try{pair(line==='review')}catch{clearCode();console.log('QR failed')}
+   }
+  });
+  // A closed private pipe means the owning tray has exited.
+  control.on('close',()=>{server.close();clearCode();record.close();process.exit(0)});
+ }else if(!devices.count||process.argv.includes('--pair'))pair();else clearCode();
+ console.log('Codex LAN ready',addr,port);
+});
+
+
+

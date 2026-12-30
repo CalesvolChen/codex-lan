@@ -1,0 +1,27 @@
+package lan.codex.mobile;
+
+import android.app.Dialog;
+import android.view.*;
+import android.widget.*;
+import static lan.codex.mobile.Main.*;
+
+// A pinned, draggable header above either a scrolling list or compact controls.
+final class Panel extends Dialog {
+ final Main a;
+ final LinearLayout box,top,header;
+ final ImageView close;
+ Panel(Main a,String title){
+  super(a);this.a=a;requestWindowFeature(Window.FEATURE_NO_TITLE);
+  box=a.box(true);box.setBackground(a.bg(WHITE,28));a.pad(box,12,10);
+  top=a.box(true);top.setGravity(Gravity.CENTER_HORIZONTAL);
+  if(!a.tablet.desktop()){View grip=new View(a);grip.setBackground(a.bg(a.ui.mix(WHITE,INK,.19f),2));a.add(top,grip,36,4);a.gap(top,6);}
+  header=a.box(false);a.space(header,10);a.fill(header,a.ui.heading(title,20));
+  close=a.ui.action("clear","关闭",21,INK,this::cancel);a.add(header,close,44,44);
+  a.add(top,header,-1,-2);box.addView(top);a.gap(box,6);
+ }
+ void showList(){ActionSheet.present(a,this,box,top,.87f,true,true);}
+ void showBody(View body,boolean dismissOnOutside){
+  ScrollView scroll=new ScrollView(a);scroll.setVerticalScrollBarEnabled(false);
+  scroll.addView(body);a.add(box,scroll,-1,-2);ActionSheet.present(a,this,box,top,.91f,false,dismissOnOutside);
+ }
+}

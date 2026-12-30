@@ -1,0 +1,357 @@
+package lan.codex.mobile;
+
+import android.text.*;
+import android.view.*;
+import android.view.inputmethod.EditorInfo;
+import android.widget.*;
+import java.util.*;
+import org.json.*;
+import static lan.codex.mobile.Main.*;
+
+final class Library {
+ final Main a;
+ final Ui ui;
+ LinearLayout tabs,pinned;
+ TextView fold;
+ boolean recent,canFold;
+ HomePager pager;
+ final Set<String> searchFolds=new HashSet<>();
+ Library(Main owner){a=owner;ui=a.ui;}
+ void detach(){a.root.setPadding(0,0,0,0);tabs=pinned=null;fold=null;pager=null;canFold=false;}
+ void attach(){
+  recent="recent".equals(a.ws.get("orderList"));
+  LinearLayout controls=a.box(true);a.pad(controls,18,0);a.root.addView(controls,1,new LinearLayout.LayoutParams(-1,-2));a.gap(controls,9);
+  EditText e=a.eSearch=a.input("搜索项目或会话");e.setText(a.query);e.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+  e.setOnEditorActionListener((v,i,k)->{a.hide();if(!a.query.trim().isEmpty())a.ws.find(Workspace.obj("query",a.query));return true;});
+  boolean wide=a.tablet.landscape()&&a.getResources().getConfiguration().fontScale<=1.2f;
+  LinearLayout search=ui.search(e,()->{e.setText("");a.hide();});
+  if(!wide){a.add(controls,search,-1,46);a.gap(controls,7);}
+  LinearLayout section=a.box(false);tabs=a.box(false);section.addView(tabs);a.fill(section,new Space(a));
+  fold=a.button("",0,GREY,a::toggleAll);fold.setTextSize(13);a.add(section,fold,-2,44);
+  TextView create=a.button("新对话",INK,WHITE,()->Composer.projects(a));
+  ui.lead(create,"compose",WHITE,20,8);create.setTextSize(15);a.pad(create,wide?18:24,0);a.one(create);
+  if(wide){
+   LinearLayout line=a.box(false);a.add(line,section,280,46);a.space(line,12);
+   line.addView(search,new LinearLayout.LayoutParams(0,a.dp(46),1));a.space(line,16);a.add(line,create,-2,46);
+   a.add(controls,line,-1,46);a.gap(controls,11);
+  }else a.add(controls,section,-1,46);
+  a.line(controls);filters();keyHints();
+  pinned=a.box(true);a.pad(pinned,12,0);
+  e.addTextChangedListener(new TextWatcher(){
+   public void beforeTextChanged(CharSequence s,int p,int b,int c){}
+   public void onTextChanged(CharSequence s,int p,int b,int c){}
+   public void afterTextChanged(Editable s){searchFolds.clear();a.query=s.toString();for(ScrollView list:pager.lists)list.scrollTo(0,0);render();}
+  });
+  // Only the new chat button intercepts touches above the list.
+  FrameLayout viewport=new FrameLayout(a);
+  int index=a.root.indexOfChild(a.scroll);
+  ViewGroup.LayoutParams slot=a.scroll.getLayoutParams();
+  a.root.removeView(a.scroll);
+  a.root.addView(viewport,index,slot);
+  pager=new HomePager(this);viewport.addView(pager,new FrameLayout.LayoutParams(-1,-1));
+  if(!wide){
+   create.setElevation(a.dp(2));
+   FrameLayout.LayoutParams button=new FrameLayout.LayoutParams(-2,a.dp(48),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+   button.bottomMargin=a.dp(11);
+   a.one(create);viewport.addView(create,button);
+   viewport.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+    if(a.eSearch!=e)return;
+    boolean compact=a.root.getHeight()<a.dp(465);
+    create.setVisibility(compact&&e.hasFocus()?View.GONE:View.VISIBLE);
+    section.setVisibility(compact&&e.hasFocus()?View.GONE:View.VISIBLE);
+   });
+  }
+  ui.intro(a.scroll,0,5);
+ }
+ void keyHints(){
+  if(a.eSearch!=null&&a.tablet.landscape())a.eSearch.setHint(a.tablet.active?"搜索项目或会话    Ctrl + F":"搜索项目或会话");
+ }
+ // Keep wide home screens readable. Chat uses the same root with independent side panes.
+ void center(int width){
+  int pad=Math.max(0,(width-a.dp(a.tablet.landscape()?920:780))/2);
+  if(a.root.getPaddingLeft()!=pad)a.root.setPadding(pad,0,pad,0);
+ }
+ String collection(){
+  switch(a.ws.folder){
+   case "unread":return "未读";case "archive":return "已归档";
+   default:return "";
+  }
+ }
+ void loading(){
+  fold.setVisibility(View.GONE);
+  a.gap(a.body,48);a.add(a.body,ui.center("正在读取电脑上的会话",14,GREY),-1,46);
+ }
+ void filters(){
+  tabs.removeAllViews();
+  for(int n=0;n<2;n++){
+   boolean byDate=n==1,on=byDate==recent&&a.ws.folder.isEmpty();
+   LinearLayout tab=a.box(true);tab.setGravity(Gravity.CENTER_HORIZONTAL);tab.setClipChildren(false);
+   TextView title=a.txt(byDate?"最近":"全部",16,on?INK:GREY,on);
+   if(on)title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+   title.setGravity(Gravity.CENTER);a.add(tab,title,64,43);
+   View marker=new View(a);if(on)marker.setBackground(a.bg(INK,2));a.add(tab,marker,26,3);
+   tab.setSelected(on);tab.setBackground(ui.touch(0,12));
+   tab.setOnClickListener(v->{
+    a.hide();
+    if(pager.dragging)return;
+    if(!a.ws.folder.isEmpty()){
+     a.ws.folder="";pager.select(byDate);a.scroll.scrollTo(0,0);render();
+    }else if(on&&pager.animation==null)a.scroll.smoothScrollTo(0,0);
+    else pager.settle(byDate);
+   });
+   a.add(tabs,tab,64,46);
+  }
+  if(!a.ws.folder.isEmpty())tabs.addView(a.txt(collection(),13,a.BLUE,true));
+ }
+ void indicate(float position){
+  if(tabs==null||tabs.getChildCount()<2)return;
+  boolean normal=a.ws.folder.isEmpty();
+  if(normal)for(int i=0;i<2;i++){
+   LinearLayout tab=(LinearLayout)tabs.getChildAt(i);
+   ((TextView)tab.getChildAt(0)).setTextColor(ui.mix(INK,GREY,Math.abs(position-i)));
+   if(tab.isSelected())tab.getChildAt(1).setTranslationX((position-i)*a.dp(64));
+  }
+  fold.setVisibility(canFold&&position<1?View.VISIBLE:View.GONE);
+  fold.setAlpha(1-position);fold.setEnabled(position==0);
+ }
+ void updateFoldButton(){
+  foldLabel(a,fold,a.allClosed());
+ }
+ static void foldLabel(Main a,TextView button,boolean closed){
+  button.setText(closed?"全部展开":"全部折叠");
+  a.ui.lead(button,closed?"expand":"collapse",GREY,15,4);
+ }
+ void animateAll(){
+  updateFoldButton();
+  animateProjects(a.body,a.folded);
+ }
+ static void animateProjects(LinearLayout rows,Set<String> folds){
+  for(int i=0;i<rows.getChildCount();i++){
+   View child=rows.getChildAt(i);
+   if(child instanceof ProjectFold){
+    ProjectFold group=(ProjectFold)child;
+    boolean open=!folds.contains(group.key);
+    if(open!=group.open)group.showRows(open,true);
+   }
+  }
+ }
+ void render(){
+  if(tabs==null)return;
+  renderPage(pager.bodies[recent?1:0],recent);
+  if(a.ws.folder.isEmpty())renderPage(pager.bodies[recent?0:1],!recent);
+  indicate(pager.position);
+ }
+ void renderPage(LinearLayout body,boolean recent){
+  body.removeAllViews();a.pad(body,12,0);
+  boolean filtered=!a.query.trim().isEmpty();
+  String prefix=collection();
+  updateFoldButton();
+
+  Map<String,List<JSONObject>> map=new LinkedHashMap<>();
+  String query=a.query.trim().toLowerCase(Locale.ROOT);
+  List<JSONObject> flat=new ArrayList<>();
+  for(int i=0;i<a.list.length();i++){
+   JSONObject o=a.list.optJSONObject(i);
+   if(!a.ws.show(o)||!(o.optString("title")+" "+o.optString("project")).toLowerCase(Locale.ROOT).contains(query))continue;
+   if(recent)flat.add(o);else map.computeIfAbsent(a.key(o),k->new ArrayList<>()).add(o);
+  }
+  if(!recent){
+  int left=pinned.getChildCount()>1?pinned.getChildAt(1).getScrollX():0;
+  pinned.removeAllViews();
+  if(!recent&&!filtered&&prefix.isEmpty()){
+   extras(a,pinned,map);
+   if(pinned.getChildCount()>1){
+    View strip=pinned.getChildAt(1);strip.post(()->strip.scrollTo(left,0));a.line(pinned);
+   }
+  }
+  canFold=!filtered&&!map.isEmpty();
+  }
+  if(recent){
+   flat.sort((x,y)->Long.compare(y.optLong("updated"),x.optLong("updated")));
+   for(JSONObject o:flat)addThread(body,o,true);
+  }else{
+   List<List<JSONObject>> groups=new ArrayList<>(map.values());
+   for(List<JSONObject> g:groups)g.sort(threadOrder(a));
+   order(groups);
+   String current="";
+   for(List<JSONObject> g:groups){
+    String name=g.get(0).optString("section");
+    if(!name.equals(current)){current=name;section(a,body,name);}
+    group(body,g,filtered);
+   }
+  }
+  if(flat.isEmpty()&&map.isEmpty()){
+   a.gap(body,60);
+   a.add(body,ui.glyph(query.isEmpty()?"chat":"search",ui.hint,32),-1,48);
+   String label=!query.isEmpty()?"没有匹配的会话":"暂无会话";
+   a.add(body,ui.center(label,16,GREY),-1,42);
+   if(!query.isEmpty())a.add(body,a.button("在消息正文中搜索",0,a.BLUE,()->a.ws.find(Workspace.obj("query",a.query))),-1,46);
+   else if(!prefix.isEmpty())a.add(body,a.button("查看全部会话",0,a.BLUE,()->{a.ws.folder="";filters();render();}),-1,46);
+  }
+  a.gap(body,76); // Scroll the last row fully above the floating button.
+ }
+ static Comparator<JSONObject> threadOrder(Main a){
+  return Comparator.comparingInt((JSONObject o)->o.optBoolean("pin")?o.optInt("threadPinOrder",-1):Integer.MAX_VALUE)
+   .thenComparingInt(o->a.priority(a.state(o)));
+ }
+ static void extras(Main a,LinearLayout parent,Map<String,List<JSONObject>> map){
+  ArrayList<JSONObject> pins=new ArrayList<>();
+  for(List<JSONObject> group:map.values())for(JSONObject row:group)
+   if(row.has("id")&&row.optBoolean("pin"))pins.add(row);
+  for(int i=0;a.projectRows!=null&&i<a.projectRows.length();i++){
+   JSONObject p=a.projectRows.optJSONObject(i);String id=a.key(p);
+   if(p.has("pinOrder"))pins.add(p);
+   if(!map.containsKey(id))map.put(id,new ArrayList<>(Collections.singletonList(p)));
+  }
+  if(pins.isEmpty())return;
+  pins.sort(Comparator.comparingInt(p->p.has("id")?p.optInt("threadPinOrder",-1):p.optInt("pinOrder")));
+  section(a,parent,"置顶");
+  HorizontalScrollView strip=new HorizontalScrollView(a);strip.setHorizontalScrollBarEnabled(false);
+  LinearLayout rail=a.box(false);strip.addView(rail);a.space(rail,6);
+  for(JSONObject p:pins){
+   boolean chat=p.has("id");
+   String id=a.key(p),name=p.optString(chat?"title":"project");
+   TextView chip=a.button(name,LIGHT,INK,()->{
+    if(chat)a.ws.open(p);else pinnedProject(a,p,map.get(id));
+   });
+   if(chat){
+    a.ui.lead(chip,"chat",INK,17,7);
+    chip.setContentDescription("置顶会话 "+name);
+    chip.setOnLongClickListener(v->{a.ws.manage(p);return true;});
+   }else chip.setCompoundDrawablesRelativeWithIntrinsicBounds(a.ui.projectIcon(id.hashCode(),17),null,null,null);
+   chip.setCompoundDrawablePadding(a.dp(7));chip.setTextSize(14);a.one(chip);chip.setMaxWidth(a.dp(172));a.pad(chip,14,0);
+   a.add(rail,chip,-2,42);a.space(rail,8);
+  }
+  a.add(parent,strip,-1,48);a.gap(parent,6);
+ }
+ static void pinnedProject(Main a,JSONObject project,List<JSONObject> items){
+  String name=project.optString("project"),id=a.key(project);
+  Panel sheet=new Panel(a,name);
+  TextView title=(TextView)sheet.header.getChildAt(1);a.one(title);
+  title.setCompoundDrawablesRelativeWithIntrinsicBounds(a.ui.projectIcon(id.hashCode(),21),null,null,null);
+  title.setCompoundDrawablePadding(a.dp(9));
+  TextView create=a.button("新对话",LIGHT,INK,()->{
+   sheet.dismiss();if(a.ws.drawer!=null)a.ws.drawer.dismiss();Composer.destination(a,id,name);
+  });
+  create.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(create,14,0);a.ui.lead(create,"plus",INK,19,9);create.setTextSize(15);a.add(sheet.box,create,-1,46);a.gap(sheet.box,10);
+  LinearLayout list=a.box(true);
+  List<JSONObject> rows=new ArrayList<>(items);
+  rows.sort(threadOrder(a).thenComparing(Comparator.comparingLong((JSONObject o)->o.optLong("updated")).reversed()));
+  for(JSONObject item:rows){
+   if(!item.has("id"))continue;
+   LinearLayout line=a.box(false);a.pad(line,12,0);line.setBackground(a.ui.touch(0,14));
+   TextView label=a.txt(item.optString("title").replaceAll("\\s+"," ").trim(),15,INK,false);
+   if(item.optBoolean("pin"))a.ui.lead(label,"pin",GREY,15,6);
+   a.one(label);a.fill(line,label);a.space(line,10);
+   String status=a.state(item);
+   if(!status.equals("idle"))line.addView(a.badge(status));else line.addView(a.txt(a.time(item),12,GREY,false));
+   line.setOnClickListener(v->{sheet.dismiss();a.ws.open(item);});a.add(list,line,-1,52);
+  }
+  if(list.getChildCount()==0)a.add(list,a.ui.center("还没有对话",14,GREY),-1,70);
+  ScrollView sc=new ScrollView(a);sc.addView(list);a.add(sheet.box,sc,-1,-2);
+  ActionSheet.present(a,sheet,sheet.box,sheet.top,.68f,false,true);
+ }
+ static void order(List<List<JSONObject>> groups){
+  groups.sort(Comparator.comparingInt((List<JSONObject> g)->g.get(0).optInt("sectionOrder",10000))
+    .thenComparingInt(g->g.get(0).optInt("order",999)));
+ }
+ static void section(Main a,LinearLayout parent,String name){
+  TextView h=a.txt(name,13,GREY,true);h.setGravity(Gravity.CENTER_VERTICAL);a.pad(h,10,0);
+  if(name.equals("置顶"))a.ui.lead(h,"pin",GREY,14,5);
+  a.add(parent,h,-1,38);
+ }
+ // The disclosure and the add action have disjoint touch targets.
+ static void projectRow(Main a,LinearLayout parent,List<JSONObject> items,boolean compact,
+                           Set<String> folds,Runnable changed,java.util.function.Consumer<LinearLayout> populate){
+  JSONObject head=items.get(0);
+  String id=a.key(head),name=head.optString("project");
+  boolean closed=folds.contains(id);
+  int count=head.has("id")?items.size():0;
+  LinearLayout group=a.box(false),toggle=a.box(false);
+  a.fill(group,toggle);toggle.setMinimumHeight(a.dp(48));toggle.setBackground(a.ui.touch(0,13));
+  ImageView arrow=a.ui.glyph("right",GREY,15);a.add(toggle,arrow,24,32);
+  a.add(toggle,a.ui.folder(id,compact?18:21),24,32);a.space(toggle,8);
+  TextView title=a.ui.heading(name,compact?15:17);a.one(title);a.fill(toggle,title);
+  View badge=null;
+  if(count>0&&a.priority(a.state(head))<3){
+   badge=a.badge(a.state(head));toggle.addView(badge);a.space(toggle,8);
+  }
+  toggle.addView(a.txt(String.valueOf(count),13,GREY,false));a.space(toggle,8);
+  ProjectFold content=new ProjectFold(a,id,arrow,toggle,badge,name+"，"+count+" 个对话",box->{
+   if(count>0){populate.accept(box);return;}
+   TextView empty=a.txt("暂无对话",13,GREY,false);empty.setGravity(Gravity.CENTER_VERTICAL);
+   a.pad(empty,compact?34:42,0);a.add(box,empty,-1,36);
+  });
+  toggle.setOnClickListener(v->{
+   boolean expand=folds.remove(id);
+   if(!expand)folds.add(id);
+   if(folds==a.folded)a.saveFold();
+   content.showRows(expand,true);changed.run();
+  });
+  if(!id.isEmpty()&&!id.equals("none")){
+   ImageView add=a.ui.action("plus","在 "+name+" 新建对话",20,INK,()->{
+    if(a.sending)return;
+    if(a.ws.drawer!=null)a.ws.drawer.dismiss();
+    if(a.screen.equals("list"))a.returnY=a.scroll.getScrollY();
+    Composer.destination(a,id,name);
+   });
+   a.add(group,add,46,48);
+  }
+  a.add(parent,group,-1,-2);
+  a.add(parent,content,-1,-2);content.showRows(!closed,false);
+ }
+ void group(LinearLayout body,List<JSONObject> g,boolean filtered){
+  String id=a.key(g.get(0));
+  projectRow(a,body,g,false,filtered?searchFolds:a.folded,this::updateFoldButton,
+    box->threads(box,g,filtered,id));
+ }
+ void threads(LinearLayout box,List<JSONObject> g,boolean filtered,String id){
+  int active=0;for(JSONObject o:g)if(o.optBoolean("pin")||a.priority(a.state(o))<3)active++;
+  int limit=filtered?g.size():Math.min(g.size(),Math.max(4,active));
+  for(int i=0;i<limit;i++)addThread(box,g.get(i),false);
+  if(g.size()>limit){
+   String label="再显示 "+(g.size()-limit)+" 条";
+   LinearLayout more=a.box(false);more.setPadding(a.dp(42),0,a.dp(12),0);
+   more.setBackground(ui.touch(0,12));
+   TextView text=a.txt("",14,GREY,true);more.addView(text);a.space(more,5);
+   ImageView arrow=ui.glyph("down",GREY,14);a.add(more,arrow,18,24);
+   ProjectFold older=new ProjectFold(a,id,arrow,more,null,null,rows->{
+    for(int i=limit;i<g.size();i++)addThread(rows,g.get(i),false);
+   });
+   a.add(box,older,-1,-2);a.add(box,more,-2,42);
+   boolean full=a.expanded.contains(id);
+   text.setText(full?"收起较早会话":label);older.showRows(full,false);
+   more.setOnClickListener(v->{
+    boolean expand=!a.expanded.remove(id);
+    if(expand)a.expanded.add(id);
+    text.setText(expand?"收起较早会话":label);
+    older.showRows(expand,true);
+   });
+  }
+  a.gap(box,10);
+ }
+ void addThread(LinearLayout box,JSONObject o,boolean withProject){
+  LinearLayout row=a.box(false);row.setBackground(ui.touch(0,14));row.setPadding(a.dp(8),a.dp(5),a.dp(8),a.dp(5));
+  if(withProject)a.add(row,ui.folder(a.key(o),21),24,40);
+  else a.add(row,ui.glyph(o.optBoolean("unread")?"dot":"",a.BLUE,9),24,24);
+  a.space(row,10);
+  LinearLayout col=a.box(true);a.fill(row,col);
+  LinearLayout heading=a.box(false);a.add(col,heading,-1,-2);
+  markers(a,heading,o,withProject);
+  TextView t=a.txt(o.optString("title"),15,INK,o.optBoolean("unread"));a.one(t);a.fill(heading,t);
+  if(!o.optString("legacyFolder").isEmpty())col.addView(a.txt("仅 LAN 隐藏",12,GREY,false));
+  if(withProject){a.gap(col,4);TextView p=a.txt(o.optString("project"),13,GREY,false);a.one(p);col.addView(p);}
+  a.space(row,10);String s=a.state(o);
+  if(!s.equals("idle"))row.addView(a.badge(s));else row.addView(a.txt(a.time(o),12,GREY,false));
+  row.setMinimumHeight(a.dp(withProject?66:46));
+  a.tablet.row(row,o);
+  row.setOnLongClickListener(v->{a.ws.manage(o);return true;});
+  row.setOnClickListener(v->{a.returnY=a.scroll.getScrollY();a.projectName=o.optString("project");a.chat(o);});a.add(box,row,-1,-2);
+ }
+ static void markers(Main a,LinearLayout row,JSONObject o,boolean unread){
+  if(unread&&o.optBoolean("unread")){a.add(row,a.ui.glyph("dot",a.BLUE,9),10,20);a.space(row,5);}
+  if(o.optBoolean("pin")){
+   a.add(row,a.ui.glyph("pin",GREY,15),16,21);a.space(row,4);
+  }
+ }
+}

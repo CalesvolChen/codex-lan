@@ -1,0 +1,142 @@
+package lan.codex.mobile;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.security.cert.*;
+import javax.net.ssl.*;
+import org.json.*;
+
+final class Link {
+ volatile String base;final String pin;
+ private static final java.util.Map<String,Long> checked=new java.util.HashMap<>();
+ static synchronized boolean reserve(String pin,long now){
+  Long previous=checked.get(pin);if(previous!=null&&now-previous<30000)return false;
+  checked.entrySet().removeIf(x->now-x.getValue()>=30000);checked.put(pin,now);return true;
+ }
+ static void discover(android.content.SharedPreferences prefs,Link l){
+  if(LanRoutes.vpn()||l==null||l.token.isEmpty()||!l.pin.equals(prefs.getString("pin","")))return;
+  l.base=prefs.getString("host",l.base);
+  if(!reserve(l.pin,android.os.SystemClock.elapsedRealtime()))return;
+  try(DatagramSocket socket=new DatagramSocket()){
+   socket.setBroadcast(true);socket.setSoTimeout(1200);
+   byte[] msg="CodexLAN-discover-1".getBytes(StandardCharsets.US_ASCII);
+   int port=Integer.parseInt(l.base.split(":")[1]);
+   java.util.Enumeration<NetworkInterface> nets=NetworkInterface.getNetworkInterfaces();
+   while(nets.hasMoreElements()){
+    NetworkInterface net=nets.nextElement();if(!net.isUp()||net.isLoopback())continue;
+    for(InterfaceAddress ip:net.getInterfaceAddresses())if(ip.getBroadcast()!=null&&ip.getAddress().isSiteLocalAddress())
+     try{socket.send(new DatagramPacket(msg,msg.length,ip.getBroadcast(),port));}catch(Exception ignored){}
+   }
+   for(int i=0;i<8;i++){
+    DatagramPacket packet=new DatagramPacket(new byte[128],128);socket.receive(packet);
+    String host=packet.getAddress().getHostAddress()+":"+port;
+    if(!new String(packet.getData(),0,packet.getLength(),StandardCharsets.US_ASCII).equals("CodexLAN "+l.pin)||host.equals(l.base))continue;
+    try{Link candidate=new Link(host,l.pin);candidate.token=l.token;
+    candidate.post("/info",new JSONObject());}catch(Exception failed){continue;}
+    if(prefs.getString("pin","").equals(l.pin)){prefs.edit().putString("host",host).apply();l.base=host;}
+    break;
+   }
+  }catch(Exception ignored){}
+ }
+ SSLSocketFactory cached;
+ private synchronized SSLSocketFactory factory()throws Exception{
+  if(cached!=null)return cached;
+  SSLContext tls=SSLContext.getInstance("TLS");
+  tls.init(null,new TrustManager[]{new X509TrustManager(){
+   public void checkClientTrusted(X509Certificate[] c,String a)throws CertificateException{throw new CertificateException();}
+   public X509Certificate[] getAcceptedIssuers(){return new X509Certificate[0];}
+   public void checkServerTrusted(X509Certificate[] c,String a)throws CertificateException{
+    try{
+     c[0].checkValidity();
+     StringBuilder hex=new StringBuilder();
+     for(byte b:MessageDigest.getInstance("SHA-256").digest(c[0].getEncoded()))hex.append(String.format("%02x",b&255));
+     if(!pin.equals(hex.toString()))throw new CertificateException();
+    }catch(Exception e){throw new CertificateException(e);}
+   }
+  }},null);
+  return cached=tls.getSocketFactory();
+ }
+ String token="";
+ interface Progress {void update(int p);}
+ volatile Progress progress;
+ Link(String host,String pin)throws Exception{
+  if(!RoutePolicy.valid(host,false)||!pin.matches("[a-f0-9]{64}"))throw new IOException();
+  this.base=host;this.pin=pin;
+ }
+ JSONObject post(String path,JSONObject body)throws Exception{
+  // Only media reads are safe to replay at the same offset.
+  if(!"/media".equals(path))return request(path,body,null);
+  for(int attempt=0;;attempt++){
+   try{return request(path,body,null);}
+   catch(javax.net.ssl.SSLProtocolException|java.io.EOFException|java.net.SocketException interrupted){
+    if(attempt>=2)throw interrupted;
+    Thread.sleep(150L*(attempt+1));
+   }
+  }
+ }
+ interface Stream {boolean read(JSONObject part);}
+ volatile String route="系统默认";
+ HttpsURLConnection connect(String path,String address,int length,android.net.Network network)throws Exception{
+  SSLSocketFactory factory=factory();
+  if(network!=null&&!network.equals(LanRoutes.wifi(address)))throw new SocketException("Network changed");
+  URL url=new URL("https://"+address+path);
+  HttpsURLConnection c=(HttpsURLConnection)(network==null?url.openConnection(Proxy.NO_PROXY):network.openConnection(url,Proxy.NO_PROXY));
+  c.setSSLSocketFactory(factory);
+  c.setHostnameVerifier((host,session)->host.equals(address.split(":")[0]));
+  c.setUseCaches(false);c.setInstanceFollowRedirects(false);c.setConnectTimeout(4000);c.setReadTimeout(path.equals("/dictate")?75000:path.equals("/receipt")?3000:30000);
+  c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
+  if(!token.isEmpty())c.setRequestProperty("Authorization",token);
+  c.setFixedLengthStreamingMode(length);
+  try{c.connect();return c;}catch(Exception failure){c.disconnect();throw failure;}
+ }
+ JSONObject request(String path,JSONObject body,Stream stream)throws Exception{
+  byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);
+  long generation=LanRoutes.generation;
+  String primary=base;
+  String address=token.isEmpty()?primary:LanRoutes.endpoint(primary,pin);
+  boolean overlay=!address.equals(primary);
+  android.net.Network wifi=overlay?null:LanRoutes.preferred(address);
+  HttpsURLConnection c;
+  // No request body or operation has been sent during route selection.
+  try{c=connect(path,address,bytes.length,wifi);}
+  catch(SocketException|SocketTimeoutException failure){
+   LanRoutes.fallback.remove(address);
+   if(overlay)throw failure;
+   if(wifi==null){
+    wifi=LanRoutes.wifi(address);
+    if(wifi==null)throw failure;
+   }else{
+    wifi=null;
+    address=LanRoutes.endpoint(primary,pin);
+   }
+   c=connect(path,address,bytes.length,wifi);
+  }
+  if(wifi!=null&&generation==LanRoutes.generation)LanRoutes.remember(address);
+  route=address+" · "+(wifi!=null?"Wi-Fi 直连":LanRoutes.vpn()?"系统 VPN":"系统默认");
+  try{
+   try(OutputStream s=c.getOutputStream()){for(int i=0;i<bytes.length;i+=65536){
+    int length=Math.min(bytes.length-i,65536);s.write(bytes,i,length);
+    Progress p=progress;if(p!=null&&(path.equals("/send")||path.equals("/create")))p.update((int)((i+length)*100L/bytes.length));
+   }}
+   int status=c.getResponseCode();
+   if(status!=200)throw new IOException("HTTP"+status);
+   if(stream!=null){
+    try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.UTF_8))){
+     String line;while((line=reader.readLine())!=null&&generation==LanRoutes.generation&&stream.read(new JSONObject(line))){}
+    }
+    return null;
+   }
+   try(InputStream s=c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
+    byte[] b=new byte[8192];int n;int last=-1,total=c.getContentLength();
+    while((n=s.read(b))!=-1){
+     buf.write(b,0,n);Progress p=progress;
+     if(p!=null&&total>0&&(path.equals("/apk"))){
+      int percent=(int)(buf.size()*100L/total);if(last!=percent){last=percent;p.update(percent);}
+     }
+    }
+    return new JSONObject(buf.toString("UTF-8"));
+   }
+  }finally{c.disconnect();}
+ }
+}

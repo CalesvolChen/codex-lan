@@ -1,0 +1,286 @@
+package lan.codex.mobile;
+import android.app.*;
+import android.content.*;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+
+import android.text.*;
+import android.util.Base64;
+import android.view.*;
+import android.widget.*;
+import java.util.ArrayList;
+import java.io.*;
+import org.json.*;
+
+final class Composer {
+ final Main a;
+ String id;
+ ImageView plus,mic;
+ VoiceControl voice;
+ boolean voiceDirect(){return "send".equals(a.ws.get("keyboardVoice"));}
+ void voiceStatus(){if(voice!=null)voice.update();}
+ final ArrayList<Part> files=new ArrayList<>();
+ final LinearLayout row,surface;
+ String asked="",prediction="";
+ static final int PHOTO=41,FILE=42;
+ static class Part {
+  byte[] bytes;Uri uri;String name;boolean image;
+  File cameraFile;
+  void discard(){if(cameraFile!=null){cameraFile.delete();cameraFile=null;}}
+  Part(Uri u,String n,boolean i){uri=u;name=n;image=i;}
+ }
+ Composer(Main a,LinearLayout surface,LinearLayout dock){
+  this.a=a;this.surface=surface;id=a.thread;
+  HorizontalScrollView strip=new HorizontalScrollView(a);
+  row=a.box(false);strip.addView(row);
+  if(a.tablet.tablet)surface.addView(strip,-1,-2);else a.root.addView(strip);
+  plus=a.ui.action("plus","添加附件",23,a.INK,this::choose);plus.setOnLongClickListener(v->{if(!id.startsWith("new:"))a.files.find();else pick(a);return true;});
+  dock.addView(plus,0,new LinearLayout.LayoutParams(a.dp(42),a.dp(42)));
+  mic=a.ui.action("mic","听写",22,a.INK,()->{
+   if(a.dictation!=null&&a.dictation.keyboard)a.dictation.cancel();else Dictation.begin(a);
+  });
+  if(a.tablet.tablet){voice=new VoiceControl(this);a.add(dock,voice,-2,44);}
+  else a.add(dock,mic,44,44);
+  a.editor.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+   if(a.composer==this&&r-l!=or-ol)v.post(()->{if(a.composer==this)hint();});
+  });
+  a.editor.addTextChangedListener(new TextWatcher(){
+   public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+   public void onTextChanged(CharSequence s,int start,int before,int count){}
+   public void afterTextChanged(Editable s){
+    if(a.composer==Composer.this){state();resize();}
+    if(insertingDictation)return;
+    if("/".contentEquals(s)&&a.composer==Composer.this){s.clear();a.editor.post(()->{if(a.composer==Composer.this)a.mobile.commands();});return;}
+    if(s.toString().endsWith("@")&&!a.thread.startsWith("new:")&&a.composer==Composer.this)a.files.find();
+    if(" ".contentEquals(s)&&!prediction.isEmpty()&&files.isEmpty()){
+     String text=prediction;prediction="";s.replace(0,1,text);Selection.setSelection(s,s.length());
+    }
+   }
+  });
+ }
+ // One full-width editor above a fixed bottom toolbar. Keep its IME connection intact.
+ void layoutDock(){
+  if(!a.tablet.tablet)return;
+  LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)surface.getLayoutParams();
+  voiceStatus();
+  int margin=12;
+  if(a.mobile.panel==null){
+   int width=a.mobile.width()-(a.sidebar==null?0:a.mobile.leftWidth());
+   // Pad 7 Pro floating language switch reaches 71 dp in from the screen edge.
+   // Keep the entire card clear even when touch mode was selected manually.
+   if(a.tablet.connected)margin=Math.min(84,Math.max(12,(width-360)/2));
+   if(a.tablet.landscape())margin=Math.max(margin,(width-760)/2);
+  }
+  int px=a.dp(margin);
+  for(View item:new View[]{a.mobile.activityBox,a.studio.quote,a.studio.progress}){
+   if(item==null)continue;
+   LinearLayout.LayoutParams bar=(LinearLayout.LayoutParams)item.getLayoutParams();
+   if(bar.leftMargin!=px||bar.rightMargin!=px){
+    bar.leftMargin=bar.rightMargin=px;
+    item.setLayoutParams(bar);
+   }
+  }
+  if(lp.leftMargin!=px||lp.rightMargin!=px){
+   lp.leftMargin=lp.rightMargin=px;surface.setLayoutParams(lp);
+  }
+ }
+ boolean queueing,insertingDictation;
+ String action="";
+ void state(){
+  if(a.send==null||a.composer!=this)return;
+  boolean running="running".equals(a.activity);
+  boolean pending="input".equals(a.activity)||"approval".equals(a.activity);
+  boolean stop=running&&a.editor.length()==0&&files.isEmpty();
+  boolean enabled=!queueing&&!a.mobile.readonly&&!a.sending&&(stop||pending||!a.editor.getText().toString().trim().isEmpty()||!files.isEmpty());
+  boolean empty=a.editor.length()==0&&files.isEmpty();
+  (voice==null?mic:voice).setVisibility(a.sending?View.GONE:View.VISIBLE);
+  a.send.setVisibility(!a.tablet.tablet&&empty&&!pending&&!running&&!a.sending?View.GONE:View.VISIBLE);
+  boolean follow=running&&!stop&&!a.sending&&!queueing;
+  Workspace.FollowUp modePref=follow?a.ws.followUp():Workspace.FollowUp.APPEND;
+  String next=a.sending||queueing?"more":stop?"stop":pending?"right":modePref.icon;
+  String mode=next+(running?"-running":"");
+  if(!action.equals(mode)||enabled!=a.send.isEnabled()){
+   action=mode;a.send.setEnabled(enabled);
+   a.send.setImageDrawable(a.ui.icon(next,a.WHITE,22));
+   if(a.send.isAttachedToWindow()&&android.animation.ValueAnimator.areAnimatorsEnabled()){
+    a.send.setScaleX(.85f);a.send.setScaleY(.85f);a.send.animate().scaleX(1).scaleY(1).setDuration(155);
+   }
+   String desc=a.sending||queueing?"正在发送":stop?"停止当前任务":pending?"查看待处理请求":running?modePref.label:"发送消息";
+   a.send.setContentDescription(desc);
+   a.send.setTooltipText(follow?null:desc);
+   a.send.setOnLongClickListener(follow?v->{a.studio.chooseFollowUp();return true;}:null);
+   a.send.setLongClickable(follow);
+   float opacity=enabled?1f:.28f;
+   if(a.send.isAttachedToWindow())a.send.animate().alpha(opacity).setDuration(125);else a.send.setAlpha(opacity);
+  }
+ }
+ void refresh(boolean idle){
+  state();
+  if(!idle||!asked.equals(a.turn)){
+   String message="running".equals(a.activity)?a.ws.followUp().hint:"问问 Codex";
+   if(!prediction.isEmpty()||!message.contentEquals(a.editor.getHint())){prediction="";hint();}
+  }
+  if(!idle||a.turn.isEmpty()||asked.equals(a.turn)||a.sending)return;
+  String turn=asked=a.turn;Link l=a.link;
+  a.io.execute(()->{
+   try{
+    String t=l.post("/predict",new JSONObject().put("id",id).put("turn",turn)).optString("text","").trim();
+    a.h.post(()->{if(a.composer==Composer.this&&a.turn.equals(turn)&&"idle".equals(a.activity)&&!a.sending&&!t.isEmpty()){
+     prediction=t;hint();
+    }});
+   }catch(Exception ignored){}
+  });
+ }
+ android.animation.ValueAnimator growing;
+ int targetHeight;
+ void resize(){
+  EditText e=a.editor;
+  if(e==null||e.getWidth()<1||a.composer!=this)return;
+  boolean predicted=e.length()==0&&e.hasFocus()&&!prediction.isEmpty()&&files.isEmpty();
+  CharSequence text=e.length()>0?e.getText():predicted?e.getHint():"";
+  int width=e.getWidth()-e.getPaddingLeft()-e.getPaddingRight();
+  if(width<1||text==null)return;
+  int max=Math.max(2,Math.min(10,(a.frame.getHeight()/3-a.dp(18))/Math.max(1,e.getLineHeight())));
+  if(e.getMaxLines()!=max)e.setMaxLines(max);
+  StaticLayout layout=StaticLayout.Builder.obtain(text,0,text.length(),e.getPaint(),width)
+    .setIncludePad(e.getIncludeFontPadding()).setMaxLines(max)
+    .setLineSpacing(e.getLineSpacingExtra(),e.getLineSpacingMultiplier()).setBreakStrategy(e.getBreakStrategy()).build();
+  int h=Math.max(a.dp(44),layout.getHeight()+e.getPaddingTop()+e.getPaddingBottom()+a.dp(predicted?12:2));
+  if(h==targetHeight)return;
+  targetHeight=h;
+  if(growing!=null)growing.cancel();
+  growing=android.animation.ValueAnimator.ofInt(e.getHeight(),h);growing.setDuration(160);
+  growing.addUpdateListener(v->{
+   if(a.composer!=this)return;
+   ViewGroup.LayoutParams lp=e.getLayoutParams();lp.height=(int)v.getAnimatedValue();e.setLayoutParams(lp);
+   if(e.length()==0)e.scrollTo(0,0);
+  });
+  growing.start();
+ }
+ void hint(){
+  a.editor.post(()->{if(a.composer==this)resize();});
+  String shortText=prediction.trim();
+  if(shortText.isEmpty()||!files.isEmpty()){
+   a.editor.setHint("running".equals(a.activity)?a.ws.followUp().hint:"问问 Codex");return;
+  }
+  if(!a.editor.hasFocus()){
+   int width=a.editor.getWidth()-a.editor.getPaddingLeft()-a.editor.getPaddingRight();
+   if(width<=0){a.editor.setHint("问问 Codex");return;}
+   a.editor.setHint(TextUtils.ellipsize(shortText.replace('\n',' '),a.editor.getPaint(),width,TextUtils.TruncateAt.END));return;
+  }
+  SpannableString hint=new SpannableString(shortText+"  空格");
+  hint.setSpan(new android.text.style.ReplacementSpan(){
+   public int getSize(android.graphics.Paint p,CharSequence t,int i,int j,android.graphics.Paint.FontMetricsInt fm){return (int)(p.measureText("空格")*.77f)+a.dp(12);}
+   public void draw(android.graphics.Canvas c,CharSequence t,int i,int j,float x,int top,int y,int bottom,android.graphics.Paint p){
+    android.graphics.Paint ink=new android.graphics.Paint(p);ink.setTextSize(p.getTextSize()*.77f);
+    ink.setColor(a.LIGHT);c.drawRoundRect(x,y+ink.ascent()-a.dp(2),x+getSize(p,t,i,j,null),y+ink.descent()+a.dp(2),a.dp(5),a.dp(5),ink);
+    ink.setColor(a.GREY);c.drawText("空格",x+a.dp(6),y,ink);
+   }
+  },hint.length()-2,hint.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  a.editor.setHint(hint);
+  a.editor.requestLayout();
+ }
+ void choose(){
+  if(a.sending)return;
+  if(files.size()>=10){a.toast("最多选择 10 项");return;}
+  AttachMenu.show(a,plus,index->{int i=new int[]{2,0,1}[index];if(i==2){a.media.camera();return;}
+   Intent it;
+   if(i==0){
+    it=new Intent("android.provider.action.PICK_IMAGES").setType("image/*");
+    if(files.size()<9)it.putExtra("android.provider.extra.PICK_IMAGES_MAX",10-files.size());
+    try{a.startActivityForResult(it,PHOTO);return;}catch(ActivityNotFoundException ignored){}
+    it=new Intent(Intent.ACTION_PICK,android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+   }else it=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+   try{a.startActivityForResult(it,i==0?PHOTO:FILE);}catch(Exception e){a.toast(i==0?"系统相册不可用":"系统文件选择器不可用");}
+  });
+ }
+ void result(int code,Intent data){
+  ClipData clip=data.getClipData();
+  for(int n=0;n<(clip==null?1:clip.getItemCount());n++){
+   Uri u=clip==null?data.getData():clip.getItemAt(n).getUri();
+   if(u==null||!"content".equals(u.getScheme()))continue;
+   if(files.size()>=10){a.toast("仅添加前 10 项");break;}
+   String name=code==PHOTO?"image.jpg":"file";
+   try(Cursor c=a.getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+    if(c!=null&&c.moveToFirst()&&!c.isNull(0))name=c.getString(0);
+   }catch(Exception ignored){}
+   files.add(new Part(u,name,code==PHOTO));
+  }
+  render();
+ }
+ void render(){
+  row.removeAllViews();hint();state();
+  for(Part p:files){
+   a.space(row,9);
+   ImageView remove=a.ui.action("clear",p.image?"移除图片":"移除 "+p.name,17,p.image?0xffffffff:a.GREY,()->{if(!a.sending){files.remove(p);p.discard();render();}});
+   if(p.image){
+    FrameLayout tile=new FrameLayout(a);
+    a.media.thumbnail(tile,p);
+    remove.setBackground(a.ui.touch(0xb3222326,15));
+    FrameLayout.LayoutParams corner=new FrameLayout.LayoutParams(a.dp(28),a.dp(28),Gravity.TOP|Gravity.END);
+    tile.addView(remove,corner);
+    tile.post(()->{android.graphics.Rect hit=new android.graphics.Rect();remove.getHitRect(hit);hit.inset(-a.dp(8),-a.dp(8));tile.setTouchDelegate(new TouchDelegate(hit,remove));});
+    a.add(row,tile,82,82);
+   }else{
+    LinearLayout card=a.box(false);card.setBackground(a.bg(a.LIGHT,17));a.pad(card,5,4);
+    a.add(card,a.ui.glyph("file",a.GREY,21),34,40);
+    TextView name=a.txt(p.name,14,a.INK,false);name.setMaxWidth(a.dp(150));a.one(name);name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+    a.pad(name,6,0);a.add(card,name,-2,-2);
+    a.add(card,remove,42,42);a.add(row,card,-2,-2);
+   }
+  }
+  if(!files.isEmpty()){a.space(row,9);a.pad(row,3,5);}else a.pad(row,0,0);
+ }
+ JSONArray encode(ArrayList<Part> parts)throws Exception{
+  JSONArray arr=new JSONArray();int total=0;
+  for(Part p:parts){
+   try(InputStream in=p.bytes==null?a.getContentResolver().openInputStream(p.uri):new ByteArrayInputStream(p.bytes);ByteArrayOutputStream buf=new ByteArrayOutputStream()){
+    byte[] b=new byte[32768];int n;
+    while((n=in.read(b))!=-1){if((total+=n)>8388608)throw new IOException("size");buf.write(b,0,n);}
+    if(buf.size()==0)throw new IOException("empty");
+    arr.put(new JSONObject().put("image",p.image).put("name",p.name).put("data",Base64.encodeToString(buf.toByteArray(),Base64.NO_WRAP)));
+   }
+  }
+  return arr;
+ }
+ static void fromConversation(Main a){
+  // Prefer the latest assignment, with a fallback for newly created or restored threads.
+  JSONObject row=a.ws.row(a.thread);
+  String key=row.optString("projectKey",a.conversationProject);
+  if(key.isEmpty()||"none".equals(key)||"null".equals(key)){projects(a);return;}
+  destination(a,key,row.optString("project",a.projectName));
+ }
+ static void projects(Main a){
+  if(a.sending)return;
+  a.save();a.projectName="常规会话";a.chat(Workspace.obj("id","new:","title","新会话"));
+ }
+ static void pick(Main a){
+  a.ws.api("/projects",Workspace.obj(),r->{
+   JSONArray p=r.optJSONArray("projects");if(p==null)return;
+   String[] names=new String[p.length()+2],icons=new String[names.length];
+   names[0]="常规会话";icons[0]="chat";
+   for(int i=0;i<p.length();i++){
+    JSONObject t=p.optJSONObject(i);names[i+1]=t.optString("name");icons[i+1]="project:"+t.optString("id").hashCode();
+   }
+   names[p.length()+1]="新建本地项目";icons[p.length()+1]="|plus";
+   a.studio.menu("选择会话位置",String.join(" ",icons),names,i->{
+    if(i>p.length()){a.ws.newProject();return;}
+    destination(a,i==0?"":p.optJSONObject(i-1).optString("id"),names[i]);
+   });
+  });
+ }
+ static void destination(Main a,String project,String name){
+  if(a.sending)return;
+  String key="new:"+project;
+  if(!a.thread.startsWith("new:")){a.save();a.projectName=name;a.chat(Workspace.obj("id",key,"title","新会话"));return;}
+  if(key.equals(a.thread))return;
+  String saved=a.ws.get("draft"+key);
+  if(!saved.isEmpty()&&a.editor.length()>0&&!saved.contentEquals(a.editor.getText())){a.toast("目标已有草稿，请先清空当前输入再切换");return;}
+  if(a.editor.length()>0)a.ws.put("draft"+a.thread,"");
+  a.composer.id=a.thread=key;a.projectName=name;a.status.setText(name);
+  if(!saved.isEmpty()){a.editor.setText(saved);a.editor.setSelection(saved.length());}
+  if(!a.prefs.contains("model"+key))for(String k:new String[]{"model","effort"})a.ws.put(k+key,a.ws.get("default:"+k+project));
+  a.studio.updateModel(a.ws.row(key));a.save();a.body.removeAllViews();new Welcome(a).chat();
+ }
+}

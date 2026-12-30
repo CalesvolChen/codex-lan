@@ -1,0 +1,164 @@
+import fs from 'node:fs';
+import {projectFile} from './library.mjs';
+import path from 'node:path';
+import {homedir} from 'node:os';
+export function models(){
+ try{return JSON.parse(fs.readFileSync(path.join(homedir(),'.codex','models_cache.json'),'utf8')).models.filter(m=>m.visibility==='list').map(m=>({model:m.slug,fast:!!m.service_tiers?.some(t=>t.id==='priority'),levels:m.supported_reasoning_levels.map(l=>l.effort)}))}
+ catch{return []}
+}
+export function defaultModel(){
+ const available=models();
+ if(!available.length)return {};
+ let slug,effort;
+ try{
+  const header=fs.readFileSync(path.join(homedir(),'.codex','config.toml'),'utf8').split(/^\s*\[/m)[0];
+  slug=header.match(/^\s*model\s*=\s*['"]([^'"]+)/m)?.[1];
+  effort=header.match(/^\s*model_reasoning_effort\s*=\s*['"]([^'"]+)/m)?.[1];
+ }catch{}
+ const selected=available.find(x=>x.model===slug)||available[0];
+ return {model:selected.model,effort:selected.levels.includes(effort)?effort:selected.levels.includes('medium')?'medium':selected.levels[0]};
+}
+export function settings(b){
+ if(!b.model&&!b.fast)return {};
+ if(!models().some(m=>m.model===b.model&&(b.fast!==true||m.fast)&&m.levels.includes(b.effort)))throw Error('model');
+ return {model:b.model,reasoningEffort:b.effort,...(b.fast===true?{serviceTier:'priority'}:{})}
+}
+export function workspace(record){
+ record.exec("CREATE TABLE IF NOT EXISTS marks(id TEXT PRIMARY KEY,pin INTEGER DEFAULT 0,folder TEXT DEFAULT '',seen TEXT DEFAULT '')");
+ const get=record.prepare('SELECT * FROM marks WHERE id=?');
+ function mark(id,key,value){
+  if(!['folder','seen'].includes(key))return false;
+  if(key==='folder'&&!['','trash','archive'].includes(value))return false;
+  record.prepare('INSERT INTO marks(id,'+key+') VALUES(?,?) ON CONFLICT(id) DO UPDATE SET '+key+'=excluded.'+key).run(id,value);
+  return true;
+ }
+ function enrich(page,flags){
+  for(const t of page.threads){
+   let m=get.get(t.id);
+   if(!m&&t.archived)m={folder:''};
+   if(!m){mark(t.id,'seen',t.turn+'|'+t.status);m=get.get(t.id)}
+   t.folder=t.archived||m.folder?'archive':'';
+   t.legacyFolder=t.archived?'':m.folder;
+   const state=t.turn+'|'+t.status;
+   const pc=flags?.[t.id];
+   t.unread=!t.archived&&(typeof pc==='boolean'?pc:m.seen!==state);
+   if(!t.archived&&pc===false&&m.seen!==state)mark(t.id,'seen',state);
+  }
+  return page
+ }
+ return {enrich,mark}
+}
+export function find(db,available,b){
+ const term=String(b.query||'').trim().toLowerCase().slice(0,120),matches=[];
+ if(!term)return {matches};
+ return db('thread_history_1',d=>{
+  const q=d.prepare("SELECT rollout_ordinal AS pos,item_json FROM thread_items WHERE thread_id=? AND rollout_ordinal<? AND item_type IN ('agentMessage','userMessage') ORDER BY rollout_ordinal DESC LIMIT 100");
+  let n=0;
+  for(let i=Math.max(0,b.index|0);i<available.length;i++){
+   const t=available[i];if(b.id&&b.id!==t.id)continue;
+   let before=i===b.index&&Number.isSafeInteger(b.before)?b.before:Number.MAX_SAFE_INTEGER;
+   for(;;){
+    const rows=q.all(t.id,before);
+    for(const row of rows){
+     before=row.pos;
+     const m=JSON.parse(row.item_json);
+     const s=m.type==='userMessage'?m.content?.filter(c=>c.type==='text').map(c=>c.text).join(' '):m.text;
+     const at=s?.toLowerCase().indexOf(term)??-1;
+     if(at>=0)matches.push({id:t.id,title:t.title?.slice(0,60),pos:before,text:s.slice(Math.max(at-28,0),at+80)});
+     if(++n>=1500||matches.length>=30)return {matches,next:{index:i,before}};
+    }
+    if(rows.length<100)break
+   }
+  }
+  return {matches}
+ })
+}
+export function tasks(db,t,b={}){
+ const steps=db('thread_history_1',d=>d.prepare("SELECT rollout_ordinal AS pos,item_json FROM thread_items WHERE thread_id=? AND rollout_ordinal<? AND item_type IN ('commandExecution','fileChange','plan','collabAgentToolCall','mcpToolCall','webSearch') ORDER BY rollout_ordinal DESC LIMIT 30").all(t.id,b.before||Number.MAX_SAFE_INTEGER).map(r=>{
+  const m=JSON.parse(r.item_json);
+  let title=m.command||m.tool||m.query||m.type;
+  let body=m.aggregatedOutput??m.text??'';
+  if(m.type==='commandExecution'&&typeof body==='string'&&body.includes('\uFFFD')){
+   // The stored text has already lost bytes. Preserve readable lines and mark any gaps.
+   body=body.replace(/^.*\uFFFD.*$/gm,'[这行命令输出编码异常，无法还原]').replace(/(\[这行命令输出编码异常，无法还原\]\r?\n)+/g,'[部分命令输出编码异常，无法还原]\n');
+  }
+  if(m.type==='fileChange')body=(m.changes||[]).map(c=>c.path+'\n'+c.diff).join('\n');
+  if(m.agentsStates)body=JSON.stringify(m.agentsStates,null,2);
+  if(m.type==='mcpToolCall')body=m.error?.message||m.result?.content?.filter(x=>x.type==='text').map(x=>x.text).join('\n')||'';
+  return {pos:r.pos,title:String(title).slice(0,4096),type:m.type,state:m.status||'',body:String(body).slice(b.offset||0,(b.offset||0)+65536),cut:String(body).length>(b.offset||0)+65536}
+ }));
+ return {model:t.model,effort:t.reasoning_effort,tokens:t.tokens_used,steps}
+}
+// Convert stand-alone desktop events only. Preserve examples, code and user messages.
+export function assistantText(value,partial=false){
+ if(typeof value!=='string')return value;
+ const body=value.trim();
+ if(body.startsWith('::browser-complete{')){
+  const match=body.match(/^::browser-complete\{\s*title="((?:\\.|[^"\\])*)"\s*\}$/u);
+  if(match)return match[1].replace(/\\(["\\])/g,'$1');
+  if(partial&&!body.includes('}'))return '';
+ }
+ if(body.startsWith('<heartbeat>')){
+  if(partial&&!body.includes('</heartbeat>'))return '';
+  const envelope=body.match(/^<heartbeat>\s*<automation_id>[^<]+<\/automation_id>\s*<decision>([A-Z_]+)<\/decision>\s*(?:<message>([\s\S]*?)<\/message>)?\s*<\/heartbeat>$/);
+  if(envelope){
+   const text=(envelope[2]||'').trim();
+   return text?text.replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/,'$1').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&'):'自动检查已完成';
+  }
+ }
+ return value;
+}
+
+// Validate embedded project media before advertising it to the mobile renderer.
+function imageHeader(file,video=false){
+ const fd=fs.openSync(file,'r');
+ try{
+  const header=Buffer.alloc(12);
+  fs.readSync(fd,header,0,12,0);
+  if(video)return header.toString("ascii",4,8)==="ftyp"||header.readUInt32BE(0)===0x1a45dfa3;
+  return /^(89504e470d0a1a0a|ffd8ff|474946383[79]61|52494646........57454250)/.test(header.toString('hex'));
+ }finally{fs.closeSync(fd)}
+}
+export function media(m,t,root){
+ const links=[];
+ const cwd=t.cwd.startsWith('\\\\?\\')?t.cwd.slice(4):t.cwd;
+ const dirs=[path.join(root,'attachments'),...(/^[a-z]:[\\/]/i.test(cwd)?[path.join(cwd,'outputs')]:[])];
+ const values=m.type==='userMessage'?m.content?.map(c=>c.type==='localImage'?c.path:c.type==='text'?c.text:'')||[]:[m.text];
+ for(const v of values){
+  if(!v)continue;
+  const paths=Array.from(v.matchAll(/\]\(([^)\r\n]{1,500})\)/g),x=>x[1]);
+  if(m.content?.some(c=>c.type==='localImage'&&c.path===v))paths.push(v);
+  for(let p of paths.slice(0,20))try{
+   const source=p;
+   p=decodeURIComponent(p.replace(/^<(.+)>$/,'$1')).replace(/^\/([A-Za-z]:)/,'$1');
+   if(m.type==='agentMessage'&&/^[a-z]:[\\/]/i.test(cwd)&&!p.split(/[\\/]/).some(s=>s==='..')&&!/^(?:[\\/]{2}|[a-z]+:\/\/)/i.test(p)){
+    const base=path.resolve(cwd),resolved=path.resolve(base,p);
+    if(resolved.startsWith(base+path.sep)&&!dirs.some(d=>resolved.startsWith(path.resolve(d)+path.sep))){
+     const relative=path.relative(base,resolved).replaceAll('\\','/');
+     const video=/\.(mp4|m4v|mov|webm)$/i.test(p),image=/\.(png|jpe?g|gif|webp)$/i.test(p);
+     if(video||image&&(!path.isAbsolute(p)||source.startsWith("<"))||t.projectFiles){
+      const item=projectFile(base,relative);
+      if((video||image)&&!imageHeader(resolved,video))continue;
+      links.push({...item,source,projectDoc:!image&&!video});continue;
+     }
+    }
+   }
+   const projectImage=m.type==='agentMessage'&&!path.isAbsolute(p)&&!/[:*?"<>|]/.test(p)&&/\.(png|jpe?g|webp|gif)$/i.test(p);
+   if(projectImage){
+    if(!/^[a-z]:[\\/]/i.test(cwd)||path.resolve(cwd)===path.parse(cwd).root||p.split(/[\\/]/).some(s=>s!=="."&&s.startsWith(".")))continue;
+    p=path.resolve(cwd,p);
+    if(!p.startsWith(path.resolve(cwd)+path.sep))continue;
+   }
+   if(!/^[a-z]:[\\/][^:*?"<>|]+$/i.test(p)||!/\.(png|jpe?g|webp|gif|txt|md|pdf|json|csv|java|py|js|ts|html|mp4|mov|m4v|webm|mp3|wav|m4a|kt|cs|rs|go|css|xml|7z|zip|docx|xlsx|pptx)$/i.test(p))continue;
+   p=path.resolve(p);
+   if(!projectImage&&!dirs.some(d=>p.startsWith(path.resolve(d)+path.sep)))continue;
+   if(fs.realpathSync.native(p).toLowerCase()!==p.toLowerCase())continue;
+   const stat=fs.lstatSync(p);if(!stat.isFile()||stat.nlink!==1||stat.size>524288000)continue;
+   const name=path.basename(p),original=name.replace(/^\d+-/,'');
+   const fileName=m.type==='userMessage'&&v.includes('[附件 '+original+'](')&&p.startsWith(path.resolve(dirs[0])+path.sep)?original:undefined;
+   if(projectImage&&!imageHeader(p))continue;
+   links.push({name,size:stat.size,path:p,fileName,source:projectImage||m.type==="agentMessage"&&/\.(mp4|mov|m4v|webm)$/i.test(p)?source:undefined});
+  }catch{}
+ }
+ return links
+}
