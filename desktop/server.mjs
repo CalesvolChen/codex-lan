@@ -1,5 +1,5 @@
 import {turnFlow,commandGroup,failureSummary} from './turn-flow.mjs';
-import {branchViews,inventory,activityCard,related,usage,expandMentions} from './mobile.mjs';
+import {inventory,activityCard,related,usage,expandMentions} from './mobile.mjs';
 import {videoInfo,videoPoster} from './poster.mjs';
 import {changeArchive} from './archive.mjs';
 import {alerts,coordination,sentDraft,machine,historyDelta,trafficSample} from './coordination.mjs';
@@ -264,7 +264,7 @@ async function route(q,b,reply,r){
   const need=({'/create':'create','/dictate':'dictate','/answer':'answer','/decision':'review'})[q.url]||
     (q.url==='/control'&&b.action==='stop'?'stop':null);
   if(need&&!identity.features.includes(need))return reply(412);
-  if(!identity.compatible&&!['/list','/history','/tasks','/media','/text','/attachments','/files','/find','/branches'].includes(q.url))return reply(412);
+  if(!identity.compatible&&!['/list','/history','/tasks','/media','/text','/attachments','/files','/find'].includes(q.url))return reply(412);
  }
  if(q.url==='/receipt'){
   if(typeof b.request!=='string'||!/^[-a-f0-9]{36}$/.test(b.request)||!validMessage(b))return reply(400);
@@ -422,8 +422,7 @@ async function route(q,b,reply,r){
   const folder=target.cwd?.replace(/^\\\\\?\\/,'');
   if(folder&&projects(db).some(p=>p.rootPaths.some(x=>x.toLowerCase()===folder.toLowerCase())))target={...target,projectFiles:true};
  }
- if(q.url==='/branches')return reply(200,branchViews(db,record,b,available));
- if(q.url==='/files')return reply(200,related(db,target,b,available,root,media));
+ if(q.url==='/files')return reply(200,related(db,target,b,root,media));
  if(q.url==='/usage')return reply(200,usage(db,b.id));
  if(!test&&q.url==='/modes')return reply(200,await call(b.id,null,{modes:true}));
  if(!test&&q.url==='/goal'){

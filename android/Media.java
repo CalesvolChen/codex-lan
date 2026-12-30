@@ -187,10 +187,12 @@ final class Media {
  void transfers(){a.transit.show();}
  void batchTools(){
   if(!batching&&pendingBatch==null){JSONArray saved=a.ws.array("batchPending");if(saved.length()>0){pendingBatch=new java.util.ArrayList<>();for(int i=0;i<saved.length();i++)pendingBatch.add(saved.optJSONObject(i));state="上次剩余 "+saved.length()+" 项";}}
-  a.ws.menu(state,new String[]{batching?"暂停批量下载":"继续未完成任务","清除已下载的分块缓存","下载记录","取消批量任务"},i->{
-   if(i==3){if(batching){a.toast("请先暂停下载");return;}pendingBatch=null;a.ws.put("batchPending","[]");state="已取消";a.toast(state);return;}
-   if(i==2){a.files.history();return;}
+  a.ws.menu(state,new String[]{batching?"暂停批量下载":"继续未完成任务","取消批量任务"},i->{
+   if(i==1){if(batching){a.toast("请先暂停下载");return;}pendingBatch=null;a.ws.put("batchPending","[]");state="已取消";a.toast(state);return;}
    if(i==0){if(batching){halt=true;return;}if(pendingBatch!=null)batch(pendingBatch);else a.toast("暂无暂停任务");return;}
+  });
+ }
+ void clearChunks(){
    if(batching){a.toast("请先暂停下载");return;}
    a.ws.confirm("清除已下载的临时分块？不会移除另存到手机的文件。",()->worker.execute(()->{
     photos.evictAll();posters.clear();
@@ -198,7 +200,6 @@ final class Media {
     if(chunks!=null)for(File f:chunks)if(!f.equals(pendingFile))f.delete();
     a.h.post(()->a.toast("清理完成"));
    }));
-  });
  }
  String progress(JSONObject item,int p,long start){
   long elapsed=Math.max(1,System.currentTimeMillis()-start);
@@ -208,7 +209,7 @@ final class Media {
   if(items.isEmpty()||batching){a.toast("没有文件或已有任务");return;}
   long total=0;for(JSONObject f:items)total+=f.optLong("size");
   if(total>Math.min(1073741824L,a.getCacheDir().getUsableSpace()/2)){a.toast("批次过大，请先筛选");return;}
-  a.ws.confirm("缓存 "+items.size()+" 项 · "+android.text.format.Formatter.formatShortFileSize(a,total)+"。可在传输与缓存中暂停。",()->{
+  a.ws.confirm("缓存 "+items.size()+" 项 · "+android.text.format.Formatter.formatShortFileSize(a,total)+"。可在传输中心中暂停。",()->{
    if(batching)return;Link link=a.link;int rev=a.version;halt=false;batching=true;
    pendingBatch=new java.util.ArrayList<>(items);a.ws.put("batchPending",new JSONArray(pendingBatch).toString());state="准备下载";a.toast(state);
    worker.execute(()->{

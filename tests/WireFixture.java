@@ -38,6 +38,12 @@ public class WireFixture {
   check(!TaskScope.visible(result),"read completion removed");
   for(String status:new String[]{"failed","interrupted","unknown"})
    check(!TaskScope.visible(obj("status",status,"unread",true,"queued",1,"queueIssue","paused")),status+" excluded");
+  check(TaskScope.matches(obj("activity","approval"),0),"pending approval");
+  check(TaskScope.matches(obj("activity","input"),0),"pending input");
+  check(TaskScope.matches(obj("queued",1),1),"queued work discoverable");
+  check(TaskScope.matches(result,2),"read results in completed filter");
+  check(TaskScope.matches(obj("queueIssue","paused"),3),"paused queue in errors");
+  for(int filter=0;filter<4;filter++)check(!TaskScope.matches(obj("activity","running","archived",true),filter),"exclude archives");
   check(!TaskScope.visible(obj("activity","running","folder","archive")),"hidden task excluded");
   check(!TaskScope.visible(obj("status","completed","unread",true,"archived",true)),"archived completion excluded");
   Link l=new Link();new Random(7).nextBytes(l.source);l.offset=524288;

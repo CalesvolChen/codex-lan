@@ -18,7 +18,6 @@ final class Tablet implements InputManager.InputDeviceListener {
  InputManager inputs;
  SharedPreferences settings;
  boolean tablet,connected,active;
- ImageView button;
  TextView connection;
  final Runnable rescan=this::refresh;
  void init(){
@@ -97,21 +96,11 @@ final class Tablet implements InputManager.InputDeviceListener {
   }
   paint();
  }
- void header(){
-  if(!tablet||a.mobile.width()<600)return;
-  button=a.ui.action("keyboard","交互模式",23,GREY,this::show);
-  a.add(a.bar,button,46,48);paint();
- }
  void paint(){
   if(connection!=null){
    connection.setText((connected?"已连接实体键盘":"未连接实体键盘")+"    ·    当前为"+(active?"键盘模式":"触控模式"));
    a.ui.lead(connection,"keyboard",active?a.BLUE:GREY,20,9);
   }
-  if(button==null)return;
-  button.setImageDrawable(a.ui.icon("keyboard",active?a.BLUE:GREY,23));
-  String label=(active?"键盘模式":"触控模式")+(preference()==0?" · 自动":" · 手动");
-  button.setContentDescription(label+"，切换模式与快捷键");
-  button.setTooltipText(label+"  Ctrl+/");
  }
  void focusEditor(){
   EditText e=a.editor;

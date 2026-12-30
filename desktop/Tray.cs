@@ -171,6 +171,7 @@ sealed class Tray : ApplicationContext {
             form.Icon=icon.Icon;
             form.FormClosing+=(s,e)=>{if(!stopping&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;form.Hide();}};
             form.CancelCode.Click+=(s,e)=>Send("cancel");
+            form.Devices.Click+=(s,e)=>ShowDevices();
             form.Primary.Click+=(s,e)=>{
                 if(File.Exists(file("pair.txt"))){
                     using(var f=new Form{Text="一次性配对串 · 请勿分享",ClientSize=new Size(460,112),StartPosition=FormStartPosition.CenterParent}){
@@ -208,16 +209,11 @@ sealed class Tray : ApplicationContext {
         }
     }
     [DllImport("user32.dll")]static extern bool DestroyIcon(IntPtr h);
-    void Setup(System.Threading.EventWaitHandle evt,bool show){
-        signal=evt;
-        var menu=new ContextMenuStrip();
-        info=Item(menu,"等待检测",()=>{});info.Enabled=false;
-        menu.Items.Add(new ToolStripSeparator());
-        Item(menu,"设备管理 / 扫码配对",Open);
-        var devices=Item(menu,"已配对设备与权限",()=>{});
-        menu.Opening+=(s,e)=>{
-            devices.DropDownItems.Clear();
-            if(!ready||!File.Exists(file("devices.tsv"))){devices.Enabled=false;return;}
+    void ShowDevices(){
+        var devices=new ContextMenuStrip();
+        devices.Closed+=(s,e)=>devices.Dispose();
+        try{
+            if(ready&&File.Exists(file("devices.tsv")))
             foreach(string line in File.ReadAllLines(file("devices.tsv"),Encoding.UTF8)){
                 var cells=line.Split('\t');if(cells.Length!=3||cells[0].Length!=36)continue;
                 string id=cells[0],name=cells[1]+" · "+id.Substring(0,5);
@@ -235,12 +231,21 @@ sealed class Tray : ApplicationContext {
                 entry.DropDownItems.Add("撤销此设备",null,(o,args)=>{
                     if(MessageBox.Show("撤销 "+name+" 的访问权限？",Name,MessageBoxButtons.YesNo)==DialogResult.Yes)Send("remove "+id);
                 });
-                devices.DropDownItems.Add(entry);
+                devices.Items.Add(entry);
             }
-            devices.Enabled=devices.DropDownItems.Count>0;
-        };
+            if(devices.Items.Count==0)devices.Items.Add("暂无已配对设备").Enabled=false;
+        }catch(IOException){
+            devices.Items.Clear();devices.Items.Add("设备列表正在更新，请重试").Enabled=false;
+        }
+        devices.Show(form.Devices,0,form.Devices.Height);
+    }
+    void Setup(System.Threading.EventWaitHandle evt,bool show){
+        signal=evt;
+        var menu=new ContextMenuStrip();
+        info=Item(menu,"等待检测",()=>{});info.Enabled=false;
+        menu.Items.Add(new ToolStripSeparator());
+        Item(menu,"设备管理 / 扫码配对",Open);
         Item(menu,"连接诊断与版本",()=>MessageBox.Show("Codex LAN "+release+"  ·  "+Address()+":"+Port()+Environment.NewLine+info.Text+Environment.NewLine+"Codex PID "+owner+"  ·  "+(ready?"服务就绪":"服务未连接"),Name));
-        Item(menu,"取消当前配对码",()=>Send("cancel"));
         pause=Item(menu,"暂停服务",()=>{
             paused=!paused;pause.Text=paused?"恢复服务":"暂停服务";retry=nextCheck=DateTime.MinValue;Tick();
         });

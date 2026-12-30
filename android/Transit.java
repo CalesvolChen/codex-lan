@@ -77,7 +77,9 @@ final class Transit {
   body.removeAllViews();entries(filters,body,filter);
  }
  void entries(LinearLayout filters,LinearLayout body,int filter){
-  a.add(body,a.button("批量续传与缓存管理",a.LIGHT,a.INK,a.media::batchTools),-1,46);
+  if(a.ws.array("downloads").length()>0)a.add(body,a.button("下载记录",a.LIGHT,a.INK,a.files::history),-1,46);
+  if(a.media.batching||a.media.pendingBatch!=null||a.ws.array("batchPending").length()>0)
+   a.add(body,a.button("批量续传",a.LIGHT,a.INK,a.media::batchTools),-1,46);
   JSONArray history=a.ws.array("transit");int count=0;
   for(Job job:active)if(job.store==a.prefs&&(filter==0||filter==(job.upload?1:2))){
    count++;

@@ -9,6 +9,7 @@ sealed class DeviceWindow : Form {
     static readonly Color Soft=Color.FromArgb(244,246,249), Green=Color.FromArgb(9,124,94);
     internal readonly PictureBox Code=new PictureBox();
     internal readonly Button Primary=new ActionButton(false), CancelCode=new ActionButton(true);
+    internal readonly Button Devices=new ActionButton(true){Text="已配对设备与权限",Bounds=new Rectangle(190,190,226,44)};
     readonly Label state,caption,detail,hint;
     bool connected,showCode;
 
@@ -32,10 +33,10 @@ sealed class DeviceWindow : Form {
         Code.SizeMode=PictureBoxSizeMode.Zoom;
         Code.AccessibleName="一次性设备配对码";
         Code.Visible=CancelCode.Visible=false;
-        Primary.Bounds=new Rectangle(24,190,392,44);
+        Primary.Bounds=new Rectangle(24,190,156,44);
         CancelCode.Bounds=new Rectangle(24,490,128,44);
         CancelCode.Text="取消配对码";
-        Controls.AddRange(new Control[]{Code,Primary,CancelCode});
+        Controls.AddRange(new Control[]{Code,Primary,CancelCode,Devices});
     }
 
     Label MakeLabel(string text,int x,int y,int width,int h,float size,bool bold,Color color){
@@ -51,9 +52,9 @@ sealed class DeviceWindow : Form {
         if(showCode!=qr){
             SuspendLayout();showCode=qr;
             ClientSize=new Size(440,qr?586:288);
-            Primary.Bounds=qr?new Rectangle(164,490,252,44):new Rectangle(24,190,392,44);
+            Primary.Bounds=qr?new Rectangle(164,490,252,44):new Rectangle(24,190,156,44);
             hint.Top=qr?541:241;
-            Code.Visible=CancelCode.Visible=qr;
+            Code.Visible=CancelCode.Visible=qr;Devices.Visible=!qr;
             ResumeLayout();
             if(Visible){var area=Screen.FromControl(this).WorkingArea;Top=Math.Max(area.Top,Math.Min(Top,area.Bottom-Height));}
             Invalidate();
@@ -64,7 +65,7 @@ sealed class DeviceWindow : Form {
         detail.Text=qr?"用手机扫码添加设备":ready?endpoint:"请保持 Codex 在电脑上运行";
         hint.Text=qr?"仅可使用一次，生成后 5 分钟内有效":"关闭窗口后，Codex LAN 会留在系统托盘";
         Primary.Text=qr?"查看手动配对串":"添加设备";
-        Primary.Enabled=ready;
+        Primary.Enabled=Devices.Enabled=ready;
     }
     internal static Form RolePicker(){
         var dialog=new Form{Text="添加设备",ClientSize=new Size(398,242),StartPosition=FormStartPosition.CenterParent,

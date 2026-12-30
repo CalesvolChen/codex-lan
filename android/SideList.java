@@ -160,6 +160,7 @@ final class SideList extends TabSwipe {
   String next=System.identityHashCode(a.list)+":"+a.thread+a.hasSnapshot;
   if(next.equals(sig))return;sig=next;rows.removeAllViews();
   if(view.equals("tasks")){projects.clear();updateFoldButton();a.board.render(rows,search.getText().toString(),true);return;}
+  if(search.length()>0)a.add(rows,a.button("在消息正文中搜索",0,a.BLUE,()->{SearchPanel panel=new SearchPanel(a,"");panel.query=search.getText().toString();panel.show();}),-1,46);
   Map<String,List<JSONObject>> groups=new LinkedHashMap<>();
   List<JSONObject> flat=new ArrayList<>();
   for(int i=0;i<a.list.length();i++){
@@ -200,6 +201,7 @@ final class SideList extends TabSwipe {
     }
    }
   }
+  if(search.length()==0)a.add(rows,a.button("已归档",0,a.GREY,()->filter("archive")),-1,46);
  }
  // Position once on entry. Polling must never pull the list away from the reader.
  void reveal(View target,String thread){
@@ -228,7 +230,7 @@ final class SideList extends TabSwipe {
      else{close();if(a.tablet.active)a.tablet.focusEditor();}
     });
     a.tablet.row(line,o);
-    line.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.manage(o));return true;});
+    line.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
     a.add(box,line,-1,46);
    }
  }

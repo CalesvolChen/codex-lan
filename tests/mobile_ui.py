@@ -13,6 +13,7 @@ parser.add_argument("--layout", choices=["phone", "tablet"], required=True)
 parser.add_argument("--cycle", action="store_true", help="Visit tabs and restore initial selection")
 parser.add_argument("--swipe", action="store_true", help="Swipe across the tab strip and list in both directions")
 parser.add_argument("--chat", action="store_true", help="Check the open chat editor and question directory without sending")
+parser.add_argument("--menus", action="store_true", help="Check simplified menus without changing settings")
 args = parser.parse_args()
 
 
@@ -85,6 +86,54 @@ def inspect():
 
 
 require(adb("shell", "getprop", "ro.product.model").strip() == args.model, "Wrong model")
+if args.menus:
+    def tap(name):
+        hits = [n for n in hierarchy() if name in (n["content-desc"], n["text"])]
+        require(len(hits) == 1, "Missing or ambiguous control " + name)
+        x, y, r, b = box(hits[0])
+        foreground()
+        adb("shell", "input", "tap", str((x+r)//2), str((y+b)//2))
+        time.sleep(.45)
+
+    def verify(expected, removed):
+        labels = [n["text"] for n in hierarchy()]
+        for label in expected:
+            require(any(t.startswith(label) for t in labels), "Missing menu action " + label)
+        for label in removed:
+            require(label not in labels, "Obsolete action " + label)
+
+    def back():
+        foreground()
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(.45)
+
+    if args.chat:
+        tap("更多操作")
+        verify(["任务详情与文件变更", "搜索本会话", "管理会话", "设置"], ["问题目录", "继续生成"])
+        back()
+        tap("工具")
+        verify(["引用项目文件", "会话文件", "草稿历史", "快捷指令"], ["更多工具", "草稿接续"])
+        tap("快捷指令")
+        verify(["/skills", "/plan", "高级指令"], ["项目模型偏好", "宽屏布局"])
+        back()
+    else:
+        def settings():
+            tap("更多" if args.layout == "tablet" else "更多操作")
+            verify(["会话筛选", "电脑与连接", "设置"], ["通知记录", "任务中心", "批量管理"])
+            tap("设置")
+
+        settings()
+        verify(["电脑与连接", "外观与显示", "消息与同步", "通知", "隐私与安全", "高级设置"],
+               ["清除离线记录", "异地组网地址", "文字与间距"])
+        tap("消息与同步")
+        verify(["执行中发送消息", "输入框文字同步", "自动同步阅读位置", "听写"], ["分享当前阅读位置"])
+        back()
+        settings()
+        tap("外观与显示")
+        verify(["主题", "阅读样式"] + (["平板交互与快捷键"] if args.layout == "tablet" else []), [])
+        back()
+    print("PASS", args.layout, "chat menus" if args.chat else "home, settings, sync, appearance")
+
 if args.chat:
     nodes = hierarchy()
     def control(name):
@@ -118,6 +167,10 @@ if args.cycle:
         tabs, active, options, current = inspect()
         require(active == title and options == (title == "任务"), "Unexpected tab or options")
         require(current == compose, "Compose shifted")
+        if args.menus and title == "任务":
+            tap("任务选项")
+            verify(["筛选任务", "待处理", "执行中", "已完成", "异常"], ["已关注", "按项目分组", "排队"])
+            back()
         print("PASS", args.layout, title)
 else:
     print("PASS", args.layout, "layout")

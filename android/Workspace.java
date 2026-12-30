@@ -97,6 +97,8 @@ final class Workspace {
   infoModel=infoRow(facts,"tools","模型");
   infoState=infoRow(facts,"running","状态");
   body.addView(facts);a.gap(body,8);
+  String id=a.thread;
+  a.add(body,a.button("复制会话 ID",0,a.BLUE,()->a.copyText(id)),-1,46);
   sheet.setOnDismissListener(d->{if(infoPanel==sheet){infoPanel=null;infoState=infoModel=null;}});
   refreshInfo();sheet.showBody(body,true);
  }
@@ -119,13 +121,11 @@ final class Workspace {
  void options(){
   if(!a.thread.isEmpty()){
    if(a.thread.startsWith("new:"))return;
-   boolean running="running".equals(a.activity);
    boolean layout=a.tablet.split()&&a.mobile.fitsRail();
    ArrayList<String> actions=new ArrayList<>(Arrays.asList("任务详情与文件变更","搜索本会话","管理会话"));
-   if(!running)actions.add("继续生成");
    if(layout)actions.add("本轮详情栏");
-   actions.add(3,"问题目录");actions.add("设置");
-   String icons="tasks search edit queue"+(running?"":" |chat")+(layout?" |columns tools":" |tools");
+   actions.add("设置");
+   String icons="tasks search edit"+(layout?" |columns tools":" |tools");
    a.studio.menu(a.title,icons,actions.toArray(new String[0]),i->{
     if(i==actions.size()-1){settings();return;}
     if(layout&&i==actions.size()-2){a.mobile.layout();return;}
@@ -140,28 +140,29 @@ final class Workspace {
        try{item.put("pin",r.getBoolean("pin"));manage(item);}catch(JSONException invalid){a.toast("无法读取置顶状态");}
       },()->{if(id.equals(a.thread)&&a.resumed&&!locked)manage(item);});break;
      }
-     case 3:if(a.timeline!=null)a.timeline.directory.show();break;
-     case 4:insert("请继续上一次的回答。");break;
     }
    });return;
   }
   libraryOptions();
  }
  void libraryOptions(){
-  a.studio.menu("Codex LAN","search tasks bell archive |clock monitor tools queue",new String[]{"搜索消息正文","任务中心","未读","已归档","通知记录","已配对电脑","设置","批量管理"},i->{
-   switch(i){
-    case 0:search("");break;
-    case 1:a.studio.hub();break;
-    case 2:case 3:
-     if(a.tablet.split()&&a.sidebar!=null)a.sidebar.filter(i==2?"unread":"archive");
-     else{folder=i==2?"unread":"archive";a.home();}
-     break;
-    case 4:history();break;
-    case 5:computers();break;
-    case 6:settings();break;
-    case 7:new Batch(a).choose();
-   }
+  a.studio.menu("Codex LAN","select monitor tools",new String[]{"会话筛选","电脑与连接","设置"},i->{
+   if(i==0)menu("会话筛选",new String[]{"全部会话","未读"},k->filter(k==0?"":"unread"));
+   if(i==1)connection();
+   if(i==2)settings();
   });
+ }
+ void filter(String kind){
+  if(a.tablet.split()&&a.sidebar!=null)a.sidebar.filter(kind);
+  else{folder=kind;a.home();}
+ }
+ Studio.Menu section(String title){return new Studio.Menu(a.studio,title);}
+ void connection(){
+  Studio.Menu m=section("电脑与连接").add("monitor","切换或添加电脑",this::computers)
+   .add("monitor","电脑状态",a.board::machine)
+   .add("share","传输中心",a.transit::show);
+  if(a.timeline!=null&&a.studio.last!=null)m.add("tasks","会话用量与连接能力",a.mobile::diagnostics);
+  m.add("|edit","异地组网地址",this::overlay).add("refresh","连接诊断与 APK 更新",this::info).show();
  }
  enum FollowUp {
   APPEND("追加到当前轮次","追加指令","send"),
@@ -185,40 +186,74 @@ final class Workspace {
   });
  }
  void settings(){
-  a.studio.menu("设置","image bell lock |monitor plus tools trash |select send monitor clock",new String[]{"外观","通知与电池设置","应用锁  ·  "+(get("lock").isEmpty()?"关":"开"),"连接诊断与 APK 更新","切换或添加电脑","当前设备与解除配对","清除离线记录","文字与间距","执行中发送消息\n"+followUp().label,"异地组网地址","待核实消息"},i->{
-   switch(i){
-    case 0:menu("外观",new String[]{"跟随系统","浅色","深色"},j->{a.save();put("theme",""+j);a.recreate();});break;
-    case 1:Watch.show(a);break;
-    case 2:lockSetting();break;
-    case 3:info();break;
-    case 4:computers();break;
-    case 5:a.options();break;
-    case 10:pendingList();break;case 9:overlay();break;
-    case 8:followUpSettings();break;case 7:a.studio.type();break;case 6:confirm("清除本机离线记录、暂存的问答和通知历史？",()->{clearCache();a.toast("已清除会话缓存与通知记录");});
-   }
+  section("设置").add("monitor","电脑与连接",this::connection).add("image","外观与显示",this::display)
+   .add("chat","消息与同步",this::messages).add("|bell",Watch.warning(a)?"通知 · 需要检查":"通知",this::notifications)
+   .add("lock","隐私与安全",this::privacy).add("|tools","高级设置",this::advanced).show();
+ }
+ void display(){
+  Studio.Menu m=section("外观与显示").add("image","主题",()->menu("主题",new String[]{"跟随系统","浅色","深色"},j->{a.save();put("theme",""+j);a.recreate();}))
+   .add("select","阅读样式",a.studio::type);
+  if(a.tablet.tablet)m.add("keyboard","平板交互与快捷键",a.tablet::show);
+  if(a.timeline!=null&&a.mobile.wide())m.add("columns","宽屏布局",a.mobile::layout);
+  m.show();
+ }
+ void messages(){
+  Studio.Menu m=section("消息与同步").add("send","执行中发送消息 · "+followUp().label,this::followUpSettings)
+   .add("mic",voiceLabel("听写","dictationAction"),()->voice("dictationAction"));
+  if(a.tablet.tablet)m.add("keyboard",voiceLabel("键盘听写","keyboardVoice"),()->voice("keyboardVoice"));
+  boolean read=a.prefs.getBoolean("readSync",true);
+  m.add("|edit","输入框文字同步 · "+(a.prefs.getBoolean("draftSync",false)?"开":"关"),a.handoff::toggle)
+   .add("clock","自动同步阅读位置 · "+(read?"开":"关"),()->{
+    a.prefs.edit().putBoolean("readSync",!read).apply();a.toast(read?"已停止自动同步阅读位置":"再次打开会话时自动接续");
+   });
+  if(a.prefs.getAll().keySet().stream().anyMatch(k->k.startsWith("check:")))m.add("clock","待核实消息",this::pendingList);
+  m.show();
+ }
+ String voiceLabel(String label,String key){return label+" · "+("send".equals(get(key))?"直接发送":"回填输入框");}
+ void voice(String key){
+  menu("听写完成后",new String[]{"回填输入框","直接发送"},i->{
+   put(key,i==1?"send":"draft");
+   if(a.composer!=null&&a.composer.voice!=null)a.composer.voice.refreshMode();
   });
  }
- void manage(JSONObject t){
+ void notifications(){
+  section("通知").add("bell","后台通知与电池设置",()->Watch.show(a))
+   .add("clock","通知记录",this::history).add("tools",Watch.warning(a)?"检查通知异常":"提醒偏好与设备优先级",()->Watch.health(a)).show();
+ }
+ void privacy(){
+  section("隐私与安全").add("lock","应用锁 · "+(get("lock").isEmpty()?"关":"开"),this::lockSetting)
+   .add("monitor","当前设备与解除配对",a::options).show();
+ }
+ void advanced(){
+  section("高级设置").add("trash","清除文件缓存",a.media::clearChunks)
+   .add("trash","清除离线记录",()->confirm("清除本机离线记录、暂存的问答和通知历史？",()->{clearCache();a.toast("已清除会话缓存与通知记录");})).show();
+ }
+ void longPress(JSONObject t){
+  manage(t,true);
+ }
+ void manage(JSONObject t){manage(t,false);}
+ void manage(JSONObject t,boolean batch){
   String id=t.optString("id");
   boolean pin=t.optBoolean("pin"),archived=t.optBoolean("archived"),legacy=!t.optString("legacyFolder").isEmpty();
   if(archived||legacy||!t.optString("folder").isEmpty()){
-   a.studio.menu(t.optString("title"),"copy archive",new String[]{"复制会话 ID",archived?"取消归档":"恢复至列表"},i->{
-    if(i==0)a.copyText(id);else mark(id,"folder","");
-   });return;
+   Studio.Menu m=section(t.optString("title")).add("archive",archived?"取消归档":"恢复至列表",()->mark(id,"folder",""));
+   if(batch)m.add("select","批量管理",()->new Batch(a).choose());
+   m.show();
+   return;
   }
-  a.studio.menu(t.optString("title"),"copy edit pin |archive",new String[]{"复制会话 ID","重命名桌面会话",pin?"取消置顶":"置顶","归档"},i->{
-   switch(i){
-    case 0:if(t.isNull("id")||id.isEmpty()||id.startsWith("new:"))a.toast("暂无会话 ID");else a.copyText(id);break;
-    case 1:input("重命名",t.optString("title"),s->api("/control",obj("id",id,"turn",id.equals(a.thread)?a.turn:t.optString("turn"),"action","rename","title",s),r->{
+  Studio.Menu m=section(t.optString("title")).add("edit","重命名桌面会话",()->rename(t))
+   .add("pin",pin?"取消置顶":"置顶",()->mark(id,"pin",!pin));
+  if(batch)m.add("select","批量管理",()->new Batch(a).choose());
+  m.add("|archive","归档",()->mark(id,"folder","archive")).show();
+ }
+ void rename(JSONObject t){
+  String id=t.optString("id");
+  input("重命名",t.optString("title"),s->api("/control",obj("id",id,"turn",id.equals(a.thread)?a.turn:t.optString("turn"),"action","rename","title",s),r->{
       if(a.tablet.split()&&a.sidebar!=null){
        if(id.equals(a.thread)){a.title=s;a.tablet.remember();a.bar.removeAllViews();a.header(s,true);}
        a.sidebar.refreshOnOpen();
       }else{a.save();a.home();}
-     }));break;
-    case 2:mark(id,"pin",!pin);break;
-    case 3:mark(id,"folder","archive");break;
-   }
-  });
+     }));
  }
  void mark(String id,String k,Object v){
   boolean folderChange=k.equals("folder"),archive="archive".equals(v);

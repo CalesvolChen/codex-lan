@@ -11,41 +11,21 @@ final class Board {
  final Main a;
  Board(Main a){this.a=a;}
  int selected=-1,limit=12;
- boolean project;
- final String[] titles={"待处理","执行中","异常","排队","已完成","已关注","未读"};
- boolean waiting(JSONObject t){return a.priority(a.state(t))<2;}
- boolean failed(JSONObject t){return t.has("queueIssue")||"failed".equals(t.optString("status"))||"interrupted".equals(t.optString("status"));}
- boolean matches(JSONObject t,int i){
-  switch(i){
-   case 0:return waiting(t);
-   case 1:return "running".equals(a.state(t));
-   case 2:return failed(t);
-   case 3:return t.optInt("queued")>0;
-   case 4:return TaskScope.completed(t);
-   case 6:return t.optBoolean("unread");
-   default:return a.prefs.getBoolean("focus:"+t.optString("id"),false);
-  }
- }
+ final String[] titles={"待处理","执行中","已完成","异常"};
+ boolean waiting(JSONObject t){return TaskScope.matches(t,0);}
+ boolean failed(JSONObject t){return TaskScope.matches(t,3);}
  int category(JSONObject t){
-  for(int i=0;i<5;i++)if(matches(t,i))return i+1;
-  return 6;
+  if(waiting(t))return 0;
+  if("running".equals(a.state(t)))return 1;
+  if(failed(t))return 2;
+  return t.optInt("queued")>0?3:4;
  }
  void options(){
   a.hide();
-  String[] items={"筛选任务  ·  "+(selected<0?"默认":titles[selected]),project?"取消项目分组":"按项目分组","电脑状态","传输中心","通知健康"};
-  a.studio.menu("任务选项","tasks folder |monitor share bell",items,i->{
-   switch(i){
-    case 0:
-     String[] filters=new String[titles.length+1];
-     filters[0]="默认\n待处理、执行中和已完成未读";
-     System.arraycopy(titles,0,filters,1,titles.length);
-     a.ws.menu("筛选任务",filters,k->{selected=k-1;reload();});break;
-    case 1:project=!project;reload();break;
-    case 2:machine();break;
-    case 3:a.transit.show();break;
-    case 4:Watch.health(a);break;
-   }
-  });
+  String[] filters=new String[titles.length+1];
+  filters[0]="默认 · 待处理、执行中和已完成未读";
+  System.arraycopy(titles,0,filters,1,titles.length);
+  a.ws.menu("筛选任务",filters,k->{selected=k-1;reload();});
  }
  void reload(){
   limit=12;
@@ -62,30 +42,24 @@ final class Board {
   for(int i=0;i<a.list.length();i++){
    JSONObject t=a.list.optJSONObject(i);
    if(t==null||TaskScope.archived(t))continue;
-   if(selected<0?!TaskScope.visible(t):!matches(t,selected))continue;
+   if(!TaskScope.matches(t,selected))continue;
    if((t.optString("title")+" "+t.optString("project")).toLowerCase(Locale.ROOT).contains(search))list.add(t);
   }
   Runnable redraw=()->render(root,query,side);
   a.gap(root,side?0:6);
   if(!a.hasSnapshot||a.prefs.getLong("offlineSince",0)>0)a.add(root,a.ui.center("尚未同步 · 以下状态可能已过期",13,a.AMBER),-1,38);
-  if(selected>=0||project){
-   String title=(selected<0?"":titles[selected])+(selected>=0&&project?" · ":"")+(project?"按项目":"");
-   TextView clear=a.button(title+"   ×",0,a.BLUE,()->{selected=-1;project=false;reload();});
+  if(selected>=0){
+   TextView clear=a.button(titles[selected]+"   ×",0,a.BLUE,()->{selected=-1;reload();});
    clear.setTextSize(13);clear.setContentDescription("清除筛选");clear.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(clear,8,0);
    a.add(root,clear,-2,44);
   }
-  if(selected==6&&!list.isEmpty())markRead(root,list);
-  Comparator<JSONObject> order=Comparator.comparingInt(this::category)
-   .thenComparingInt(t->matches(t,5)?0:1).thenComparingLong(t->matches(t,1)?t.optLong("started"):-t.optLong("updated"));
-  if(project)order=Comparator.comparing((JSONObject t)->t.optString("project")).thenComparing(order);
-  list.sort(order);
-  String last=null;
+  List<JSONObject> unread=new ArrayList<>();
+  for(JSONObject t:list)if(t.optBoolean("unread"))unread.add(t);
+  if(!unread.isEmpty())markRead(root,unread);
+  list.sort(Comparator.comparingInt(this::category)
+   .thenComparingLong(t->"running".equals(a.state(t))?t.optLong("started"):-t.optLong("updated")));
   for(int i=0;i<list.size()&&(selected<0||i<limit);i++){
    JSONObject t=list.get(i);
-   String name=t.optString("project","未分组");
-   if(project&&!name.equals(last)){
-    TextView title=a.txt(name,13,GREY,true);a.one(title);a.pad(title,6,9);a.add(root,title,-1,-2);last=name;
-   }
    row(root,t,redraw,side);
   }
   if(selected>=0&&list.size()>limit)a.add(root,a.button("加载更多",0,a.BLUE,()->{limit+=20;redraw.run();}),-1,48);
@@ -115,21 +89,20 @@ final class Board {
  }
  void row(LinearLayout root,JSONObject t,Runnable redraw,boolean side){
   String id=t.optString("id"),state=a.state(t);
-  boolean current=id.equals(a.thread),running=matches(t,1),attention=waiting(t),unread=TaskScope.completed(t)&&t.optBoolean("unread");
+  boolean current=id.equals(a.thread),running="running".equals(state),attention=waiting(t),unread=TaskScope.completed(t)&&t.optBoolean("unread");
   int color=attention?a.AMBER:running?GREEN:unread?a.BLUE:failed(t)?a.ui.danger:GREY;
-  String status=attention?a.caption(state):running?"执行中":unread?"已完成 · 未读":t.has("queueIssue")?"队列暂停":failed(t)?"failed".equals(t.optString("status"))?"失败":"已中断":matches(t,4)?"已完成":"排队中";
+  String status=attention?a.caption(state):running?"执行中":t.has("queueIssue")?"队列暂停":unread?"已完成 · 未读":failed(t)?"failed".equals(t.optString("status"))?"失败":"已中断":TaskScope.completed(t)?"已完成":"排队中";
   LinearLayout card=a.box(false);a.pad(card,side?6:8,12);card.setFocusable(true);card.setSelected(current);
   card.setBackground(a.ui.touch(current?a.ui.shade(a.BLUE):0,12));
   LinearLayout body=a.box(true);a.fill(card,body);
   String name=t.optString("title").trim();
   TextView title=a.txt(name.isEmpty()?"未命名任务":name,15,INK,unread||current);
   a.one(title);
-  if(matches(t,5))a.ui.trail(title,"pin",a.BLUE,14);
   a.add(body,title,-1,-2);a.gap(body,5);
   LinearLayout meta=a.box(false);a.add(body,meta,-1,-2);
   TextView badge=a.txt(status,12,color,true);a.one(badge);a.ui.lead(badge,"dot",color,8,4);
   meta.addView(badge);a.space(meta,9);
-  TextView detail=a.txt(project?"":t.optString("project","未分组"),12,GREY,false);a.one(detail);a.fill(meta,detail);
+  TextView detail=a.txt(t.optString("project","未分组"),12,GREY,false);a.one(detail);a.fill(meta,detail);
   a.space(meta,6);
   TextView clock=a.txt(a.time(t),12,GREY,false);clock.setFontFeatureSettings("tnum");a.one(clock);meta.addView(clock);
   if(running||attention){
@@ -150,16 +123,15 @@ final class Board {
     public void onViewDetachedFromWindow(View v){clock.removeCallbacks(tick);}
    });
   }
-  if(selected>=0&&t.optInt("queued")>0)body.addView(a.txt("排队 "+t.optInt("queued")+" 条",12,GREY,false));
-  if(selected>=0&&t.has("queueIssue"))body.addView(a.txt(t.optString("queueIssue"),12,a.AMBER,false));
+  if(t.optInt("queued")>0)body.addView(a.txt("排队 "+t.optInt("queued")+" 条",12,GREY,false));
+  if(t.has("queueIssue"))body.addView(a.txt(t.optString("queueIssue"),12,a.AMBER,false));
   Runnable actions=()->{
-   boolean focus=matches(t,5),mute=a.prefs.getBoolean("mute:"+t.optString("projectKey"),false);
-   a.ws.menu(name,new String[]{focus?"取消关注":"重点关注","查看排队消息",mute?"恢复项目通知":"静音此项目","草稿接续"},i->{
-    if(i==0){a.prefs.edit().putBoolean("focus:"+id,!focus).apply();redraw.run();}
-    if(i==1){open(t);a.studio.jobs();}
-    if(i==2){a.prefs.edit().putBoolean("mute:"+t.optString("projectKey"),!mute).apply();a.toast(mute?"已恢复提醒":"已静音此项目");}
-    if(i==3){open(t);a.handoff.menu();}
-   });
+   boolean mute=a.prefs.getBoolean("mute:"+t.optString("projectKey"),false);
+   Studio.Menu menu=a.ws.section(name);
+   if(t.optInt("queued")>0||t.has("queueIssue"))menu.add("queue","查看排队消息",()->{open(t);a.studio.jobs();});
+   menu.add("bell",mute?"恢复项目通知":"静音此项目",()->{
+    a.prefs.edit().putBoolean("mute:"+t.optString("projectKey"),!mute).apply();a.toast(mute?"已恢复提醒":"已静音此项目");
+   }).add("clock","草稿历史",()->{open(t);a.handoff.menu();}).show();
   };
   card.setTooltipText("长按查看任务操作");
   a.tablet.row(card,t);card.setOnContextClickListener(v->{a.ui.from(v,actions);return true;});

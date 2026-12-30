@@ -46,14 +46,11 @@ export function activityCard(d,id,turn){
  }
  return {count:raw.length,files:paths.size,changes:Array.from(paths.values()).slice(0,100),plus,minus,agents,fail,plan,recent}
 }
-export function related(db,t,b,available,root,media){
- const source=available.filter(x=>b.scope==='project'?x.cwd===t.cwd:x.id===t.id).slice(0,80);
- const names=new Map(source.map(x=>[x.id,x]));
+export function related(db,t,b,root,media){
  const rows=[];const offset=Number.isSafeInteger(b.offset)&&b.offset>=0?b.offset:0;
- const since=Number.isSafeInteger(b.since)&&b.since>0?b.since:0;
- const items=db('thread_history_1',d=>d.prepare("SELECT thread_id AS id,rollout_ordinal AS pos,created_at_ms AS time,item_json FROM thread_items WHERE thread_id IN ("+source.map(()=>'?').join(',')+") AND created_at_ms>=? AND item_type IN ('userMessage','agentMessage') ORDER BY created_at_ms DESC,thread_id,rollout_ordinal DESC LIMIT 120 OFFSET ?").all(...names.keys(),since,offset));
+ const items=db('thread_history_1',d=>d.prepare("SELECT thread_id AS id,rollout_ordinal AS pos,created_at_ms AS time,item_json FROM thread_items WHERE thread_id=? AND item_type IN ('userMessage','agentMessage') ORDER BY created_at_ms DESC,rollout_ordinal DESC LIMIT 120 OFFSET ?").all(t.id,offset));
  for(const r of items){
-  const target=names.get(r.id);
+  const target=t;
   media(JSON.parse(r.item_json),target,root).forEach(({name,size},index)=>rows.push({id:r.id,title:target.title,time:r.time,pos:r.pos,index,name,size}))
  }
  return {rows,next:items.length===120?offset+120:null}
@@ -98,31 +95,4 @@ export async function expandMentions(text,cwd,authorized,call){
   return '$'+name
  });
  return {text:rendered,items}
-}
-
-export function branchViews(db,record,b,available){
-  const byId=new Map(available.map(t=>[t.id,t]));
-  const links=record.prepare("SELECT child,source,target FROM branches WHERE child=? OR source=? ORDER BY rowid DESC LIMIT 100").all(b.id,b.id);
-  const rows=db('thread_history_1',d=>{
-   const query=d.prepare("SELECT turn_id AS turn FROM thread_items WHERE thread_id=? AND rollout_ordinal=? AND item_type IN ('agentMessage','userMessage')");
-   const turn=Number.isSafeInteger(b.pos)?query.get(b.id,b.pos)?.turn:null;
-   if(b.pos!=null&&!turn)return [];
-   const result=[];
-   const answer=d.prepare("SELECT rollout_ordinal AS pos,item_json FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type='agentMessage' ORDER BY rollout_ordinal DESC LIMIT 1");
-   const next=d.prepare("SELECT turn_id AS turn FROM thread_items WHERE thread_id=? AND item_type='userMessage' AND turn_id<>? ORDER BY rollout_ordinal LIMIT 1");
-   const add=(id,key,kind)=>{
-    const dest=byId.get(id);if(!dest)return;
-    const r=key&&answer.get(id,key);
-    result.push({id,title:dest.title,kind,pos:r?.pos,text:r?String(JSON.parse(r.item_json).text||'').slice(0,8000):''})
-   };
-   if(turn)add(b.id,turn,'original');
-   for(const link of links){
-    if(turn&&(link.source!==b.id||turn!==link.target))continue;
-    if(link.child===b.id)add(link.source,link.target,'source');
-    else add(link.child,next.get(link.child,link.target)?.turn,'child');
-    if(result.length>=32)break
-   }
-   return result
-  });
-  return {rows}
 }

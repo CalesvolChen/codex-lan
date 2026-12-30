@@ -111,7 +111,7 @@ final class TaskCenter extends BaseAdapter {
   tasks.sort(Comparator.comparingInt(this::group).thenComparing((x,y)->Long.compare(y.optLong("updated"),x.optLong("updated"))));
   render();
  }
- int group(JSONObject t){return Math.max(1,a.priority(a.state(t)));}
+ int group(JSONObject t){return TaskScope.matches(t,0)?1:"running".equals(t.optString("activity"))?2:3;}
  void render(){
   for(int i=0;i<tabs.length;i++){
    TextView v=tabs[i];boolean active=selected==i;

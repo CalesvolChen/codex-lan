@@ -56,7 +56,7 @@ final class ActionSheet {
    int i=n;String name=names[n],key=i<keys.length?keys[i]:"";
    boolean split=key.startsWith("|");if(split)key=key.substring(1);
    if(split){a.gap(rows,7);a.line(rows);a.gap(rows,7);}
-   boolean destructive=name.startsWith("停止当前")||name.startsWith("移入")||name.startsWith("清除离线");
+   boolean destructive=name.startsWith("停止当前")||name.startsWith("移入")||name.startsWith("清除");
    int color=destructive?ui.danger:INK;
    TextView t=a.txt(name,16,color,false);
    int splitAt=name.indexOf('\n');
@@ -126,7 +126,7 @@ final class ActionSheet {
     if(k==MotionEvent.ACTION_DOWN){box.animate().cancel();box.setAlpha(1);y=e.getRawY();}
     if(k==MotionEvent.ACTION_MOVE)box.setTranslationY(Math.max(0,(e.getRawY()-y)*.8f));
     if(k==MotionEvent.ACTION_UP&&e.getRawY()-y>a.dp(62))d.cancel();
-    else if(k==MotionEvent.ACTION_UP||k==MotionEvent.ACTION_CANCEL)box.animate().translationY(0).setDuration(150);
+    else if(k==MotionEvent.ACTION_UP||k==MotionEvent.ACTION_CANCEL)box.animate().translationY(0).setDuration(Ui.MOTION_MS);
     return true;
    }
   });

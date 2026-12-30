@@ -150,6 +150,7 @@ final class Library {
   body.removeAllViews();a.pad(body,12,0);
   boolean filtered=!a.query.trim().isEmpty();
   String prefix=collection();
+  if(filtered)a.add(body,a.button("在消息正文中搜索",0,a.BLUE,()->a.ws.search("")),-1,46);
   updateFoldButton();
 
   Map<String,List<JSONObject>> map=new LinkedHashMap<>();
@@ -185,13 +186,13 @@ final class Library {
     group(body,g,filtered);
    }
   }
+  if(!filtered&&!recent&&prefix.isEmpty())a.add(body,a.button("已归档",0,a.GREY,()->a.ws.filter("archive")),-1,46);
   if(flat.isEmpty()&&map.isEmpty()){
    a.gap(body,60);
    a.add(body,ui.glyph(query.isEmpty()?"chat":"search",ui.hint,32),-1,48);
    String label=!query.isEmpty()?"没有匹配的会话":"暂无会话";
    a.add(body,ui.center(label,16,GREY),-1,42);
-   if(!query.isEmpty())a.add(body,a.button("在消息正文中搜索",0,a.BLUE,()->a.ws.find(Workspace.obj("query",a.query))),-1,46);
-   else if(!prefix.isEmpty())a.add(body,a.button("查看全部会话",0,a.BLUE,()->{a.ws.folder="";filters();render();}),-1,46);
+   if(!filtered&&!prefix.isEmpty())a.add(body,a.button("查看全部会话",0,a.BLUE,()->{a.ws.folder="";filters();render();}),-1,46);
   }
   a.gap(body,76); // Scroll the last row fully above the floating button.
  }
@@ -222,7 +223,7 @@ final class Library {
    if(chat){
     a.ui.lead(chip,"chat",INK,17,7);
     chip.setContentDescription("置顶会话 "+name);
-    chip.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.manage(p));return true;});
+    chip.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(p));return true;});
    }else chip.setCompoundDrawablesRelativeWithIntrinsicBounds(a.ui.projectIcon(id.hashCode(),17),null,null,null);
    chip.setCompoundDrawablePadding(a.dp(7));chip.setTextSize(14);a.one(chip);chip.setMaxWidth(a.dp(172));a.pad(chip,14,0);
    a.add(rail,chip,-2,42);a.space(rail,8);
@@ -350,7 +351,7 @@ final class Library {
   if(!s.equals("idle"))row.addView(a.badge(s));else row.addView(a.txt(a.time(o),12,GREY,false));
   row.setMinimumHeight(a.dp(withProject?66:46));
   a.tablet.row(row,o);
-  row.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.manage(o));return true;});
+  row.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
   row.setOnClickListener(v->{a.returnY=a.scroll.getScrollY();a.projectName=o.optString("project");a.chat(o);});a.add(box,row,-1,-2);
  }
  static void markers(Main a,LinearLayout row,JSONObject o,boolean unread){

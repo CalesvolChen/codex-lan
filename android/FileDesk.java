@@ -16,16 +16,16 @@ final class FileDesk {
  Intent shared;Dialog document;
  FileDesk(Main a){this.a=a;w=a.ws;}
  void review(){
-  a.studio.menu("文件与代码审查","code file tasks |folder search chat clock |branch quote code",new String[]{"本轮修改","工作区 · 未暂存","已暂存","项目文件树","@ 搜索并引用文件","会话附件","下载记录","Git 分支、提交与工作树","汇总评注到输入框","比较本地分支与 HEAD"},i->{
-   if(i==9)w.api("/review",obj("id",a.thread,"op","git"),r->{
+  a.studio.menu("文件与代码审查","code file tasks |folder search chat clock |branch code",new String[]{"本轮修改","工作区 · 未暂存","已暂存","项目文件树","@ 搜索并引用文件","会话附件","传输中心","Git 分支、提交与工作树","比较本地分支与 HEAD"},i->{
+   if(i==8)w.api("/review",obj("id",a.thread,"op","git"),r->{
     String[] choices=r.optString("refs").trim().split("\n");if(choices[0].isEmpty()){a.toast("暂无本地分支");return;}
     w.menu("基准分支 → HEAD（不含未提交修改）",choices,j->browse("changes","",choices[j],false,0));
    });
-   if(i==7)a.mobile.git();if(i==8)a.mobile.publish();
+   if(i==7)a.mobile.git();
    if(i==0){turn();return;}
    if(i<3)browse("changes","","",i==2,0);
    if(i==3)browse("tree","","",false,0);
-   if(i==4)find();if(i==5)attachments(0);if(i==6)history();
+   if(i==4)find();if(i==5)attachments(0);if(i==6)a.transit.show();
   });
  }
  void turn(){
@@ -118,13 +118,6 @@ final class FileDesk {
   search.setOnEditorActionListener((v,i,e)->{jump.accept(1);return true;});
   for(int step:new int[]{-1,1})a.fill(nav,a.button(step<0?"上一个":"下一个",a.LIGHT,a.INK,()->jump.accept(step)));
   if(diff)a.fill(nav,a.button("折叠",a.LIGHT,a.INK,()->{folded[0]=!folded[0];draw.run();}));
-  a.fill(nav,a.button("评注",a.INK,a.WHITE,()->{
-   int l=text.getSelectionStart(),r=text.getSelectionEnd();
-   String part="";
-   if(l>=0&&r>l){String s=text.getText().toString();part=s.substring(s.lastIndexOf('\n',l-1)+1,r);}
-   else if(found[0]>=0)part=source[found[0]]+"  "+lines[found[0]];
-   a.mobile.annotate(title,part,d::dismiss);
-  }));
   a.add(box,nav,-1,54);for(int i=0;i<nav.getChildCount();i++)nav.getChildAt(i).setMinimumHeight(a.dp(44));
   draw.run();d.setContentView(box);d.show();
  }

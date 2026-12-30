@@ -318,7 +318,6 @@ final class Composer {
   if(a.editor.length()>0)a.ws.put("draft"+a.thread,"");
   a.composer.id=a.thread=key;a.projectName=name;a.status.setText(name);
   if(!saved.isEmpty()){a.editor.setText(saved);a.editor.setSelection(saved.length());}
-  if(!a.prefs.contains("model"+key))for(String k:new String[]{"model","effort"})a.ws.put(k+key,a.ws.get("default:"+k+project));
   a.studio.updateModel(a.ws.row(key));a.save();a.body.removeAllViews();new Welcome(a).chat();
  }
 }

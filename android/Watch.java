@@ -66,6 +66,16 @@ public final class Watch extends Service {
   a.prefs.edit().putBoolean(ENABLED,false).remove(SNAP).apply();
   a.stopService(new Intent(a,Watch.class));manager(a).cancelAll();
  }
+ static boolean warning(Main a){
+  if(!a.prefs.getBoolean(ENABLED,false))return false;
+  if(!manager(a).areNotificationsEnabled())return true;
+  for(String kind:kinds){
+   NotificationChannel ch=manager(a).getNotificationChannel(kind);
+   if(ch!=null&&ch.getImportance()==0)return true;
+  }
+  long beat=a.prefs.getLong("heartbeat",0);
+  return beat>0&&System.currentTimeMillis()-beat>35000;
+ }
  static void health(Main a){
   long beat=a.prefs.getLong("heartbeat",0);
   boolean on=a.prefs.getBoolean(ENABLED,false),allowed=manager(a).areNotificationsEnabled();

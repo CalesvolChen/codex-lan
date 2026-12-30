@@ -86,9 +86,9 @@ public class Main extends Activity {
  void hide(){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(root.getWindowToken(),0);}
  void reset(String mode){
   h.removeCallbacks(handoff.saveLater);handoff.resetStatus();messageTag="";expectedRev=0;
-  tablet.button=null;
+
   banners.clear();
-  drawerGesture.reset();mobile.detach();mobile.notes="";
+  drawerGesture.reset();mobile.detach();
   if(composer!=null&&!sending)for(Composer.Part p:composer.files)p.discard();
   tablet.spaceHold.clear();
   if(dictation!=null)dictation.cancel();
@@ -117,7 +117,7 @@ public class Main extends Activity {
   if(status==null){status=txt("正在连接…",12,GREY,false);one(status);}
   else if(status.getParent()!=null)((ViewGroup)status.getParent()).removeView(status);
   b.addView(status);
-  tablet.header();
+
   if(back){
    boolean draft=thread.startsWith("new:");
    ui.trail(t,"down",GREY,13);
@@ -126,16 +126,18 @@ public class Main extends Activity {
    if(mobile.wide()&&!tablet.split())add(bar,ui.action("columns","调整分栏",23,INK,mobile::layout),46,48);
    if(sidebar==null&&!thread.startsWith("new:"))add(bar,ui.action("compose","新对话",22,INK,()->Composer.fromConversation(this)),44,48);
   }else{
-   b.setOnClickListener(v->ui.from(v,ws::computers));
-   b.setTooltipText("已配对电脑");
+   b.setOnClickListener(v->ui.from(v,ws::connection));
+   b.setTooltipText("电脑与连接");
    add(bar,new QuotaBadge(this,true),-2,48);space(bar,3);
   }
   if(!back||!thread.startsWith("new:"))add(bar,ui.action("more","更多操作",23,INK,ws::options),44,48);
  }
  void connection(){
-  status.setText(liveKnown?"局域网已连接":"实时状态暂不可用");
-  status.setTextColor(liveKnown?GREY:AMBER);
-  ui.lead(status,"dot",liveKnown?GREEN:AMBER,9,5);
+  boolean alert=liveKnown&&Watch.warning(this);
+  status.setText(alert?"通知异常 · 点此检查":liveKnown?"已连接":"实时状态暂不可用");
+  status.setOnClickListener(alert?v->Watch.health(this):null);status.setClickable(alert);
+  status.setTextColor(liveKnown&&!alert?GREY:AMBER);
+  ui.lead(status,"dot",liveKnown&&!alert?GREY:AMBER,7,5);
  }
  void options(){
   new Prompt(this).setTitle("Codex LAN").setMessage("已配对电脑  "+link.base+"\n仅显示本机对话 · 连接已加密\n运行状态以桌面端为准")
@@ -251,7 +253,6 @@ public class Main extends Activity {
   conversationProject=o.optString("projectKey","");
   if(resumed){Watch.visible=thread;banners.poll();}Watch.manager(this).cancel(thread,2);if(sidebar!=null){if(thread.startsWith("new:"))sidebar.refreshOnOpen();else sidebar.update();}title=o.optString("title");turn="";phase="";header(title,true);
   if(!thread.startsWith("new:"))timeline=new Timeline(this);
-  else if(!prefs.contains("model"+thread))for(String key:new String[]{"model","effort"})ws.put(key+thread,ws.get("default:"+key+thread.substring(4)));
   tablet.remember();mobile.attach(o);
   approvals=new ApprovalPanel(this);questions=new QuestionPanel(this);
   LinearLayout surface=box(true);
@@ -471,7 +472,7 @@ public class Main extends Activity {
     });
    }catch(Exception e){if(rev!=version)return;if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException){l.base=prefs.getString("host",l.base);Link.discover(prefs,l);}h.post(()->{if(rev!=version)return;complete();
     if(!prefs.contains("offlineSince"))prefs.edit().putLong("offlineSince",System.currentTimeMillis()).putString("lastDisconnect",new java.text.SimpleDateFormat("MM/dd HH:mm",java.util.Locale.CHINA).format(new java.util.Date())+" · "+e.getClass().getSimpleName()).apply();
-    if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);status.setOnClickListener(null);status.setClickable(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.disconnected();if(composer!=null)composer.state();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 正在重连");});}
+    if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);status.setOnClickListener(null);status.setClickable(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.disconnected();if(composer!=null)composer.state();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 点此诊断");status.setOnClickListener(v->ws.connection());});}
   });
  }
  int retryStep;
@@ -532,13 +533,13 @@ public class Main extends Activity {
  }
  public void onDestroy(){studio.release();version++;media.close();if(figures!=null)figures.shutdown();if(dictation!=null)dictation.cancel();media.posters.pool.shutdownNow();media.worker.shutdownNow();events.shutdownNow();reads.shutdownNow();previews.shutdownNow();io.shutdown();super.onDestroy();}
  public void onBackPressed(){
-  if(screen.equals("list")&&library.page==2&&query.isEmpty()&&(board.selected>=0||board.project)){
-   board.selected=-1;board.project=false;board.limit=12;renderList();scroll.scrollTo(0,0);return;
+  if(screen.equals("list")&&library.page==2&&query.isEmpty()&&(board.selected>=0)){
+   board.selected=-1;board.limit=12;renderList();scroll.scrollTo(0,0);return;
   }
   if(screen.equals("bench")){home();return;}if(screen.equals("pair")&&link!=null&&!link.token.isEmpty()){home();return;}if(screen.equals("chat")&&tablet.split()){
    if(sidebar!=null&&sidebar.search.length()>0){sidebar.search.setText("");return;}
-   if(sidebar!=null&&sidebar.view.equals("tasks")&&(board.selected>=0||board.project)){
-    board.selected=-1;board.project=false;board.limit=12;sidebar.sig="";sidebar.update();sidebar.sc.scrollTo(0,0);return;
+   if(sidebar!=null&&sidebar.view.equals("tasks")&&(board.selected>=0)){
+    board.selected=-1;board.limit=12;sidebar.sig="";sidebar.update();sidebar.sc.scrollTo(0,0);return;
    }
    if(sidebar!=null&&sidebar.filtered()){sidebar.filter("");return;}
    save();moveTaskToBack(true);return;

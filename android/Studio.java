@@ -6,7 +6,6 @@ import android.view.*;
 import android.widget.*;
 import android.os.*;
 import android.text.*;
-import android.speech.tts.*;
 import java.util.*;
 import java.util.function.*;
 import org.json.*;
@@ -16,7 +15,6 @@ final class Studio {
  final Main a;final Workspace w;
  Dialog sheet;
  LinearLayout choices;
- String speaking="";volatile int speechAt;
  void hit(JSONArray hits,int index,String term){
   JSONObject t=hits.optJSONObject(index);if(t==null)return;
   w.open(w.row(t.optString("id")));a.timeline.explicitJump=true;w.offset=0;needle=term;w.target=t.optLong("pos");
@@ -44,47 +42,13 @@ final class Studio {
  String reference="",needle="";
  
  int scale,leading;
- TextToSpeech tts;int speechTicket;
  Studio(Main a){this.a=a;this.w=a.ws;}
  void init(){scale=a.prefs.getInt("scale",0);leading=a.prefs.getInt("leading",0);}
  void close(){if(sheet!=null)sheet.dismiss();sheet=null;}
  void detach(){
   stopClock();close();model=progress=quote=receipt=null;reference="";needle="";
  }
- void release(){speechTicket++;close();if(tts!=null){tts.stop();tts.shutdown();tts=null;}}
- void speak(String text){
-  int token=++speechTicket;speaking=text;speechAt=0;
-  if(tts!=null){tts.shutdown();tts=null;}
-  tts=new TextToSpeech(a,code->a.h.post(()->{
-   if(tts==null||token!=speechTicket)return;
-   if(code!=0){a.toast("请先在系统设置中安装语音引擎");return;}
-   if(tts.setLanguage(Locale.getDefault())<0){a.toast("系统未安装当前语言的朗读数据");return;}
-   Set<Voice> voices=tts.getVoices();Voice selected=null;
-   if(voices!=null)for(Voice v:voices)if(!v.isNetworkConnectionRequired()&&v.getLocale().getLanguage().equals(Locale.getDefault().getLanguage())){selected=v;break;}
-   if(selected==null||tts.setVoice(selected)!=TextToSpeech.SUCCESS){a.toast("未找到本地语音包");return;}
-   tts.setSpeechRate(a.prefs.getFloat("rate",1f));
-   tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
-    public void onStart(String s){if(token==speechTicket)speechAt=Integer.parseInt(s.substring(3));}
-    public void onRangeStart(String s,int begin,int end,int frame){if(token==speechTicket)speechAt=Integer.parseInt(s.substring(3))+begin;}
-    public void onDone(String s){if(token==speechTicket&&Integer.parseInt(s.substring(3))+2500>=text.length()){speechAt=text.length();}}
-    public void onError(String s){a.h.post(()->{if(token==speechTicket){speechTicket++;a.toast("朗读失败，请检查本地语音包");}});}
-   });
-   for(int i=0;i<text.length();i+=2500)if(tts.speak(text.substring(i,Math.min(text.length(),i+2500)),i==0?0:1,null,"lan"+i)!=TextToSpeech.SUCCESS){speechTicket++;tts.stop();a.toast("语音引擎无法朗读");return;}
-   a.toast("正在朗读 · 更多菜单中停止");
-  }));
- }
- void speech(String text){
-  menu("本地朗读",new String[]{"正常速度","慢速 0.8×","快速 1.3×","停止朗读","暂停 / 继续"},i->{
-   if(i==4){toggleVoice();return;}
-   if(i==3){speechTicket++;speaking="";if(tts!=null)tts.stop();return;}
-   a.prefs.edit().putFloat("rate",new float[]{1f,.8f,1.3f}[i]).apply();speak(text);
-  });
- }
- void toggleVoice(){
-  if(tts==null||speaking.isEmpty()){a.toast("请先在消息菜单启动朗读");return;}
-  if(tts.isSpeaking()){speechTicket++;tts.stop();a.toast("已暂停");}
-  else if(speechAt<speaking.length())speak(speaking.substring(speechAt));
- }
+ void release(){close();}
  void menu(String title,String[] names,Consumer<Integer> pick){ActionSheet.open(this,title,names,pick,"");}
  void menu(String title,String icons,String[] names,Consumer<Integer> pick){ActionSheet.open(this,title,names,pick,icons);}
  void hub(){
@@ -291,41 +255,34 @@ final class Studio {
  }
  void tools(){
   boolean fresh=a.thread.startsWith("new:");
-  menu("工具",fresh?"tools clock |more":"tools folder clock |more",
-   fresh?new String[]{"快捷指令","草稿接续","更多工具"}:new String[]{"快捷指令","引用项目文件","草稿接续","更多工具"},i->{
-    if(i==0)a.mobile.commands();else if(!fresh&&i==1)a.files.find();else if(i==(fresh?1:2))a.handoff.menu();else advancedTools();
-   });
+  Menu items=new Menu(this,"工具");
+  if(!fresh)items.add("folder","引用项目文件",a.files::find).add("file","会话文件",a.mobile::files);
+  items.add("clock","草稿历史",a.handoff::menu).add("tools","快捷指令",a.mobile::commands);
+  if(a.files.shared!=null)items.add("share","接收的分享",a.files::applyShare);
+  items.show();
  }
- void advancedTools(){
-  if(a.thread.startsWith("new:")){
-   menu("更多工具","tasks share select volume",new String[]{"任务中心","接收的分享","阅读设置","暂停或继续朗读"},i->{
-    if(i==0)hub();if(i==1)a.files.applyShare();if(i==2)type();if(i==3)toggleVoice();
-   });return;
+ static final class Menu {
+  final Studio studio;
+  final String title;
+  final ArrayList<String> labels=new ArrayList<>(),icons=new ArrayList<>();
+  final ArrayList<Runnable> actions=new ArrayList<>();
+  Menu(Studio studio,String title){this.studio=studio;this.title=title;}
+  Menu add(String icon,String label,Runnable action){
+   icons.add(icon);labels.add(label);actions.add(action);return this;
   }
-  menu("更多工具","folder branch |select volume share",
-   new String[]{"文件中心","会话分支","阅读设置","暂停或继续朗读","接收的分享"},i->{
-    switch(i){
-     case 0:a.mobile.files();break;case 1:a.mobile.branches();break;
-     case 2:type();break;case 3:toggleVoice();break;case 4:a.files.applyShare();
-    }
-   });
+  void show(){studio.menu(title,String.join(" ",icons),labels.toArray(new String[0]),i->actions.get(i).run());}
  }
  void type(){
   menu("阅读设置",new String[]{"标准","舒展","大字","紧凑"},i->{a.save();a.prefs.edit().putInt("scale",new int[]{0,1,3,-1}[i]).putInt("leading",new int[]{0,3,4,-1}[i]).apply();a.recreate();});
  }
  void actions(String s,boolean user,long pos){
-  ActionSheet.open(this,"消息",new String[]{"复制原文","复制纯文本","选择文本","引用",user?"编辑为新消息":"以新指令请求重答","朗读","分享文本","分支与对比"},i->{
-   if(i==7){
-    menu("分支与对比","branch edit chat compose",new String[]{"从本轮结束处创建分支","从本轮分支并编辑草稿","比较本轮与分支回答","在新分支重新提问"},j->{
-     if(j==2){a.mobile.variants(pos);return;}
-     a.mobile.branchDraft=j==3?(user?s:"请重新回答上一轮的问题，给出另一种思路。"):j==1?s:"";a.mobile.action("fork",pos,"");
-    });return;
-   }
+  ActionSheet.open(this,"消息",new String[]{"复制原文","复制纯文本","选择文本","引用",user?"编辑为新消息":"以新指令请求重答","分享文本","高级操作"},i->{
+   if(i==6)menu("高级操作",new String[]{"从本轮结束处创建分支"},j->a.mobile.action("fork",pos,""));
    if(i==0)a.copyText(s);if(i==1)a.copyText(s.replaceAll("(?m)^#{1,6} |\\*\\*|__","").replaceAll("\\[([^\\]]+)\\]\\([^)]+\\)","$1"));if(i==2)a.timeline.select(s);
    if(i==3){quote(s);a.editor.requestFocus();a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(a.editor,1);}
    if(i==4)w.insert(user?s:"请重新回答以下内容所对应的问题：\n"+s.substring(0,Math.min(3000,s.length())));
-   if(i==5)speech(s);if(i==6)a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,s),"分享"));
-  },"copy file select quote edit volume share |branch",new String[]{"复制","纯文本","选择","引用"});
+   if(i==5)a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,s),"分享"));
+  },"copy file select quote edit share |more",new String[]{"复制","纯文本","选择","引用"});
  }
  void more(JSONObject m,int offset){
   w.api("/text",obj("id",a.thread,"pos",m.optLong("pos"),"offset",offset),r->a.files.document("消息续页",r.optString("text"),false,r.optInt("total")>offset+65000?()->more(m,offset+65000):null));

@@ -384,7 +384,6 @@ final class Timeline {
       a.ui.intro(copy,0,2);copy.postDelayed(()->copy.setImageDrawable(a.ui.icon("copy",a.GREY,18)),1400);});
      a.add(actions,copy,36,40);
      a.add(actions,a.ui.action("quote","引用回复",19,a.GREY,()->{a.studio.quote(s);a.editor.requestFocus();a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(a.editor,0);}),36,40);
-     a.add(actions,a.ui.action("volume","朗读",19,a.GREY,()->a.studio.speech(s)),36,40);
      a.add(actions,a.ui.action("more","消息操作",20,a.GREY,()->a.studio.actions(s,false,key)),36,40);
      String spent=m.has("flow")?"":CompletionBanner.elapsed(m);
      if(!stampTime.isEmpty()||!spent.isEmpty()){

@@ -20,7 +20,7 @@ final class Mobile {
  String stamp="";
  long changed;
  void detach(){
-  remember();branchDraft="";notes="";
+  remember();
   removeRail();summary=null;expanded=readonly=false;stamp="";shownCard="";activityBox=details=null;stepStatus=null;
  }
  void removeRail(){
@@ -227,12 +227,10 @@ final class Mobile {
    rail.setText(b.toString().trim());
   }
   summary.setOnClickListener(v->{if(archived)w.mark(a.thread,"folder","");else if(readonly)w.info();
-   else if(r.optBoolean("inherited"))branches();
-
    else{expanded=!expanded;update(r);}});
   a.ui.show(activityBox,readonly||r.optBoolean("inherited")||rail==null&&(fail>0||run));
-  boolean special=readonly||r.optBoolean("inherited");
-  summary.setMaxLines(2);summary.setEllipsize(TextUtils.TruncateAt.END);
+  boolean special=readonly;
+  summary.setMaxLines(expanded?2:1);summary.setEllipsize(TextUtils.TruncateAt.END);
   
   if(run&&!special&&!archived){
    summary.setCompoundDrawablesRelativeWithIntrinsicBounds(a.ui.icon("running",a.GREEN,16),null,
@@ -249,14 +247,17 @@ final class Mobile {
  }
  void commands(){
   boolean fresh=a.thread.startsWith("new:");
-  w.menu("快捷指令",new String[]{"项目模型偏好","/skills    本机技能","/plugins    插件与启用状态","/plan    计划与默认模式","/review    代码审查 · 提示词","/goal    设置会话目标","/compact    压缩上下文","用量与连接能力","宽屏布局"},i->{
-   if(fresh&&i>=5){a.toast("请先创建会话");return;}
-   switch(i){
-    case 0:models();break;
-    case 1:case 2:catalog(i==1);break;
-    case 3:if(!fresh){modes();break;}w.insert("请先制定详细计划，列出步骤、风险和验收标准，等我确认后再执行。\n");break;
-    case 4:w.insert("请只读审查当前工作区的改动，按严重程度列出问题、文件及行号，并说明测试缺口。");break;
-    case 5:
+  a.studio.menu("快捷指令","tools tasks |more",new String[]{"/skills    本机技能","/plan    计划与默认模式","高级指令"},i->{
+   if(i==0)catalog(true);
+   else if(i==1){if(fresh)w.insert("请先制定详细计划，列出步骤、风险和验收标准，等我确认后再执行。\n");else modes();}
+   else {
+    Studio.Menu menu=new Studio.Menu(a.studio,"高级指令").add("tools","/plugins    插件",()->catalog(false));
+    if(!fresh)menu.add("tasks","/goal    会话目标",this::goal).add("select","/compact    压缩上下文",()->action("compact",0,""));
+    menu.show();
+   }
+  });
+ }
+ void goal(){
      String current=a.turn;
      w.api("/goal",obj("id",a.thread,"turn",current),r->{
       if(!current.equals(a.turn)){a.toast("轮次已变化，请刷新");return;}
@@ -265,23 +266,7 @@ final class Mobile {
        new Prompt(a).setTitle("已有目标 · "+status).setMessage(r.optString("objective")+"\n\n请先在电脑端管理已有目标。").setPositiveButton("关闭",null).show();return;
       }
       w.input("长期目标","",s->{if(current.equals(a.turn))action("goal",0,s);else a.toast("轮次已变化，请刷新");});
-     });break;
-    case 6:action("compact",0,"");break;
-    case 7:diagnostics();break;
-    case 8:layout();
-   }
-  });
- }
- void models(){
-  String id=a.thread;
-  w.menu("项目模型偏好",new String[]{"将当前选择设为此项目新会话默认","清除此项目默认"},i->{
-   w.api("/projects",obj(),r->{JSONArray rows=r.optJSONArray("projects");String project="";
-    for(int k=0;k<rows.length();k++){JSONObject x=rows.optJSONObject(k);if(id.equals("new:"+x.optString("id"))||!id.startsWith("new:")&&a.projectName.equals(x.optString("name"))){if(!project.isEmpty()){a.toast("项目重名，请在新会话中设置");return;}project=x.optString("id");}}
-    if(project.isEmpty()){a.toast("无法匹配项目");return;}
-    if(i==0&&w.get("model"+id).isEmpty()){a.toast("请先明确选择模型");return;}
-    for(String key:new String[]{"model","effort"})w.put("default:"+key+project,i==0?w.get(key+id):"");a.toast("已更新此手机的项目偏好");
-   });
-  });
+     });
  }
  void catalog(boolean skills){
   w.api("/inventory",obj("id",a.thread),r->{
@@ -322,65 +307,40 @@ final class Mobile {
    try{if(new JSONObject((String)a.timeline.rows.get(pos).getTag()).optBoolean("inherited")){a.toast("请先回到源会话，从原始消息创建分支");return;}}catch(Exception ignored){}
   }
   if(a.sending||!"completed".equals(a.phase)||!"idle".equals(a.activity)){a.toast("请等待本轮正常结束");return;}
-  String turn=a.turn,id=a.thread,draft=branchDraft;branchDraft="";int rev=a.version;
+  String turn=a.turn,id=a.thread;int rev=a.version;
   String message=op.equals("plan")||op.equals("default")?"将当前会话的下一轮设置为"+(op.equals("plan")?"计划模式":"默认模式")+"？":op.equals("fork")?"从所选消息所在轮次结束处创建桌面分支？两个会话共用项目文件。不会在新会话自动发送。":op.equals("goal")?"将目标提交到当前会话？可能继续执行并消耗额度。\n"+objective:"由桌面压缩当前会话上下文？可能消耗额度。";
   w.confirm(message,()->{
    if(rev!=a.version||!turn.equals(a.turn))return;
    w.api("/action",obj("action",op,"id",id,"turn",turn,"pos",pos,"objective",objective,"request",UUID.randomUUID().toString()),r->{
     String next=r.optString("id");
     if(next.isEmpty()){a.toast("已提交到桌面");a.refresh();return;}
-    JSONArray branches=w.array("branches");branches.put(obj("id",next,"source",id,"title",a.title,"pos",pos));w.put("branches",branches.toString());
     a.toast(r.optBoolean("synced")?"已创建分支":"分支已创建，请核对桌面同步");
     for(String k:new String[]{"model","effort"})w.put(k+next,w.get(k+id));
-    if(!draft.isEmpty())w.put("draft"+next,draft);
     w.open(obj("id",next,"project",a.projectName,"title","分支 · "+a.title));
    });
   });
  }
- void branches(){variants(-1);}
- void variants(long pos){
-  w.api("/branches",pos<0?obj("id",a.thread):obj("id",a.thread,"pos",pos),r->{
-   JSONArray rows=r.optJSONArray("rows");
-   if(rows==null||rows.length()==0){if(pos<0)localBranches();else a.toast("请从源会话的原始消息查看");return;}
-   String[] names=new String[rows.length()];
-   for(int i=0;i<names.length;i++){JSONObject row=rows.optJSONObject(i);String kind=row.optString("kind"),s=row.optString("text").replace('\n',' ');
-    names[i]=(kind.equals("source")?"来源":kind.equals("original")?"原回答":"分支首答")+" · "+row.optString("title")+"\n"+(s.isEmpty()?"暂无答复":s.substring(0,Math.min(s.length(),96)));}
-   w.menu(pos<0?"会话关系":"原轮次与分支首答 · 内容可能不同",names,i->{
-    JSONObject row=rows.optJSONObject(i);
-    new Prompt(a).setTitle(row.optString("title")).setMessage(row.optString("text").isEmpty()?"暂无答复":row.optString("text")).setNeutralButton("返回对比",(d,j)->variants(pos)).setPositiveButton("定位会话",(d,j)->{
-     if(!a.thread.equals(row.optString("id")))w.open(obj("id",row.optString("id"),"project",a.projectName,"title",row.optString("title")));
-     if(row.has("pos")){w.target=row.optLong("pos");a.refresh();}
-    }).show();
-   });
-  });
- }
- void localBranches(){
-  JSONArray rows=w.array("branches");ArrayList<String> labels=new ArrayList<>(),ids=new ArrayList<>();
-  for(int i=0;i<rows.length();i++){JSONObject x=rows.optJSONObject(i);boolean child=x.optString("source").equals(a.thread);
-   if(child||x.optString("id").equals(a.thread)){labels.add((child?"分支  ":"来源  ")+x.optString("title")+" · #"+x.optLong("pos"));ids.add(x.optString(child?"id":"source"));}}
-  if(ids.isEmpty()){a.toast("在回复下方的更多菜单中创建分支");return;}
-  w.menu("本机创建的会话分支",labels.toArray(new String[0]),i->w.open(obj("id",ids.get(i),"project",a.projectName,"title",labels.get(i))));
- }
  void files(){
-  w.menu("文件中心",new String[]{"当前会话","同目录项目 · 最近 80 个会话","下载记录","传输与缓存","项目文件树"},i->{
-   if(i==2){a.files.history();return;}if(i==3){a.media.transfers();return;}if(i==4){a.files.browse("tree","","",false,0);return;}
-   String[] kinds={"全部文件","图片","视频与音频","文档","代码","压缩包"};
-   w.menu("筛选类型",kinds,j->w.menu("日期",new String[]{"所有日期","今天","过去 7 天","过去 30 天"},k->{Calendar cal=Calendar.getInstance();cal.set(Calendar.HOUR_OF_DAY,0);cal.set(Calendar.MINUTE,0);cal.set(Calendar.SECOND,0);cal.set(Calendar.MILLISECOND,0);cal.add(Calendar.DAY_OF_MONTH,k==2?-6:k==3?-29:0);listFiles(i,j,0,"",k==0?0:cal.getTimeInMillis());}));
+  a.studio.menu("会话文件","file image play folder |folder share",new String[]{"全部附件","图片","视频","其他文件","项目文件树","传输中心"},i->{
+   if(i==5)a.transit.show();
+   else if(i==4)a.files.browse("tree","","",false,0);
+   else listFiles(i,0,"");
   });
  }
- void listFiles(int scope,int kind,int offset,String q,long since){
-  w.api("/files",obj("id",a.thread,"scope",scope==1?"project":"thread","offset",offset,"since",since),r->{
+ void listFiles(int kind,int offset,String q){
+  w.api("/files",obj("id",a.thread,"scope","thread","offset",offset),r->{
    JSONArray rows=r.optJSONArray("rows");ArrayList<String> names=new ArrayList<>();ArrayList<JSONObject> refs=new ArrayList<>();
    names.add("搜索文件名  "+q);names.add("批量缓存本页匹配文件");
-   String[] patterns={".*","png|jpg|gif|webp|jpeg","mp4|mov|m4v|webm|wav|mp3|m4a","pdf|docx|xlsx|pptx|txt|md|csv","java|py|html|js|ts|json|kt|cs|rs|go|css|xml|mjs|jsx|tsx|vue|swift|cpp|hpp|c|h|sql|yaml|yml|ps1|sh|toml|gradle|dart|bat|cmd","zip|7z"};
+   String images="png|jpg|gif|webp|jpeg|heic|avif|bmp",videos="mp4|mov|m4v|webm|mkv|avi";
+   String[] patterns={".*",images,videos,"(?!(?:"+images+"|"+videos+")$).*"};
    for(int i=0;i<rows.length();i++){JSONObject x=rows.optJSONObject(i);String name=x.optString("name").toLowerCase(Locale.ROOT);
     if(!name.contains(q.toLowerCase(Locale.ROOT))||!name.substring(name.lastIndexOf('.')+1).matches(patterns[kind]))continue;
     names.add(x.optString("name")+"\n"+android.text.format.Formatter.formatShortFileSize(a,x.optLong("size"))+" · "+android.text.format.DateFormat.format("MM-dd HH:mm",x.optLong("time"))+" · "+x.optString("title"));refs.add(x);}
    if(r.optInt("next")>0)names.add("更早的文件");
    w.menu("文件中心 · 本页 "+refs.size()+" 项",names.toArray(new String[0]),i->{
-    if(i==0){w.input("文件名",q,s->listFiles(scope,kind,0,s,since));return;}
+    if(i==0){w.input("文件名",q,s->listFiles(kind,0,s));return;}
     if(i==1){a.media.batch(refs);return;}
-    if(i>=refs.size()+2){listFiles(scope,kind,r.optInt("next"),q,since);return;}
+    if(i>=refs.size()+2){listFiles(kind,r.optInt("next"),q);return;}
     JSONObject f=refs.get(i-2);String name=f.optString("name");
     w.menu(name,new String[]{"预览或另存","保存到手机","打开来源会话"},j->{
      if(j==2){w.open(obj("id",f.optString("id"),"title",f.optString("title"),"project",a.projectName));a.timeline.explicitJump=true;w.target=f.optLong("pos");return;}
@@ -389,14 +349,6 @@ final class Mobile {
    });
   });
  }
- String branchDraft="",notes="";
- void annotate(String title,String part,Runnable close){
-  if(part.isEmpty()){a.toast("请先选择代码或查找目标行");return;}
-  if(part.length()>5000){a.toast("请缩小选区");return;}
-  w.input("评注 · "+title,"",s->{notes+="\n"+title+"\n"+part+"\n意见："+s+"\n";
-   w.menu("评注已暂存",new String[]{"继续评注","汇总到输入框","放弃本轮评注"},i->{if(i==1){close.run();publish();}if(i==2)notes="";});});
- }
- void publish(){if(notes.isEmpty()){a.toast("暂无评注");return;}w.insert("请逐项核对以下代码评注。"+notes);notes="";}
  void git(){
   w.api("/review",obj("id",a.thread,"op","git"),r->a.files.document("Git · "+r.optString("branch"),"分支\n"+r.optString("refs")+"\n工作树\n"+r.optString("trees")+"\n\n最近提交\n"+r.optString("log"),false,null));
  }
