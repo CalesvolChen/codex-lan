@@ -53,6 +53,10 @@ pwsh -File ./build-tray.ps1
 
 切换版本前先检查队列和文件传输，空闲后退出托盘并重新启动。源码仓库不包含历史安装包或本机回退目录。
 
+## 开发与发布
+
+每轮开发验收通过后，维护者的 Agent 会同步更新本页，将相关源码和文档一并提交并推送到 GitHub。具体流程见 [AGENTS.md](AGENTS.md#开发验收后的自动提交与推送)。普通用户安装或使用时不会触发推送。
+
 ## 许可证
 
 项目原创代码采用 [MIT](LICENSE)。随仓库提供的第三方组件保留各自许可，详见 [ZXing](lib/Apache-2.0.txt)、[CommonMark](lib/CommonMark-LICENSE.txt)、[MathJax](android/assets/mathjax-LICENSE.txt) 和 [Mermaid](android/assets/mermaid-LICENSE.txt)。
