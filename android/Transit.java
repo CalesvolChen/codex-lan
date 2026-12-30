@@ -52,9 +52,14 @@ final class Transit {
   TabSwipe pages=new TabSwipe(a);pages.setOrientation(LinearLayout.VERTICAL);
   LinearLayout filters=a.box(false);a.add(pages,filters,-1,44);
   ScrollView scroll=new ScrollView(a);LinearLayout body=a.box(true);
-  scroll.addView(body);a.fill(pages,scroll);a.fill(panel.box,pages);
+  scroll.addView(body);
+  pages.deck(scroll,i->{
+   ScrollView preview=new ScrollView(a);LinearLayout rows=a.box(true);
+   preview.addView(rows);entries(filters,rows,i);return preview;
+  });
+  a.fill(panel.box,pages);
   String[] names={"全部","上传","下载","已完成","中断"};
-  pages.pages(names.length,()->filter,i->filters.getChildAt(i).performClick(),scroll);
+  pages.pages(names.length,()->filter,i->{filter=i;render(filters,body);scroll.scrollTo(0,0);},scroll);
   for(int n=0;n<names.length;n++){
    int k=n;TextView tab=a.button(names[k],0,a.GREY,()->{
     if(filter==k){scroll.smoothScrollTo(0,0);return;}
@@ -69,7 +74,9 @@ final class Transit {
    tab.setSelected(i==filter);tab.setTextColor(i==filter?a.INK:a.GREY);
    tab.setBackground(a.ui.touch(i==filter?a.LIGHT:0,12));
   }
-  body.removeAllViews();
+  body.removeAllViews();entries(filters,body,filter);
+ }
+ void entries(LinearLayout filters,LinearLayout body,int filter){
   a.add(body,a.button("批量续传与缓存管理",a.LIGHT,a.INK,a.media::batchTools),-1,46);
   JSONArray history=a.ws.array("transit");int count=0;
   for(Job job:active)if(job.store==a.prefs&&(filter==0||filter==(job.upload?1:2))){

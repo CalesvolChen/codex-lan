@@ -135,6 +135,11 @@ final class PhotoViewer {
      Figures.Zoom zoom=new Figures.Zoom(a,bitmap);
      current=zoom;zoom.dismiss=this::leave;
      zoom.fade=this::shade;
+     zoom.tap=()->{
+      if(current!=zoom||closing)return;
+      toolbar.setVisibility(toolbar.isShown()?View.GONE:View.VISIBLE);
+      if(toolbar.isShown())a.ui.intro(toolbar,0,-6);
+     };
      if(pos>=0)zoom.flip=delta->{
       int next=pos+delta;if(next>=0&&next<images.size()&&dialog.isShowing())load(images.get(next));
      };

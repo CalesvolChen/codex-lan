@@ -9,7 +9,8 @@ import org.json.JSONObject;
 final class Reading {
  final Timeline page;
  boolean loaded,touched,moved,saving;
- int fraction;
+ int fraction,initialFraction;
+ long initial=-1;
  long revision;
  final Runnable later=this::flush;
  Reading(Timeline page){this.page=page;}
@@ -17,6 +18,7 @@ final class Reading {
   if(loaded||value==null)return;
   loaded=true;revision=value.optLong("rev");
   Main a=page.a;
+  if(revision>0&&a.prefs.getBoolean("readSync",true)){initial=value.optLong("pos",-1);initialFraction=value.optInt("fraction");}
   if(revision==0||page.explicitJump||touched||moved||a.thread.equals(a.ws.notice)||!a.prefs.getBoolean("readSync",true))return;
   a.ws.target=value.optLong("pos",-1);a.ws.offset=0;fraction=value.optInt("fraction");
   if(a.ws.target<0){page.stick=true;page.scroll.post(()->{if(!touched&&a.timeline==page)page.scroll.scrollTo(0,page.body.getHeight());});}

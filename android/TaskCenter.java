@@ -42,11 +42,17 @@ final class TaskCenter extends BaseAdapter {
    a.one(t);t.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);t.setMinHeight(a.dp(44));a.fill(filters,t);
   }
   TabSwipe pages=new TabSwipe(a);pages.setOrientation(LinearLayout.VERTICAL);
-  pages.pages(tabs.length,()->selected,i->tabs[i].performClick(),list);
+  pages.pages(tabs.length,()->selected,i->{selected=i;render();list.setSelection(0);},list);
   pages.addView(filters,ui.inset(-2,6,3));pages.addView(message);
   list.setDivider(null);list.setSelector(android.R.color.transparent);list.setVerticalScrollBarEnabled(false);
   list.setPadding(0,0,0,a.dp(12));list.setClipToPadding(false);list.setAdapter(this);
-  a.fill(pages,list);a.fill(panel.box,pages);
+  pages.deck(list,i->{
+   TaskCenter other=new TaskCenter(studio);
+   other.selected=i;other.busy=busy;other.offline=offline;
+   other.tasks.addAll(tasks);other.unread.addAll(unread);other.buildRows();
+   other.list.setDivider(null);other.list.setAdapter(other);return other.list;
+  });
+  a.fill(panel.box,pages);
   panel.setOnDismissListener(d->{a.h.removeCallbacks(tick);if(studio.sheet==panel)studio.sheet=null;});
   lastHome=a.list;setTasks(lastHome);panel.showList();load(false);
   a.h.postDelayed(tick,1000);
@@ -116,6 +122,9 @@ final class TaskCenter extends BaseAdapter {
   tabs[3].setText(unread.isEmpty()?"未读":"未读 "+(unread.size()>99?"99+":unread.size()));
   message.setVisibility(offline?View.VISIBLE:View.GONE);
   if(offline){message.setText("未能同步，点右上角刷新");a.pad(message,0,6);}
+  buildRows();notifyDataSetChanged();
+ }
+ void buildRows(){
   rows.clear();
   int[] count=new int[4];
   for(JSONObject t:tasks)if(selected!=0||TaskScope.visible(t))count[group(t)]++;
@@ -131,7 +140,6 @@ final class TaskCenter extends BaseAdapter {
    rows.add(t);
   }
   if(rows.isEmpty())rows.add(null);
-  notifyDataSetChanged();
  }
  public int getCount(){return rows.size();}
  public Object getItem(int i){return rows.get(i);}

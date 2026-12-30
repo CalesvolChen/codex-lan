@@ -18,11 +18,44 @@ final class QuestionPanel {
  JSONArray rows;
  String[] answers,custom;
  int index;
- boolean posting;
+ boolean posting,offline,uncertain;
+ final String storage;
+ String savedKey="";
+ final Runnable persistLater=this::persist;
+ void changed(){
+  if(form==null||a.composer.insertingDictation)return;
+  a.h.removeCallbacks(persistLater);a.h.postDelayed(persistLater,350);
+ }
+ void persist(){
+  a.h.removeCallbacks(persistLater);
+  if(form==null||a.questions!=this||a.editor==null)return;
+  custom[index]=a.editor.getText().toString();
+  savedKey=form.optString("key");
+  a.ws.put(storage,Workspace.obj("key",savedKey,"index",index,"answers",new JSONArray(Arrays.asList(answers)),
+   "custom",new JSONArray(Arrays.asList(custom)),"uncertain",posting||uncertain).toString());
+ }
+ void forget(){
+  a.h.removeCallbacks(persistLater);savedKey="";a.prefs.edit().remove(storage).apply();
+ }
+ void restore(){
+  try{
+   JSONObject saved=new JSONObject(a.ws.get(storage));
+   JSONArray values=saved.getJSONArray("answers"),texts=saved.getJSONArray("custom");
+   if(!AnswerState.restore(form.optString("key"),saved.getString("key"),rows.length(),values.length(),texts.length()))return;
+   index=Math.min(rows.length()-1,Math.max(0,saved.optInt("index")));
+   for(int i=0;i<rows.length();i++){answers[i]=values.optString(i);custom[i]=texts.optString(i);}
+   uncertain=saved.optBoolean("uncertain");
+  }catch(JSONException ignored){}
+ }
+ void disconnected(){
+  if(form==null||offline)return;
+  offline=true;persist();draw();
+ }
  long nextTap;
  String finished="";
  QuestionPanel(Main a){
-  this.a=a;
+  this.a=a;storage="answerDraft:"+a.thread;
+  try{savedKey=new JSONObject(a.ws.get(storage)).optString("key");}catch(JSONException ignored){}
   banner=a.box(true);banner.setBackground(a.ui.border(a.ui.panel,a.ui.line,18));
   banner.setVisibility(View.GONE);
   sc=new ScrollView(a){
@@ -52,28 +85,45 @@ final class QuestionPanel {
   setText(draft);draft=null;a.composer.hint();a.composer.state();
  }
  void update(JSONObject data){
+  JSONObject receipt=data.optJSONObject("answerReceipt");
+  if(receipt!=null&&receipt.optString("key").equals(savedKey)){
+   String status=receipt.optString("status");
+   finished=savedKey;forget();unavailable();
+   a.toast("mine".equals(status)?"电脑已收到本机回答":"other".equals(status)?"已在其他设备回答":"问题已处理");
+  }
   JSONObject f=data.optJSONObject("form");
   JSONArray qs=f==null?null:f.optJSONArray("questions");
-  if(qs==null||qs.length()==0||finished.equals(f.optString("key"))||!"input".equals(a.activity)||!f.optString("turn").equals(a.turn)){
+  AnswerState.Action action=AnswerState.refresh(form==null?null:form.optString("key"),form==null?"":form.optString("turn"),
+   qs==null||qs.length()==0?"":f.optString("key"),f==null?"":f.optString("turn"),a.turn,a.activity,
+   data.optBoolean("live"),data.optBoolean("readonly"),finished);
+  if(action==AnswerState.Action.PAUSE){disconnected();return;}
+  if(action==AnswerState.Action.CLOSE){
+   if(data.optBoolean("live")&&!savedKey.isEmpty()&&!"approval".equals(a.activity)&&!"input".equals(a.activity)){
+    if(uncertain&&!posting)a.toast("问题已关闭，未找到本机回执，请核对会话");
+    forget();
+   }else persist();
    unavailable();return;
   }
-  if(form!=null&&form.optString("key").equals(f.optString("key")))return;
+  if(action==AnswerState.Action.KEEP){
+   if(offline){offline=false;draw();}
+   return;
+  }
   unavailable();draft=a.editor.getText().toString();
   banner.setVisibility(View.VISIBLE);
-  form=f;rows=qs;index=0;posting=false;nextTap=0;
+  form=f;rows=qs;index=0;offline=uncertain=posting=false;nextTap=0;
   answers=new String[rows.length()];custom=new String[rows.length()];
   Arrays.fill(answers,"");Arrays.fill(custom,"");
-  setText("");draw();
+  restore();setText(custom[index]);persist();draw();
  }
  void go(int i){
   custom[index]=a.editor.getText().toString();index=i;
-  setText(custom[i]);draw();
+  setText(custom[i]);persist();draw();
  }
  void sendText(){
   if(customAllowed())choose(a.editor,a.editor.getText().toString());
  }
  boolean ready(View v){
-  return !posting&&a.resumed&&a.questions==this&&form!=null&&v.isShown()&&"input".equals(a.activity)&&form.optString("turn").equals(a.turn)
+  return !offline&&!posting&&a.resumed&&a.questions==this&&form!=null&&v.isShown()&&"input".equals(a.activity)&&form.optString("turn").equals(a.turn)
    &&!a.ws.locked&&SystemClock.uptimeMillis()>=nextTap;
  }
  void choose(View v,String value){
@@ -85,6 +135,11 @@ final class QuestionPanel {
   if(index+1<rows.length()){
    nextTap=SystemClock.uptimeMillis()+300;
    go(index+1);
+  }else if(uncertain){
+   String key=form.optString("key");
+   a.ws.confirm("上次提交结果未确认，请先核对会话。确定再次提交？",()->{
+    if(form!=null&&key.equals(form.optString("key"))&&!offline&&!posting&&a.questions==this)submit();
+   });
   }else submit();
  }
  void draw(){
@@ -97,7 +152,7 @@ final class QuestionPanel {
   int count=options==null?0:options.length();
   LinearLayout head=a.box(false);
   String title=rows.length()==1?"待回复":"待回复  "+(i+1)+" / "+rows.length();
-  TextView state=a.txt(posting?"正在发送…":title,13,a.BLUE,true);
+  TextView state=a.txt(offline?"连接中断 · 回答已暂存":posting?"正在发送…":uncertain?"未确认送达 · 请核对会话":title,13,a.BLUE,true);
   a.fill(head,state);
   if(!posting&&i>0){
    TextView prev=a.button("上一题",0,a.BLUE,()->{if(!posting&&index==i){go(index-1);}});
@@ -118,7 +173,7 @@ final class QuestionPanel {
    String desc=option.optString("description");
    if(!desc.isEmpty()){a.gap(card,3);card.addView(a.txt(desc,13,a.GREY,false));}
    card.setSelected(selected);card.setFocusable(true);card.setFilterTouchesWhenObscured(true);
-   card.setOnClickListener(v->choose(v,label));card.setEnabled(!posting);
+   card.setOnClickListener(v->choose(v,label));card.setEnabled(!posting&&!offline);
    a.gap(content,5);a.add(content,card,-1,-2);
   }
   a.composer.hint();a.composer.state();
@@ -131,24 +186,27 @@ final class QuestionPanel {
    values.put(answer);
   }
   String key=form.optString("key"),turn=form.optString("turn"),id=a.thread;Link link=a.link;
-  posting=true;draw();
+  posting=true;persist();draw();
   a.io.execute(()->{
-   String error=null;boolean conflict=false;
+   String error=null;boolean conflict=false,busy=false;
    try{
     JSONObject r=link.post("/answer",new JSONObject().put("id",id).put("key",key).put("turn",turn).put("answers",values));
     if(!r.optBoolean("resolved"))error="请核对电脑端处理结果";
-   }catch(Exception e){conflict="HTTP409".equals(e.getMessage());error=conflict?"问题状态已变化，正在刷新":"未确认提交，请先核对会话记录";}
-   String msg=error;boolean reload=conflict;
+   }catch(Exception e){
+    conflict="HTTP409".equals(e.getMessage());busy="HTTP423".equals(e.getMessage());
+    error=conflict?"问题已变化，正在核对回执":busy?"正在处理其他操作，回答已暂存":"未确认提交，请先核对会话记录";
+   }
+   String msg=error;boolean reload=conflict,unknown=!conflict&&!busy;
    a.h.post(()->{
     if(a.questions!=this)return;
     if(msg==null)finished=key;
     if(form!=null&&key.equals(form.optString("key"))){
      posting=false;
-     if(msg==null||reload)unavailable();
-     else draw();
+     if(msg==null){forget();unavailable();a.toast("电脑已收到回答");}
+     else{uncertain=unknown;offline=reload;persist();draw();}
      if(msg!=null)a.toast(msg);
     }
-    a.etag="";a.refresh();
+    a.etag="";a.signal();
    });
   });
  }

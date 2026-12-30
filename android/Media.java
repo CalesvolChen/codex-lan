@@ -19,7 +19,7 @@ final class Media {
  byte[] pending;File pendingFile;Uri cameraUri;
  Dialog previewDialog;
  String cameraThread;
- void reset(){photos.evictAll();close();}
+ void reset(){thumbnails.evictAll();photos.evictAll();close();}
  void close(){if(previewDialog!=null){previewDialog.dismiss();previewDialog=null;}}
  final ExecutorService worker=Executors.newSingleThreadExecutor();
  Media(Main a){this.a=a;}
@@ -135,6 +135,9 @@ final class Media {
    chip.setBackground(a.ui.touch(a.LIGHT,15));a.pad(chip,14,8);chip.setTextSize(14);a.gap(row,6);a.add(row,chip,-1,52);
   }
  }
+ final android.util.LruCache<String,Bitmap> thumbnails=new android.util.LruCache<String,Bitmap>(8*1024*1024){
+  protected int sizeOf(String key,Bitmap image){return image.getAllocationByteCount();}
+ };
  void loadPhoto(ImageView thumb,JSONObject item,java.util.List<JSONObject> images,boolean compact,boolean inline,Link link,int rev,int attempt){
   if(a.version!=rev||a.link!=link||worker.isShutdown())return;
   String name=item.optString("name");
@@ -142,8 +145,11 @@ final class Media {
   worker.execute(()->{
    if(a.version!=rev||a.link!=link)return;
    try{
-    Bitmap pic=decode(image(link,item,rev,()->a.version==rev&&a.link==link),compact?400:840);
+    String key=rev+":"+compact+":"+item.toString();
+    Bitmap cached=thumbnails.get(key);
+    Bitmap pic=cached==null?decode(image(link,item,rev,()->a.version==rev&&a.link==link),compact?400:840):cached;
     if(pic==null)throw new IOException("decode");
+    if(cached==null&&a.version==rev)thumbnails.put(key,pic);
     a.h.post(()->{
      if(a.version!=rev||a.link!=link)return;
      if(compact){
@@ -338,7 +344,7 @@ final class Media {
     if(n.endsWith(".pdf")){
      try(PdfRenderer pdf=new PdfRenderer(ParcelFileDescriptor.open(tmp,ParcelFileDescriptor.MODE_READ_ONLY));PdfRenderer.Page page=pdf.openPage(index)){
       Bitmap bmp=Bitmap.createBitmap(1400,Math.max(1,Math.min(3000,(int)(1400.0*page.getHeight()/page.getWidth()))),Bitmap.Config.ARGB_8888);
-      bmp.eraseColor(Color.WHITE);page.render(bmp,null,null,1);a.fill(box,new Figures.Zoom(a,bmp));int count=pdf.getPageCount();
+      bmp.eraseColor(Color.WHITE);page.render(bmp,null,null,1);Figures.Zoom zoom=new Figures.Zoom(a,bmp);a.fill(box,zoom);int count=pdf.getPageCount();
       a.add(box,a.button("连续阅读 · 轻点页面返回",a.LIGHT,a.INK,()->continuous(tmp,index,d)),-1,42);
       LinearLayout nav=a.box(false);
       for(int step:new int[]{-1,1}){
@@ -346,6 +352,11 @@ final class Media {
        TextView button=a.button(step<0?"上一页":"下一页",a.LIGHT,a.INK,()->{d.dismiss();preview(bytes,name,index+step);});
        button.setEnabled(index+step>=0&&index+step<count);button.setAlpha(button.isEnabled()?1f:.38f);button.setMinHeight(a.dp(48));a.fill(nav,button);
       }box.addView(nav);
+      zoom.tap=()->{
+       int visibility=bar.isShown()?View.GONE:View.VISIBLE;
+       bar.setVisibility(visibility);nav.setVisibility(visibility);box.getChildAt(2).setVisibility(visibility);
+      };
+      zoom.flip=step->{int next=index+step;if(next>=0&&next<count&&d.isShowing()){d.dismiss();preview(bytes,name,next);}};
      }
     }else{
      FrameLayout stage=new FrameLayout(a);a.fill(box,stage);
@@ -355,14 +366,15 @@ final class Media {
      a.add(box,a.button("切换全屏",a.LIGHT,a.INK,()->{boolean show=bar.getVisibility()!=View.VISIBLE;bar.setVisibility(show?View.VISIBLE:View.GONE);a.pad(box,show?12:0,show?32:0);}),-1,42);
     }
    }else if(n.endsWith(".md")&&bytes.length<150000){
-    ScrollView sc=new ScrollView(a);LinearLayout content=a.box(true);a.pad(content,16,14);new Markdown(a,false).render(content,new String(bytes,java.nio.charset.StandardCharsets.UTF_8));sc.addView(content);a.fill(box,sc);
+    new TextPreview(a,box,new String(bytes,java.nio.charset.StandardCharsets.UTF_8),true);
    }else if(n.matches(".*\\.(txt|md|json|java|ts|js|py|html|csv|xml|css|kt|cs|rs|go|mjs|jsx|tsx|vue|swift|cpp|hpp|c|h|sql|yaml|yml|ps1|sh|toml|gradle|dart|bat|cmd)")){
-    ScrollView sc=new ScrollView(a);TextView v=a.txt(new String(bytes,0,Math.min(bytes.length,150000),java.nio.charset.StandardCharsets.UTF_8)+(bytes.length>150000?"\n…保存查看全文":""),15,a.INK,false);
-    v.setTextIsSelectable(true);v.setTypeface(Typeface.MONOSPACE);a.pad(v,8,18);sc.addView(v);a.fill(box,sc);
+    String text=new String(bytes,0,Math.min(bytes.length,150000),java.nio.charset.StandardCharsets.UTF_8);
+    new TextPreview(a,box,text+(bytes.length>150000?"\n…保存查看全文":""),false);
    }else if(n.endsWith(".docx")||n.endsWith(".xlsx")||n.endsWith(".pptx")){
     a.add(box,a.button("用其他应用打开",a.LIGHT,a.INK,()->external(bytes,name)),-1,54);
    }else throw new IOException();
   }catch(Exception e){box.addView(a.txt("无法预览，请保存后打开",15,a.GREY,false));}
+  if(!a.ws.get("lock").isEmpty())d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   d.setContentView(box);d.show();
  }
 }

@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 
 final class Workspace {
  final Main a;
- String folder="",seen="",notice="";
+ String folder="",seen="",notice="",expectedNotice="";
  Dialog drawer;
  long target=-1;int offset;
  boolean locked;
@@ -140,7 +140,7 @@ final class Workspace {
        try{item.put("pin",r.getBoolean("pin"));manage(item);}catch(JSONException invalid){a.toast("无法读取置顶状态");}
       },()->{if(id.equals(a.thread)&&a.resumed&&!locked)manage(item);});break;
      }
-     case 3:find(obj("id",a.thread,"directory",true));break;
+     case 3:if(a.timeline!=null)a.timeline.directory.show();break;
      case 4:insert("请继续上一次的回答。");break;
     }
    });return;
@@ -194,7 +194,7 @@ final class Workspace {
     case 4:computers();break;
     case 5:a.options();break;
     case 10:pendingList();break;case 9:overlay();break;
-    case 8:followUpSettings();break;case 7:a.studio.type();break;case 6:confirm("清除这台手机上的离线记录与通知历史？",()->{clearCache();a.toast("已清除会话缓存与通知记录");});
+    case 8:followUpSettings();break;case 7:a.studio.type();break;case 6:confirm("清除本机离线记录、暂存的问答和通知历史？",()->{clearCache();a.toast("已清除会话缓存与通知记录");});
    }
   });
  }
@@ -246,8 +246,17 @@ final class Workspace {
   String id=a.thread,state=a.turn+"|"+a.phase;
   if(!a.resumed||locked||a.turn.isEmpty())return;
   if(notice.equals(id)){
+   if(!a.liveKnown)return;
    notice="";
-   if("idle".equals(a.activity))a.editor.requestFocus();
+   boolean changed=!expectedNotice.isEmpty()&&!expectedNotice.equals(Changes.state(a.turn,a.phase,a.activity));
+   expectedNotice="";
+   if(changed)a.toast("提醒状态已更新，已打开最新会话");
+   a.bottom();
+   View panel="approval".equals(a.activity)?a.approvals.banner:"input".equals(a.activity)?a.questions.banner:null;
+   if(panel!=null&&panel.isShown()){
+    a.hide();a.ui.intro(panel,0,10);
+    panel.announceForAccessibility("approval".equals(a.activity)?"待审批":"待回复");
+   }
   }
   if(seen.equals(id+state))return;
   seen=id+state;Link l=a.link;
@@ -465,7 +474,7 @@ final class Workspace {
  void clearCache(){
   a.media.posters.clear();
   SharedPreferences.Editor e=a.prefs.edit().remove("alerts").remove("transit");
-  for(String k:a.prefs.getAll().keySet())if(k.startsWith("cache:")||k.startsWith("lan-"))e.remove(k);e.remove("downloads").apply();
+  for(String k:a.prefs.getAll().keySet())if(k.startsWith("answerDraft:")||k.startsWith("cache:")||k.startsWith("lan-"))e.remove(k);e.remove("downloads").apply();
   java.io.File[] files=a.getCacheDir().listFiles();if(files!=null)for(java.io.File f:files)if(f.getName().matches("lan-[a-f0-9]{64}[.]part"))f.delete();
  }
  void cache(String id,JSONObject data){cache(id,cacheText(id,data));}

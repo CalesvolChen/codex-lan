@@ -125,7 +125,7 @@ final class Drawer extends Dialog {
  void settle(boolean close){
   if(motion!=null)motion.cancel();
   motion=ValueAnimator.ofFloat(side.getTranslationX(),close?-width:0);
-  motion.setDuration(close?190:235);motion.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+  motion.setDuration(Ui.MOTION_MS);motion.setInterpolator(Ui.EASE);
   motion.addUpdateListener(v->{
    place((float)v.getAnimatedValue());
    if(close&&v.getAnimatedFraction()>=1)dismiss();

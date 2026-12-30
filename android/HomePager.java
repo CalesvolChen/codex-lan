@@ -59,7 +59,7 @@ final class HomePager extends FrameLayout {
   if(position==end||!ValueAnimator.areAnimatorsEnabled()){select(target);return;}
   animation=ValueAnimator.ofFloat(position,end);
   animation.setDuration(125+Math.round(115*Math.abs(end-position)));
-  animation.setInterpolator(new PathInterpolator(.2f,.65f,.2f,1));
+  animation.setInterpolator(Ui.EASE);
   animation.addUpdateListener(v->move((float)v.getAnimatedValue()));
   animation.addListener(new AnimatorListenerAdapter(){
    public void onAnimationCancel(Animator v){animation=null;}

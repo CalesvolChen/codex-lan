@@ -133,7 +133,7 @@ final class Figures {
  }
  static final class Zoom extends View{
   java.util.function.IntConsumer flip;
-  Runnable dismiss;
+  Runnable dismiss,tap;
   java.util.function.Consumer<Float> fade;
   android.animation.ValueAnimator motion;
   boolean eligible,pulling,closing,multi,horizontal;
@@ -151,6 +151,7 @@ final class Figures {
    drag=new GestureDetector(a,new GestureDetector.SimpleOnGestureListener(){
     public boolean onDown(MotionEvent e){return true;}
     public boolean onFling(MotionEvent e,MotionEvent f,float vx,float vy){if(!horizontal||pulling||multi||flip==null||scale>1f||e==null||Math.abs(vx)<600||Math.abs(vx)<Math.abs(vy)*2||Math.abs(e.getX()-f.getX())<a.dp(55))return false;flip.accept(vx<0?1:-1);return true;}
+    public boolean onSingleTapConfirmed(MotionEvent e){if(tap==null)return false;tap.run();return true;}
     public boolean onDoubleTap(MotionEvent e){eligible=false;animateZoom(e.getX(),e.getY());return true;}
     public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy){if(!pulling&&!multi&&!pinch.isInProgress()&&motion==null){x-=dx;y-=dy;bound();}return true;}
    });
@@ -195,10 +196,10 @@ final class Figures {
    }else if(action==MotionEvent.ACTION_POINTER_DOWN){
     stopMotion();multi=true;eligible=pulling=false;if(pull>0)offset(0);
    }
-   if(action==MotionEvent.ACTION_MOVE&&eligible&&dismiss!=null&&!multi){
+   if(action==MotionEvent.ACTION_MOVE&&eligible&&(dismiss!=null||flip!=null)&&!multi){
     float dy=e.getRawY()-startY,dx=Math.abs(e.getX()-startX);
     if(!pulling&&Math.max(dx,Math.abs(dy))>slop){
-     pulling=dy>dx*1.25f;horizontal=dx>Math.abs(dy);if(!pulling)eligible=false;
+     pulling=dismiss!=null&&dy>dx*1.25f;horizontal=dx>Math.abs(dy);if(!pulling)eligible=false;
     }
     if(pulling)offset(Math.max(0,dy-slop));
    }

@@ -4,6 +4,13 @@
 
 这是独立的社区项目，与 OpenAI 无隶属关系。模型和听写沿用电脑端的账号及用量。更多操作见[使用说明](使用说明.md)。
 
+## 1.7.3 更新
+
+- 断线时在本机保留问答进度和填写中的答案，重连后按问题标识恢复。电脑用回执区分本机和其他设备的提交，提交结果不明时不会自动重发。请同步更新桌面服务和客户端。
+- 已有会话的输入框右侧新增问题目录。点按浏览、长按定位上一条，跳转后可返回原位置。手机从底部展开，平板双栏时靠右显示。旁边的展开按钮可编辑长草稿、撤销、重做和找回历史版本。
+- 平板侧栏、会话内任务面板和传输中心支持拖动时预览相邻列表。优化弹窗和返回动画、长代码块、图片缩略图复用和文件预览。通知打开后核对当前状态，再定位待处理区域。
+- 在已有会话中运行下文真机测试时用 `--chat` 替代 `--cycle`，检查编辑栏与目录入口。运行 `node --test tests/*.test.mjs` 覆盖并发回答和回执丢失。用 `javac --release 11 -encoding UTF-8 -d work/check android/EnterGate.java android/AnswerState.java android/Changes.java tests/AnswerStateTest.java tests/EnterGateTest.java` 编译后，分别运行 `java -cp work/check lan.codex.mobile.AnswerStateTest` 和 `java -cp work/check lan.codex.mobile.EnterGateTest`。
+
 ## 1.7.2 更新
 
 - 同一轮提问之后出现正式交付回复时，任务列表和会话会在下次同步时撤下旧问题，服务端拒绝迟到的答案。问题本身是最终回复、只有进度更新或仍有实时输入请求时，保留待回复状态。请同步更新桌面服务和 Android 客户端。

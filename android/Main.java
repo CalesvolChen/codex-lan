@@ -93,8 +93,8 @@ public class Main extends Activity {
   tablet.spaceHold.clear();
   if(dictation!=null)dictation.cancel();
   if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();timeline=null;}
-  questions=null;
-  ws.closeInfo();studio.detach();studio.last=null;ws.target=-1;ws.offset=0;ws.seen="";if(ws.drawer!=null)ws.drawer.dismiss();composer=null;approvals=null;hide();version++;busy=false;media.reset();screen=mode;Watch.visible="";
+  if(questions!=null)questions.persist();questions=null;
+  ws.closeInfo();studio.detach();studio.last=null;ws.target=-1;ws.offset=0;ws.seen="";ws.notice="";ws.expectedNotice="";if(ws.drawer!=null)ws.drawer.dismiss();composer=null;approvals=null;hide();version++;busy=false;media.reset();screen=mode;Watch.visible="";
   if(mode.equals("chat")&&mobile.showLeft()){
    if(sidebar==null){sidebar=new SideList(this);frame.addView(sidebar,0,new LinearLayout.LayoutParams(dp(mobile.leftWidth()),-1));}
   }else if(sidebar!=null){frame.removeView(sidebar);sidebar=null;}
@@ -267,7 +267,15 @@ public class Main extends Activity {
    if(composer!=null)composer.hint();
   });
   editor.setText(prefs.getString("draft"+thread,""));editor.setSelection(editor.length());composer=new Composer(this,surface,controls);
-  add(surface,editor,-1,-2);add(surface,controls,-1,48);studio.restore();
+  LinearLayout entry=box(false);entry.setGravity(Gravity.TOP);fill(entry,editor);
+  composer.expand=ui.action("expand","展开编辑草稿",18,GREY,()->DraftEditor.show(this));
+  add(entry,composer.expand,42,44);
+  if(timeline!=null){
+   composer.directory=ui.action("queue","问题目录",20,GREY,timeline.directory::show);
+   composer.directory.setOnLongClickListener(v->{timeline.directory.previous();return true;});
+   add(entry,composer.directory,44,44);
+  }
+  add(surface,entry,-1,-2);add(surface,controls,-1,48);studio.restore();
   send=ui.action("send","发送消息",23,WHITE,studio::send);send.setBackground(ui.touch(INK,24));add(controls,send,40,40);space(controls,4);
   LinearLayout.LayoutParams lp=ui.inset(-2,12,2);lp.bottomMargin=dp(12);root.addView(surface,lp);
   composer.state();if(files.shared!=null&&!ws.locked)files.applyShare();
@@ -275,20 +283,20 @@ public class Main extends Activity {
    status.setText(projectName);new Welcome(this).chat();
   }
   composer.layoutDock();tablet.entered();
-  if(timeline!=null)timeline.opened=opened;else ui.intro(root,0,5);
+  if(timeline!=null)timeline.opened=opened;ui.intro(root,tablet.split()?8:18,0);
   scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if((timeline==null||timeline.stick)&&ob>b&&body.getHeight()-scroll.getScrollY()-ob+ot<dp(150))bottom();});
   refresh();
   if(!sending&&prefs.contains("check:"+thread))ws.recover(thread);
  }
  void bottom(){if(timeline!=null){timeline.stick=true;timeline.follow();}else scroll.post(()->scroll.scrollTo(0,body.getHeight()));}
- void save(){if(timeline!=null&&timeline.scroll==scroll&&screen.equals("chat"))timeline.reading.flush();handoff.persist(false);studio.remember();if(screen.equals("chat")&&editor!=null)prefs.edit().putString("draft"+thread,questions!=null&&questions.draft!=null?questions.draft:editor.getText().toString()).apply();}
+ void save(){if(questions!=null)questions.persist();if(timeline!=null&&timeline.scroll==scroll&&screen.equals("chat"))timeline.reading.flush();handoff.persist(false);studio.remember();if(screen.equals("chat")&&editor!=null)prefs.edit().putString("draft"+thread,questions!=null&&questions.draft!=null?questions.draft:editor.getText().toString()).apply();}
  final java.util.Map<String,PendingMessages> outbox=new java.util.HashMap<>();
  PendingMessages pendingFor(String id){
   return outbox.computeIfAbsent(link.pin+":"+id,k->new PendingMessages());
  }
  void submit(){
   if(mobile.readonly){toast("只读模式");return;}
-  if("input".equals(activity)&&questions.form!=null){questions.sendText();return;}
+  if(questions.form!=null){if(questions.offline)toast("正在核对问题状态，请稍候");else questions.sendText();return;}
   if("approval".equals(activity)&&approvals.requests.length()>0)return;
   if("approval".equals(activity)||"input".equals(activity)){toast("请先在电脑处理当前请求");return;}
   if(sending||editor.getText().toString().trim().isEmpty()&&composer.files.isEmpty())return;
@@ -415,6 +423,7 @@ public class Main extends Activity {
   boolean firstPage=timeline!=null&&timeline.rows.isEmpty()&&before==0;
   String content=before==0&&!firstPage&&!id.isEmpty()?messageTag:"";
   boolean readPosition=timeline!=null&&!id.isEmpty()&&!timeline.reading.loaded&&prefs.getBoolean("readSync",true)&&before==0;
+  String answerKey=questions==null?"":questions.savedKey;
   long anchor=ws.target;
   boolean includeArchive=id.isEmpty()&&"archive".equals(ws.folder);
   boolean updateSide=sidebar!=null&&SystemClock.elapsedRealtime()-lastList>5000;
@@ -422,7 +431,7 @@ public class Main extends Activity {
   (id.isEmpty()?io:reads).execute(()->{
    if(rev!=version)return;
    try{
-    JSONObject data=l.post(id.isEmpty()?"/list":"/history",new JSONObject().put("id",id).put("before",before).put("etag",tag).put("archived",includeArchive).put("reading",readPosition).put("posterAnchor",firstPage?anchor:null).put("messageTag",content));
+    JSONObject data=l.post(id.isEmpty()?"/list":"/history",new JSONObject().put("id",id).put("before",before).put("etag",tag).put("archived",includeArchive).put("reading",readPosition).put("posterAnchor",firstPage?anchor:null).put("messageTag",content).put("answerKey",answerKey));
     if(rev!=version)return;
     boolean metadata=data.optBoolean("metadataOnly");
     String cache=before==0&&!metadata?Workspace.cacheText(id,data):null;
@@ -458,7 +467,7 @@ public class Main extends Activity {
     });
    }catch(Exception e){if(rev!=version)return;if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException){l.base=prefs.getString("host",l.base);Link.discover(prefs,l);}h.post(()->{if(rev!=version)return;complete();
     if(!prefs.contains("offlineSince"))prefs.edit().putLong("offlineSince",System.currentTimeMillis()).putString("lastDisconnect",new java.text.SimpleDateFormat("MM/dd HH:mm",java.util.Locale.CHINA).format(new java.util.Date())+" · "+e.getClass().getSimpleName()).apply();
-    if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.unavailable();if(composer!=null)composer.state();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 正在重连");});}
+    if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.disconnected();if(composer!=null)composer.state();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 正在重连");});}
   });
  }
  final Runnable tick=new Runnable(){public void run(){if(!resumed)return;banners.poll();refresh();watchChanges();h.postDelayed(this,"running".equals(activity)&&screen.equals("chat")?2300:prefs.getBoolean(Watch.ENABLED,false)?11000:4500);}};
@@ -515,7 +524,7 @@ public class Main extends Activity {
    if(sidebar!=null&&sidebar.filtered()){sidebar.filter("");return;}
    save();moveTaskToBack(true);return;
   }
-  if(screen.equals("chat")){save();home();}else if(screen.equals("list")&&!query.isEmpty())eSearch.setText("");else super.onBackPressed();}
+  if(screen.equals("chat")){save();home();ui.intro(root,-18,0);}else if(screen.equals("list")&&!query.isEmpty())eSearch.setText("");else super.onBackPressed();}
 }
 
 

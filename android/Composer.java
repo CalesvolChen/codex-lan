@@ -16,7 +16,7 @@ import org.json.*;
 final class Composer {
  final Main a;
  String id;
- ImageView plus,mic;
+ ImageView plus,mic,expand,directory;
  VoiceControl voice;
  SpaceRecorder recorder;
  boolean voiceDirect(){return "send".equals(a.ws.get("keyboardVoice"));}
@@ -52,7 +52,7 @@ final class Composer {
    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
    public void onTextChanged(CharSequence s,int start,int before,int count){}
    public void afterTextChanged(Editable s){
-    if(a.composer==Composer.this){a.tablet.enter.invalidate();state();resize();if(a.handoff.applying)return;a.handoff.changed();}
+    if(a.composer==Composer.this){a.tablet.enter.invalidate();state();resize();if(answering())a.questions.changed();if(a.handoff.applying)return;a.handoff.changed();}
     if(insertingDictation||insertingPrediction||answering())return;
     if("/".contentEquals(s)&&a.composer==Composer.this){s.clear();a.editor.post(()->{if(a.composer==Composer.this)a.mobile.commands();});return;}
     if(s.toString().endsWith("@")&&!a.thread.startsWith("new:")&&a.composer==Composer.this)a.files.find();
@@ -117,6 +117,8 @@ final class Composer {
   boolean answering=answering();
   boolean reviewing=a.approvals!=null&&a.approvals.banner.getVisibility()==View.VISIBLE;
   surface.setVisibility(reviewing||answering&&!a.questions.customAllowed()?View.GONE:View.VISIBLE);
+  if(directory!=null)directory.setVisibility(answering?View.GONE:View.VISIBLE);
+  if(expand!=null)expand.setVisibility(answering?View.GONE:View.VISIBLE);
   plus.setVisibility(answering?View.GONE:View.VISIBLE);
   row.setVisibility(answering?View.GONE:View.VISIBLE);
   if(voice!=null)voice.refreshMode();
@@ -124,7 +126,7 @@ final class Composer {
   boolean pending="input".equals(a.activity)||"approval".equals(a.activity);
   boolean stop=running&&a.editor.length()==0&&files.isEmpty();
   boolean enabled=!queueing&&!a.mobile.readonly&&!a.sending&&(stop||pending||!a.editor.getText().toString().trim().isEmpty()||!files.isEmpty());
-  if(answering)enabled=!a.questions.posting&&!a.mobile.readonly&&!a.editor.getText().toString().trim().isEmpty();
+  if(answering)enabled=!a.questions.offline&&!a.questions.posting&&!a.mobile.readonly&&!a.editor.getText().toString().trim().isEmpty();
   boolean empty=a.editor.length()==0&&files.isEmpty();
   (voice==null?mic:voice).setVisibility(a.sending?View.GONE:View.VISIBLE);
   a.send.setVisibility(!a.tablet.tablet&&empty&&!pending&&!running&&!a.sending?View.GONE:View.VISIBLE);

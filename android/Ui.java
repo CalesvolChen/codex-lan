@@ -34,10 +34,12 @@ final class Ui {
   int ripple=(fill==INK?WHITE:INK)&0xffffff;
   return new RippleDrawable(ColorStateList.valueOf(ripple|0x22000000),a.bg(fill,radius),a.bg(Color.WHITE,radius));
  }
+ static final int MOTION_MS=190;
+ static final android.view.animation.Interpolator EASE=new android.view.animation.PathInterpolator(.2f,.65f,.2f,1);
  void intro(View view,int dx,int dy){
   if(!ValueAnimator.areAnimatorsEnabled())return;
   view.animate().cancel();view.setAlpha(.65f);view.setTranslationY(a.dp(dy));view.setTranslationX(a.dp(dx));
-  view.animate().translationX(0).translationY(0).alpha(1).setDuration(175).setInterpolator(new DecelerateInterpolator());
+  view.animate().translationX(0).translationY(0).alpha(1).setDuration(MOTION_MS).setInterpolator(EASE);
  }
  void show(View v,boolean visible){
   int state=visible?View.VISIBLE:View.GONE;

@@ -147,6 +147,7 @@ final class Timeline {
   });
  }
  final QuoteSwipe quoteSwipe;
+ final QuestionIndex directory;
  final TreeSet<Long> prompts=new TreeSet<>();
  final Map<String,JSONObject> failures=new HashMap<>();
  final Set<String> checking=new HashSet<>();
@@ -219,7 +220,7 @@ final class Timeline {
  boolean stick=true,dragging;
  long first=0;
  Timeline(Main main){
-  a=main;body=a.body;scroll=a.scroll;a.pad(body,20,6);
+  a=main;directory=new QuestionIndex(a,this);body=a.body;scroll=a.scroll;a.pad(body,20,6);
   FrameLayout viewport=new FrameLayout(a);
   int pos=a.root.indexOfChild(scroll);
   a.root.removeView(scroll);viewport.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
@@ -300,7 +301,7 @@ final class Timeline {
  }
  void stop(){
   readingUntil=0;a.h.removeCallbacks(releaseReading);scrollKeep(false);
-  generation++;active="";draft=null;dragging=false;
+  scroll.removeCallbacks(trim);generation++;active="";draft=null;dragging=false;
   if(history!=null){history=null;a.etag="";}
   queued=false;a.h.removeCallbacks(settle);
  }
@@ -400,7 +401,8 @@ final class Timeline {
  }
  final Runnable trim=this::window;
  void window(){
-  if(a.timeline!=this||rows.size()<24||scroll.getHeight()<1)return;
+  if(a.timeline!=this||scroll.getHeight()<1)return;
+  if(a.ws.target<0&&rows.size()<24&&body.getHeight()<8*scroll.getHeight())return;
   int height=scroll.getHeight(),top=scroll.getScrollY(),i=0;
   for(Map.Entry<Long,View> e:rows.entrySet()){
    i++;View old=e.getValue();if(old.getHeight()<=0)continue;

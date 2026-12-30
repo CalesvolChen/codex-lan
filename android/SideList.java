@@ -77,7 +77,15 @@ final class SideList extends TabSwipe {
   }
   search=a.input("搜索项目或会话");LinearLayout find=a.ui.search(search,()->search.setText(""));
   find.setBackground(a.bg(a.ui.panel,16));a.add(this,find,-1,45);a.gap(this,10);
-  sc=new ScrollView(a);sc.setVerticalScrollBarEnabled(false);rows=a.box(true);sc.addView(rows);a.fill(this,sc);
+  sc=new ScrollView(a);sc.setVerticalScrollBarEnabled(false);rows=a.box(true);sc.addView(rows);
+  if(all==null)a.fill(this,sc);else deck(sc,i->{
+   SideList other=new SideList(a);
+   other.view=sections.get(i);
+   if(search.length()>0)other.search.setText(search.getText());else other.update();
+   ((ViewGroup)other.sc.getParent()).removeView(other.sc);
+   other.sc.post(()->other.sc.scrollTo(0,positions.getOrDefault(other.view,0)));
+   return other.sc;
+  });
   a.gap(this,10);
   LinearLayout footer=a.box(false);footer.setGravity(Gravity.CENTER_VERTICAL);footer.setBackground(a.bg(a.ui.panel,18));
   a.add(this,footer,-1,54);
@@ -94,7 +102,7 @@ final class SideList extends TabSwipe {
   View divider=new View(a);divider.setBackgroundColor(a.ui.line);a.add(footer,divider,1,22);
   a.add(footer,new QuotaBadge(a),-2,-1);
   if(all!=null){
-   pages(sections.size(),()->sections.indexOf(view),i->filter(sections.get(i)),sc);
+   pages(sections.size(),()->sections.indexOf(view),i->{filter(sections.get(i));sc.animate().cancel();sc.setAlpha(1);sc.setTranslationX(0);},sc);
   }
   search.addTextChangedListener(new TextWatcher(){
    public void beforeTextChanged(CharSequence s,int a,int b,int c){}

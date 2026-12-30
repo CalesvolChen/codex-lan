@@ -8,6 +8,7 @@ import {review,transfer,assemble,part} from './library.mjs';
 import {dirname} from 'node:path';
 import {workspace,models,defaultModel,settings,find,tasks,media,assistantText} from './workspace.mjs';
 import {createSocket} from 'node:dgram';
+import {answerReceipts,answerOnce} from './answer-receipts.mjs';
 import {question,batch,validate,questionStream} from './answers.mjs';
 import {watcher} from './watch.mjs';
 import {wav} from './dictation.mjs';
@@ -53,6 +54,7 @@ const key=fs.readFileSync(pem);
 const pin=hash(new X509Certificate(key).raw);
 const record=new DatabaseSync(file('receipts.sqlite'));
 record.exec('CREATE TABLE IF NOT EXISTS sent (id TEXT PRIMARY KEY,stamp TEXT,result TEXT)');
+const answers=answerReceipts(record);
 const delivery=deliveries(record);
 const desk=workspace(record),seen=new Map();
 record.exec("CREATE TABLE IF NOT EXISTS branches(child TEXT PRIMARY KEY, source TEXT, target TEXT)");
@@ -134,7 +136,7 @@ function history(id,before,t,offset=0,anchor){
    });
    return {...flow.get(r.pos),...timing,...(questionOnly?{questionOnly:true}:{}),time:r.created_at_ms,files,id:m.id,pos:r.pos,user:m.type==='userMessage',text:(text||'〔非文本消息〕').slice(offset,offset+65000),total:text?.length||0,progress:m.phase==='commentary'};
   });
-  const meta=latest(d,id);return {...meta,messages,more,question:withQuestion(d,{...meta,id},null)==="input"};
+  const meta=latest(d,id);return {...meta,messages,more,question:withQuestion(d,{...meta,id},null,answers.done)==="input"};
  });
 }
 async function currentQuestion(id){
@@ -155,14 +157,14 @@ async function markRead(rows){
  if(!test&&completed.length)await call(completed,null,{readFlags:true,mark:true});
  for(const t of rows)desk.mark(t.id,'seen',t.turn+'|'+t.status);
 }
-const watch=watcher(async()=>{if(!await identify())throw Error('offline');return sync.annotate(await withReadState(await overview(db,threads())))});
+const watch=watcher(async()=>{if(!await identify())throw Error('offline');return sync.annotate(await withReadState(await overview(db,threads(),[],answers.done)))});
 const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
  async state(id){
   if(!await identify()||!storage||!identity?.compatible)return null;
   const t=threads().find(t=>t.id===id);if(!t)return null;
   const cur=db('thread_history_1',d=>latest(d,id));
   const live=await liveState(threads().map(x=>x.id));if(!live)return null;
-  const a=db('thread_history_1',d=>withQuestion(d,{...cur,id},activity({...cur,id},live)));
+  const a=db('thread_history_1',d=>withQuestion(d,{...cur,id},activity({...cur,id},live),answers.done));
   return {...cur,activity:a}
  },
  async deliver(id,turn,item){
@@ -360,7 +362,7 @@ async function route(q,b,reply,r){
   await markRead(matches);return reply(200,{count:matches.length})
  }
  if(q.url==='/list'){
-  const [page,pins]=await Promise.all([overview(db,available,test?[]:projects(db)),
+  const [page,pins]=await Promise.all([overview(db,available,test?[]:projects(db),answers.done),
    test?null:call(null,null,{threadPins:true}).catch(()=>null)]);
   const data=await withReadState(page);
   const order=new Map(pins?.ids?.map((id,i)=>[id,i]));
@@ -444,7 +446,7 @@ async function route(q,b,reply,r){
    if(!live||!canReview())return reply(412);
    const idle=db('thread_history_1',d=>{
     const cur={...latest(d,b.id),id:b.id};
-    return cur.turn===b.turn&&cur.status==='completed'&&withQuestion(d,cur,activity(cur,live))==='idle'
+    return cur.turn===b.turn&&cur.status==='completed'&&withQuestion(d,cur,activity(cur,live),answers.done)==='idle'
    });
    if(!idle)return reply(409);
    const result=await call(b.id,b.turn,data);
@@ -559,22 +561,19 @@ async function route(q,b,reply,r){
   return reply(200,{text:typeof pred.text==='string'?pred.text.slice(0,12000):''});
  }
  if(q.url==='/answer'){
-  if(claimed.has(b.id))return reply(423); // Busy, keep the current answer draft for retry.
-  claimed.add(b.id);
-  try{
+  return answerOnce(claimed,b.id,async()=>{
    const {q:pending,request}=await currentQuestion(b.id);
    const status=validate(pending,b);
    if(status!==200)return reply(status);
    if(!devices.find(auth))return reply(401);
-   const receipt='answer:'+pending.key;
-   if(record.prepare('SELECT id FROM sent WHERE id=?').get(receipt))return reply(409);
+   if(answers.done(pending.key))return reply(409);
    const fresh=db('thread_history_1',d=>latest(d,b.id));
    if(fresh.turn!==pending.turn||(!request&&db('thread_history_1',d=>question(d,{...fresh,id:b.id}))?.key!==pending.key))return reply(409);
    const result=await call(b.id,pending.turn,{question:pending.kind,source:pending.source,rows:pending.questions,answers:b.answers,request});
    if(!result.resolved)return reply(result.error==='stale'?409:412);
-   record.prepare('INSERT OR IGNORE INTO sent VALUES (?,?,?)').run(receipt,'answer','ok');
+   answers.save(pending.key,device.id);
    return reply(200,{resolved:true});
-  }finally{claimed.delete(b.id)}
+  },()=>reply(423));
  }
  if(q.url==='/decision'){
   if(!canReview())return reply(403);
@@ -620,10 +619,12 @@ async function route(q,b,reply,r){
   }
   if(page.activity==='input'&&page.live&&identity?.features.includes('answer')){
    const {q:pending}=await currentQuestion(b.id);
-   if(pending&&pending.turn===page.turn&&!record.prepare('SELECT id FROM sent WHERE id=?').get('answer:'+pending.key)){
+   if(pending&&pending.turn===page.turn&&!answers.done(pending.key)){
     page.form={key:pending.key,turn:pending.turn,questions:pending.questions};
    }
   }
+  const receipt=answers.status(b.answerKey,device.id);
+  if(receipt)page.answerReceipt={key:b.answerKey,status:receipt};
   const etag=hash(JSON.stringify(page));
   if(b.etag===etag)return reply(200,{same:true});
   return reply(200,{...historyDelta(page,b),etag});

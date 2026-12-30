@@ -46,10 +46,11 @@ export function groups(db){
  };
 }
 // Async questions can be present without a waitingOnUserInput runtime flag.
-export function withQuestion(d,meta,state){
+export function withQuestion(d,meta,state,answered){
  if(state==='approval'||state==='input')return state;
  // History may still advance after completion, even with the same turn ID.
- return question(d,meta)?'input':state;
+ const q=question(d,meta);
+ return q&&!answered?.(q.key)?'input':state;
 }
 export function activity(meta,live){
  if(!live)return meta.status==='inProgress'?'unknown':'idle';
@@ -77,7 +78,7 @@ export function liveState(ids){
  }
  return last;
 }
-export async function overview(db,threads,projects=[]){
+export async function overview(db,threads,projects=[],answered){
  const group=groups(db);
  const live=await liveState(threads.filter(t=>!t.archived).map(t=>t.id));
  const data=db('thread_history_1',d=>{
@@ -88,7 +89,7 @@ export async function overview(db,threads,projects=[]){
    if(meta.status==="inProgress")Object.assign(meta,step.get(t.id,meta.turn));
    const current={...meta,id:t.id};
    return {id:t.id,archived:!!t.archived,title:t.title?.slice(0,100)||'未命名对话',...group(t),effort:t.reasoning_effort,model:t.model||'',updated:t.updated_at,...meta,
-    activity:t.archived?'idle':displayActivity(d,current,withQuestion(d,current,activity(current,live)))};
+    activity:t.archived?'idle':displayActivity(d,current,withQuestion(d,current,activity(current,live),answered))};
   });
  });
  return {threads:data,live:!!live,...(projects.length?{sidebar:projects.map(p=>group({project_id:p.id}))}:{})};

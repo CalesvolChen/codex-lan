@@ -12,6 +12,7 @@ parser.add_argument("--model", required=True)
 parser.add_argument("--layout", choices=["phone", "tablet"], required=True)
 parser.add_argument("--cycle", action="store_true", help="Visit tabs and restore initial selection")
 parser.add_argument("--swipe", action="store_true", help="Swipe across the tab strip and list in both directions")
+parser.add_argument("--chat", action="store_true", help="Check the open chat editor and question directory without sending")
 args = parser.parse_args()
 
 
@@ -83,6 +84,29 @@ def inspect():
 
 
 require(adb("shell", "getprop", "ro.product.model").strip() == args.model, "Wrong model")
+if args.chat:
+    nodes = hierarchy()
+    def control(name):
+        found = [n for n in nodes if n["content-desc"] == name and n["clickable"] == "true"]
+        require(len(found) == 1, "Missing or duplicate " + name)
+        return box(found[0])
+
+    x, y, r, bottom = control("问题目录")
+    left, top, end, lower = control("展开编辑草稿")
+    require(end <= x and y == top and bottom == lower, "Editor actions overlap")
+    require(any(n["class"] == "android.widget.EditText" and box(n)[2] <= left
+                and box(n)[1] <= y + 8 and box(n)[3] >= bottom - 8 for n in nodes), "Missing adjacent input")
+    foreground()
+    adb("shell", "input", "tap", str((x + r) // 2), str((y + bottom) // 2))
+    time.sleep(.8)
+    panel = hierarchy()
+    require(any(n["text"] == "上一条提问" for n in panel), "Missing question actions")
+    require(any(n["text"] == "问题目录" for n in panel), "Missing directory")
+    foreground()
+    adb("shell", "input", "keyevent", "4")
+    print("PASS", args.layout, "chat directory")
+    raise SystemExit(0)
+
 tabs, original, options, compose = inspect()
 if args.cycle:
     require(original, "Cannot identify active tab")

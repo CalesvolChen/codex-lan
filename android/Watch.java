@@ -118,7 +118,8 @@ public final class Watch extends Service {
   String id=it.getStringExtra("target");
   String pin=it.getStringExtra("profile");
   if(pin==null||!pin.matches("[a-f0-9]{64}")||id==null||!id.matches("[-a-f0-9]{36}"))return;
-  it=new Intent(a,Main.class).setAction("lan.codex.mobile.NOTICE").putExtra("target",id).putExtra("profile",pin);
+  String expected=it.getStringExtra("expected");
+  it=new Intent(a,Main.class).setAction("lan.codex.mobile.NOTICE").putExtra("target",id).putExtra("profile",pin).putExtra("expected",expected);
   if(a.ws.locked){a.ws.pendingNotice=it;return;}
   Intent notice=it;
   if(!pin.equals(a.link.pin)&&a.ws.profiles().contains(pin)){
@@ -132,13 +133,14 @@ public final class Watch extends Service {
   a.setIntent(new Intent(a,Main.class));
   try{
    JSONObject cached=new JSONObject(a.prefs.getString(SNAP,"{}")).getJSONObject(id);
-   a.save();a.projectName=cached.getString("project");a.chat(cached);a.ws.notice=id;
+   a.save();a.projectName=cached.getString("project");a.chat(cached);a.ws.notice=id;a.ws.expectedNotice=expected==null?cached.optString("state"):expected;
    manager(a).cancel(id,2);manager(a).cancel(pin+id,3);
   }catch(Exception e){a.toast("会话已不在列表中");}
  }
- PendingIntent action(String id){
+ PendingIntent action(String id){return action(id,"");}
+ PendingIntent action(String id,String expected){
   Intent i=new Intent(this,Main.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-  if(id!=null)i.setAction("lan.codex.mobile.NOTICE").setData(Uri.parse("codexlan://thread/"+id)).putExtra("target",id).putExtra("profile",prefs.getString("pin",""));
+  if(id!=null)i.setAction("lan.codex.mobile.NOTICE").setData(Uri.parse("codexlan://thread/"+id+"/"+Uri.encode(expected))).putExtra("expected",expected).putExtra("target",id).putExtra("profile",prefs.getString("pin",""));
   return PendingIntent.getActivity(this,0,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
  }
  Notification connection(String text){
@@ -185,11 +187,12 @@ public final class Watch extends Service {
  }
  void systemAlert(JSONObject o,String kind,String label){
   String id=o.optString("id");
+  PendingIntent open=action(id,o.optString("state"));
   Notification pub=new Notification.Builder(this,kind).setSmallIcon(getResources().getIdentifier("notice","drawable",getPackageName())).setContentTitle("Codex LAN").setContentText(label).build();
   Notification.Builder builder=new Notification.Builder(this,kind).setGroup("computer-"+prefs.getString("pin","")).setSmallIcon(getResources().getIdentifier("notice","drawable",getPackageName()))
    .setContentTitle(label+" · "+o.optString("project")).setContentText(o.optString("title"))
-   .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(action(id))
-   .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,kind.equals("approval")?"查看审批":kind.equals("input")?"回答问题":"回复",action(id)).build())
+   .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(open)
+   .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,kind.equals("approval")?"查看审批":kind.equals("input")?"回答问题":"查看结果",open).build())
    .setAutoCancel(true).setCategory(Notification.CATEGORY_STATUS);
   if(kind.equals("done")&&prefs.getString("lock","").isEmpty()){
    String turn=o.optString("turn");
