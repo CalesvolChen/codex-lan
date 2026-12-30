@@ -232,7 +232,8 @@ final class Composer {
   }
   String keys=predictionKeys();
   SpannableString hint=new SpannableString(shortText+"  "+keys);
-  hint.setSpan(a.tablet.tablet&&a.tablet.connected&&a.tablet.active?new PredictionKeys(a):new android.text.style.ReplacementSpan(){
+  boolean pairedKeys=!a.tablet.tablet||a.tablet.connected&&a.tablet.active;
+  hint.setSpan(pairedKeys?new PredictionKeys(a):new android.text.style.ReplacementSpan(){
    public int getSize(android.graphics.Paint p,CharSequence t,int i,int j,android.graphics.Paint.FontMetricsInt fm){return (int)(p.measureText(keys)*.77f)+a.dp(12);}
    public void draw(android.graphics.Canvas c,CharSequence t,int i,int j,float x,int top,int y,int bottom,android.graphics.Paint p){
     android.graphics.Paint ink=new android.graphics.Paint(p);ink.setTextSize(p.getTextSize()*.77f);

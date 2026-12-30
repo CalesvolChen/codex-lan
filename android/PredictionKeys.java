@@ -44,6 +44,10 @@ final class PredictionKeys extends ReplacementSpan {
    c.drawLine(cx+4*u,mid+u,cx-4*u,mid+u,key);
    c.drawLine(cx-4*u,mid+u,cx-u,mid-2*u,key);
    c.drawLine(cx-4*u,mid+u,cx-u,mid+4*u,key);
+  }else if(!a.tablet.tablet){
+   c.drawLine(cx-6*u,mid-2*u,cx-6*u,mid+2*u,key);
+   c.drawLine(cx-6*u,mid+2*u,cx+6*u,mid+2*u,key);
+   c.drawLine(cx+6*u,mid+2*u,cx+6*u,mid-2*u,key);
   }else{
    key.setTextSize(10*u);key.setTextAlign(Paint.Align.CENTER);
    c.drawText("Tab",cx,mid-(key.ascent()+key.descent())*.5f,key);
