@@ -148,11 +148,13 @@ public class Main extends Activity {
   palette();super.onCreate(b);tablet.init();
   if(b!=null&&b.containsKey("camera")){media.cameraUri=android.net.Uri.parse(b.getString("camera"));media.cameraThread=b.getString("cameraThread");}getWindow().setStatusBarColor(WHITE);getWindow().setNavigationBarColor(WHITE);getWindow().getDecorView().setSystemUiVisibility(dark?0:8208);figures=new Figures(this);frame=box(false);frame.setBackgroundColor(WHITE);root=new LinearLayout(this){
    protected void onMeasure(int width,int height){
+    if(composer!=null)height=composer.motion.measure(width,height);
     if("list".equals(screen))library.center(MeasureSpec.getSize(width));
     super.onMeasure(width,height);
    }
   };
-  root.setOrientation(LinearLayout.VERTICAL);root.setFocusableInTouchMode(true);frame.addView(root,new LinearLayout.LayoutParams(0,-1,1));
+  root.setOrientation(LinearLayout.VERTICAL);root.setFocusableInTouchMode(true);
+  LinearLayout.LayoutParams page=new LinearLayout.LayoutParams(0,-1,1);page.gravity=Gravity.TOP;frame.addView(root,page);
   frame.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
   setContentView(frame);if(!ws.get("lock").isEmpty()){ws.locked=true;frame.setVisibility(View.INVISIBLE);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);}
   try{link=new Link(prefs.getString("host",""),prefs.getString("pin",""));link.token=prefs.getString("key","");
