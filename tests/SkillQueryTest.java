@@ -4,6 +4,9 @@ import java.util.*;
 public class SkillQueryTest {
  static void check(boolean ok){if(!ok)throw new AssertionError();}
  public static void main(String[] args){
+  check(SkillQuery.label("grill-with-flow").equals("Grill with Flow"));
+  check(SkillQuery.label("provider:generate-audio").equals("Generate Audio"));
+  check(SkillQuery.label("PDF").equals("PDF"));
   List<String> names=Arrays.asList("generate-work-file","grill-with-flow","gwf","gwf-utils","some-gwf","imagegen");
   check(SkillQuery.matches(names,"GWF").equals(Arrays.asList("gwf","gwf-utils","generate-work-file","grill-with-flow","some-gwf")));
   check(SkillQuery.matches(names,"grlwf").equals(List.of("grill-with-flow")));

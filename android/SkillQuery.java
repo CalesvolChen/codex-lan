@@ -2,6 +2,17 @@ package lan.codex.mobile;
 import java.util.*;
 
 final class SkillQuery {
+ // Older desktop services only return the identifier.
+ static String label(String name){
+  StringBuilder out=new StringBuilder();
+  for(String word:name.substring(name.lastIndexOf(':')+1).split("[-_]+")){
+   if(word.isEmpty())continue;
+   if(out.length()>0)out.append(' ');
+   if(out.length()>0&&Arrays.asList("with","of","the","for","to","in","and").contains(word))out.append(word);
+   else out.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+  }
+  return out.length()==0?name:out.toString();
+ }
  static boolean part(char c){
   return Character.isLetterOrDigit(c)||"._:-/".indexOf(c)>=0;
  }

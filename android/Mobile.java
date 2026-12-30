@@ -287,6 +287,7 @@ final class Mobile {
    pane.rows((skills?"技能":"插件")+(live?"":" · 本机缓存，仅引用名称")+" · "+refs.size()+" 项",labels,true,i->{
     JSONObject x=refs.get(i);String name=x.optString("name");
     if(live&&!skills&&!x.optBoolean("enabled")){a.toast("请先在电脑端启用插件");return;}
+    if(live&&skills&&a.composer!=null)a.composer.picker.rememberLabel(x);
     pane.win.dismiss();w.insert(live?"【"+(skills?"技能":"插件")+"·"+name+"】 ":skills?"$"+name+" ":"请在可用时使用插件 "+name+" ");
    });
   },pane::failed);

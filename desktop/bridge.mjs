@@ -94,7 +94,7 @@ async function inside(id,previous,prompt,review,handle){
   try{
    const r=await manager.sendRequest("skills/list",c);
    try{for(const root of r.data||[])for(const s of root.skills||[]){
-    if(s.enabled&&s.name&&s.path)rows.push({type:'skill',name:s.name,path:s.path,description:String(s.description||'').slice(0,200)});
+    if(s.enabled&&s.name&&s.path)rows.push({type:'skill',name:s.name,path:s.path,displayName:String(s.interface?.displayName||'').trim().slice(0,160),description:String(s.description||'').slice(0,200)});
    }skills=true}finally{r?.[Symbol.dispose]?.()}
   }catch{}
   try{

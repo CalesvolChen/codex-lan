@@ -315,7 +315,7 @@ async function route(q,b,reply,r){
   if(!cwd)return reply(404);
   try{
    const cat=await call(null,null,{catalog:cwd.replace(/^\\\\\?\\/,'')});
-   if(cat.skills||cat.plugins)return reply(200,{native:true,rows:cat.rows.map(({name,type,enabled,description})=>({name,type,enabled,description}))})
+   if(cat.skills||cat.plugins)return reply(200,{native:true,rows:cat.rows.map(({name,type,enabled,description,displayName})=>({name,type,enabled,description,displayName}))})
   }catch{}
   return reply(200,inventory())
  }

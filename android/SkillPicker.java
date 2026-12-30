@@ -16,7 +16,7 @@ final class SkillPicker {
  final EditText editor;
  final ScrollView panel;
  final LinearLayout rows;
- final Map<String,String> skills=new HashMap<>();
+ final Map<String,String> skills=new HashMap<>(),labels=new HashMap<>();
  List<String> matches=Collections.emptyList();
  int selected,begin,end;
  String token="",project="";
@@ -27,7 +27,16 @@ final class SkillPicker {
   this.owner=owner;a=owner.a;editor=a.editor;
   panel=new ScrollView(a);panel.setVisibility(View.GONE);
   rows=a.box(true);panel.addView(rows);panel.setFocusable(false);
-  owner.surface.addView(panel,0,new LinearLayout.LayoutParams(-1,-2));
+  // Keep the entire scroll viewport, including the thumb, inside the rounded composer.
+  LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(-1,-2);
+  bounds.setMargins(a.dp(7),a.dp(12),a.dp(7),a.dp(6));
+  panel.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+  panel.setScrollBarSize(a.dp(3));panel.setOverScrollMode(View.OVER_SCROLL_NEVER);
+  rows.setPadding(0,0,a.dp(7),0);
+  owner.surface.addView(panel,0,bounds);
+  owner.surface.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+   if(panel.getVisibility()==View.VISIBLE)fitRows();
+  });
   decorate();changed();
  }
  boolean live(){return a.composer==owner&&a.editor==editor&&editor.hasFocus()&&!owner.answering()
@@ -46,7 +55,7 @@ final class SkillPicker {
  void refresh(){
   int i=start();
   if(i<0){close();return;}
-  if(!project.equals(a.thread)){project=a.thread;ready=false;skills.clear();close();}
+  if(!project.equals(a.thread)){project=a.thread;ready=false;skills.clear();labels.clear();close();}
   int pos=editor.getSelectionEnd();
   String next=editor.getText().subSequence(i,pos).toString();
   if(next.equals(token)&&begin==i&&end==pos)return;
@@ -67,6 +76,7 @@ final class SkillPicker {
     JSONObject x=data.optJSONObject(j);
     if(x==null||!"skill".equals(x.optString("type"))||!x.optBoolean("enabled",true))continue;
     String name=x.optString("name");
+    rememberLabel(x);
     if(name.matches("[^】\\r\\n]{1,160}"))skills.put(name,skills.containsKey(name)?null:x.optString("description"));
    }
    skills.values().removeAll(Collections.singleton(null));
@@ -76,15 +86,21 @@ final class SkillPicker {
    }
   },()->{loading=false;close();});
  }
- void show(int count){
-  int cap=Math.max(a.dp(52),Math.min(a.dp(208),a.frame.getHeight()/4));
-  panel.getLayoutParams().height=Math.min(cap,a.dp(52*count));
-  panel.requestLayout();panel.setVisibility(View.VISIBLE);
+ void fitRows(){
+  int rowHeight=a.dp(52);
+  int limit=Math.max(1,Math.min(4,Math.round(a.frame.getHeight()/(4f*rowHeight))));
+  int h=Math.min(limit,rows.getChildCount())*rowHeight;
+  if(panel.getLayoutParams().height!=h){
+   panel.getLayoutParams().height=h;panel.requestLayout();
+  }
+ }
+ void show(){
+  fitRows();panel.setVisibility(View.VISIBLE);
  }
  void message(String text){
   matches=Collections.emptyList();rows.removeAllViews();
   TextView v=a.txt(text,14,a.GREY,false);a.pad(v,12,0);v.setGravity(Gravity.CENTER_VERTICAL);
-  a.add(rows,v,-1,52);show(1);
+  a.add(rows,v,-1,52);show();
  }
  void render(){
   matches=SkillQuery.matches(skills.keySet(),token.substring(1));
@@ -97,7 +113,7 @@ final class SkillPicker {
    if(!desc.isEmpty()){TextView detail=a.txt(desc,12,a.GREY,false);a.one(detail);row.addView(detail);}
    row.setOnClickListener(v->choose(name));a.add(rows,row,-1,52);
   }
-  show(matches.size());selected=0;highlight();panel.scrollTo(0,0);
+  show();selected=0;highlight();panel.scrollTo(0,0);
  }
  void highlight(){
   for(int i=0;i<rows.getChildCount();i++){
@@ -134,51 +150,101 @@ final class SkillPicker {
   if(accept){if(e.getRepeatCount()==0)choose(matches.get(selected));return true;}
   selected=Math.floorMod(selected+(k==KEYCODE_DPAD_DOWN?1:-1),matches.size());highlight();return true;
  }
+ void rememberLabel(JSONObject x){
+  String label=x.optString("displayName","").trim();
+  String name=x.optString("name");
+  if(x.has("displayName"))labels.put(name,label.isEmpty()?name:label);
+ }
  void decorate(){
+  armed=null;
   Editable s=editor.getText();
   for(Tag old:s.getSpans(0,s.length(),Tag.class))s.removeSpan(old);
   if(owner.answering())return;
   Matcher m=TAG.matcher(s);
-  while(m.find())s.setSpan(new Tag("$"+m.group(1)),m.start(),m.end(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
- }
- final class Tag extends ReplacementSpan {
-  final String text;
-  Tag(String text){this.text=text;}
-  int width(Paint p){return Math.min((int)Math.ceil(p.measureText(text))+a.dp(37),Math.max(a.dp(90),editor.getWidth()-editor.getTotalPaddingLeft()-editor.getTotalPaddingRight()));}
-  public int getSize(Paint p,CharSequence s,int start,int end,Paint.FontMetricsInt fm){if(fm!=null)p.getFontMetricsInt(fm);return width(p);}
-  public void draw(Canvas c,CharSequence s,int start,int end,float x,int top,int y,int bottom,Paint p){
-   int old=p.getColor(),w=width(p);p.setColor(a.ui.mix(a.ui.panel,a.INK,.1f));
-   c.drawRoundRect(x,top,x+w,bottom,a.dp(7),a.dp(7),p);p.setColor(a.INK);
-   String label=TextUtils.ellipsize(text,new TextPaint(p),w-a.dp(37),TextUtils.TruncateAt.END).toString();
-   c.drawText(label,x+a.dp(7),y,p);p.setColor(a.GREY);c.drawText("×",x+w-a.dp(21),y,p);p.setColor(old);
+  while(m.find()){
+   String name=m.group(1);
+   s.setSpan(new Tag(labels.getOrDefault(name,SkillQuery.label(name))),m.start(),m.end(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
   }
  }
- Tag hit;
+ // Match the desktop inline reference. The icon doubles as a remove button
+ // only after a tap, so arming it never changes the line break or caret.
+ final class Tag extends ReplacementSpan {
+  final String text;
+  final Path mark=new Path();
+  Tag(String text){
+   this.text=text;
+   mark.moveTo(4,6);mark.lineTo(11,2);mark.lineTo(16,5);mark.lineTo(16,14);
+   mark.lineTo(9,18);mark.lineTo(4,15);mark.close();
+   mark.moveTo(4,6);mark.lineTo(9,9);mark.lineTo(16,5);
+   mark.moveTo(9,9);mark.lineTo(9,18);mark.moveTo(4,11);mark.lineTo(9,14);
+  }
+  TextPaint ink(Paint p){
+   TextPaint t=new TextPaint(p);t.setColor(a.BLUE);
+   t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));return t;
+  }
+  int slot(Paint p){return Math.round(p.getTextSize())+a.dp(4);}
+  int width(Paint p){
+   int available=editor.getWidth()-editor.getTotalPaddingLeft()-editor.getTotalPaddingRight();
+   int natural=slot(p)+(int)Math.ceil(ink(p).measureText(text))+a.dp(2);
+   return available>0?Math.min(natural,available):natural;
+  }
+  public int getSize(Paint p,CharSequence s,int start,int end,Paint.FontMetricsInt fm){
+   if(fm!=null)p.getFontMetricsInt(fm);return width(p);
+  }
+  public void draw(Canvas c,CharSequence s,int start,int end,float x,int top,int y,int bottom,Paint p){
+   TextPaint t=ink(p);
+   float em=p.getTextSize(),mid=y+(p.ascent()+p.descent())/2;
+   if(armed==this){
+    t.setColor(a.ui.mix(a.ui.panel,a.BLUE,.12f));
+    c.drawRoundRect(x,top,x+width(p),bottom,a.dp(5),a.dp(5),t);t.setColor(a.BLUE);
+   }
+   String label=TextUtils.ellipsize(text,t,Math.max(0,width(p)-slot(p)),TextUtils.TruncateAt.END).toString();
+   c.drawText(label,x+slot(p),y,t);
+   c.save();c.translate(x,mid-em/2);c.scale(em/20,em/20);
+   t.setStyle(Paint.Style.STROKE);t.setStrokeWidth(1.65f);
+   t.setStrokeJoin(Paint.Join.ROUND);t.setStrokeCap(Paint.Cap.ROUND);
+   if(armed==this){c.drawLine(5,5,15,15,t);c.drawLine(15,5,5,15,t);}
+   else c.drawPath(mark,t);
+   c.restore();
+  }
+ }
+ Tag hit,armed;
+ final Runnable disarm=this::clearSelection;
+ void clearSelection(){armed=null;editor.invalidate();}
  boolean touch(MotionEvent e){
-  if(e.getActionMasked()==MotionEvent.ACTION_DOWN)hit=at(e);
+  int action=e.getActionMasked();
+  if(action==MotionEvent.ACTION_DOWN){
+   hit=at(e,false);
+   if(hit!=armed)disarm.run();
+  }
   if(hit==null)return false;
-  if(e.getActionMasked()==MotionEvent.ACTION_UP){
+  if(action==MotionEvent.ACTION_UP){
    Editable s=editor.getText();
-   if(at(e)==hit){
-    int l=s.getSpanStart(hit),r=s.getSpanEnd(hit);
-    if(l>=0){
-     if(r<s.length()&&s.charAt(r)==' '&&(l==0||Character.isWhitespace(s.charAt(l-1))||r+1==s.length()))r++;
-     s.delete(l,r);
-    }
+   if(at(e,false)==hit){
+    a.h.removeCallbacks(disarm);
+    if(armed==hit&&at(e,true)==hit){
+     int l=s.getSpanStart(hit),r=s.getSpanEnd(hit);
+     if(l>=0){
+      if(r<s.length()&&s.charAt(r)==' '&&(l==0||Character.isWhitespace(s.charAt(l-1))||r+1==s.length()))r++;
+      s.delete(l,r);
+     }
+    }else if(armed==hit)disarm.run();
+    else{armed=hit;editor.invalidate();a.h.postDelayed(disarm,4500);}
    }
    hit=null;
-  }else if(e.getActionMasked()==MotionEvent.ACTION_CANCEL)hit=null;
+  }else if(action==MotionEvent.ACTION_CANCEL)hit=null;
   return true;
  }
- Tag at(MotionEvent e){
+ Tag at(MotionEvent e,boolean iconOnly){
   Layout layout=editor.getLayout();if(layout==null||!editor.isEnabled())return null;
   float x=e.getX()+editor.getScrollX()-editor.getTotalPaddingLeft();
   float y=e.getY()+editor.getScrollY()-editor.getTotalPaddingTop();
   Editable s=editor.getText();
   for(Tag t:s.getSpans(0,s.length(),Tag.class)){
    int pos=s.getSpanStart(t),line=layout.getLineForOffset(pos);
-   float right=layout.getPrimaryHorizontal(pos)+t.width(editor.getPaint());
-   if(y>=layout.getLineTop(line)&&y<layout.getLineBottom(line)&&x>=right-a.dp(26)&&x<=right)return t;
+   float left=layout.getPrimaryHorizontal(pos);
+   int width=iconOnly?Math.max(a.dp(30),t.slot(editor.getPaint())):t.width(editor.getPaint());
+   if(y>=layout.getLineTop(line)&&y<layout.getLineBottom(line)&&x>=left&&x<=left+width)return t;
   }
   return null;
  }
