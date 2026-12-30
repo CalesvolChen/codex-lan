@@ -1,3 +1,4 @@
+import {prepareHistory} from './follow-up.mjs';
 import {reflectDraft} from './composer-sync.mjs';
 import {assistantText} from './workspace.mjs';
 import {desktopReviews} from './reviews.mjs';
@@ -66,6 +67,12 @@ async function inside(id,previous,prompt,review,handle){
   return {text:result?.text?.trim()||''};
  }
  const manager=ctx.getManagerForHost(ctx.scope,'local');
+ if(prompt?.prepareHistory||prompt?.followUpOwner){
+  const auth=req('tIwb'),owner=prompt.prepareHistory??prompt.followUpOwner;
+  const authorized=()=>!!owner.account&&!!owner.user&&ctx.scope.get(auth.chatGptAuthenticatedAccountId$)===owner.account&&ctx.scope.get(auth.o)===owner.user;
+  if(prompt.prepareHistory)return handle(manager,id,previous,owner.cwd,authorized);
+  if(!authorized())return {error:'target mismatch'};
+ }
  if(id===null&&prompt?.quota){
   const auth=req('tIwb');
   const matches=()=>prompt.account&&prompt.user&&ctx.scope.get(auth.chatGptAuthenticatedAccountId$)===prompt.account&&ctx.scope.get(auth.o)===prompt.user;
@@ -275,7 +282,7 @@ export async function call(id,previous,prompt,review,connection){
  try{
   return await new Promise((ok,fail)=>{
    const timer=setTimeout(()=>fail(Error('Timeout, do not retry')),prompt?.wav?65000:Array.isArray(id)?2800:12000);timer.unref();
-   const send=()=>ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}}));
+   const send=()=>ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}}));
    if(ws.readyState===1)send();else ws.onopen=send;
    ws.onerror=()=>fail(Error('Connection failed'));
    ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id!==1)return;

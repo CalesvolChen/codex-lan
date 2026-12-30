@@ -28,6 +28,7 @@ import {groups,overview,activity,liveState,withQuestion,displayActivity} from '.
 import {describe,resolveReview} from './reviews.mjs';
 import {composerSync} from './composer-sync.mjs';
 import {call,follow} from './bridge.mjs';
+import {guardedFollowUp} from './follow-up.mjs';
 import {createInterface} from 'node:readline';
 import {release,verifiedApk,schema,missing,deliveries,unresolved} from './health.mjs';
 process.chdir(import.meta.dirname);
@@ -160,6 +161,26 @@ async function markRead(rows){
  for(const t of rows)desk.mark(t.id,'seen',t.turn+'|'+t.status);
 }
 const watch=watcher(async()=>{if(!await identify())throw Error('offline');return sync.annotate(await withReadState(await overview(db,threads(),[],answers.done)))});
+// Only use a server-resolved workspace. Recheck account, access and turn
+// after hydration while the original per-thread claim is still held.
+function followUp(target,cur,prompt,device,response){
+ const id=target.id,previous=cur.turn;
+ if(test)return call(id,previous,prompt);
+ const owner={account:identity?.account,user:identity?.user,cwd:target.cwd};
+ const valid=()=>{
+  if(response?.destroyed||!devices.has(device)||!identity?.compatible||
+     owner.account!==identity.account||owner.user!==identity.user)return false;
+  const fresh=threads().find(t=>t.id===id);
+  if(!fresh||fresh.cwd!==owner.cwd)return false;
+  const latestTurn=db('thread_history_1',d=>latest(d,id));
+  if(!latestTurn.turn){
+   const parent=origin(id);
+   return !!parent&&parent.target===previous&&cur.status==='completed'&&threads().some(t=>t.id===parent.source);
+  }
+  return latestTurn.turn===previous&&latestTurn.status===cur.status;
+ };
+ return guardedFollowUp({call,id,previous,owner,valid,prompt});
+}
 const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
  async state(id){
   if(!await identify()||!storage||!identity?.compatible)return null;
@@ -175,7 +196,7 @@ const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
   if(cur.turn!==turn||cur.status==='inProgress')throw Error('stale');
   const target=threads().find(x=>x.id===id);if(!target)throw Error('missing thread');
   if(item.text.includes("【技能·")||item.text.includes("【插件·"))throw Error('direct mentions only');
-  return call(id,turn,{text:item.text,items:[],...settings(item),queued:true})
+  return followUp(target,cur,{text:item.text,items:[],...settings(item),queued:true},item.owner)
  }});
 const sync=coordination(record),notices=alerts(record);
 const desktopFirst=!test&&fs.existsSync(file('desktop-draft-sync.enabled'));
@@ -215,12 +236,12 @@ const streams=new Map();
 function receiptStamp(b,create){
  return hash(JSON.stringify([...(create?[b.project]:[b.id,b.turn]),b.text,b.files,b.model,b.effort,...(b.fast===true?['fast']:[])]));
 }
-function receipt(b){
+function receipt(b,device){
  const create=typeof b.id==='string'&&b.id.startsWith('new:');
  const old=record.prepare('SELECT stamp,result FROM sent WHERE id=?').get(b.request);
  if(!old||old.stamp!==receiptStamp(b,create))return {confirmed:false};
  const outcome=unresolved(old.result);
- if(outcome)return outcome;
+ if(outcome)return outcome.state==='notSent'?delivery.status(b.request,device):outcome;
  return create?JSON.parse(old.result):{turn:old.result};
 }
 async function route(q,b,reply,r){
@@ -270,7 +291,7 @@ async function route(q,b,reply,r){
  }
  if(q.url==='/receipt'){
   if(typeof b.request!=='string'||!/^[-a-f0-9]{36}$/.test(b.request)||!validMessage(b))return reply(400);
-  return reply(200,receipt(b));
+  return reply(200,receipt(b,device.id));
  }
  if(!test&&q.url==='/quota'){
   const {account,user}=identity;
@@ -674,10 +695,10 @@ async function route(q,b,reply,r){
   const clear=sentDraft(sync,b.id,b.text,b.draftRevision);
   const prompt={...settings(b),...await pack(device,b,target.cwd)};
   delivery.begin(b.request,stamp,device.id,false);
-  const sent=await call(b.id,b.turn,prompt);
+  const sent=await followUp(target,cur,prompt,device.id,r);
   // bridge.mjs returns this only before it calls sendFollowUpMessage.
-  if(sent.error==='target mismatch'){
-   delivery.notSent(b.request,device.id);
+  if(sent.blocked||sent.error==='target mismatch'){
+   delivery.notSent(b.request,device.id,sent.blocked||'changed');
    return reply(412);
   }
   if(!sent.turn)return reply(412);

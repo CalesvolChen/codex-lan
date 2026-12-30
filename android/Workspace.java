@@ -476,7 +476,7 @@ final class Workspace {
   if("notSent".equals(state)){
    a.prefs.edit().remove(key).remove("receipt"+id).apply();
    if(id.equals(a.thread))a.signal();
-   a.ui.withOrigin(null,()->new Prompt(a).setTitle("消息未发送").setMessage("电脑版会话未加载或已更新。草稿已保留，请打开并刷新会话后再发送。").setPositiveButton("知道了",null).show());
+   a.ui.withOrigin(null,()->new Prompt(a).setTitle("消息未发送").setMessage(Main.refusalMessage(r.optString("reason"))).setPositiveButton("知道了",null).show());
    return;
   }
   boolean ok="delivered".equals(state);

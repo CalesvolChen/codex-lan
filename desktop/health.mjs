@@ -38,6 +38,8 @@ export function unresolved(result){
 }
 export function deliveries(db){
  db.exec('CREATE TABLE IF NOT EXISTS delivery_owner(request TEXT PRIMARY KEY,device TEXT,creating INTEGER)');
+ db.exec('CREATE TABLE IF NOT EXISTS delivery_refusal(request TEXT PRIMARY KEY,reason TEXT)');
+ const reason=db.prepare('SELECT reason FROM delivery_refusal WHERE request=?');
  const add=db.prepare('INSERT INTO sent VALUES (?,?,NULL)');
  const own=db.prepare('INSERT INTO delivery_owner VALUES(?,?,?)');
  const lookup=db.prepare('SELECT result,creating FROM sent JOIN delivery_owner ON request=id WHERE request=? AND device=?');
@@ -48,14 +50,20 @@ export function deliveries(db){
    catch(e){db.exec('ROLLBACK');throw e}
   },
   // Empty result is a definitive refusal before dispatch. NULL stays indeterminate.
-  notSent(request,device){
-   db.prepare(`UPDATE sent SET result='' WHERE id=? AND result IS NULL AND EXISTS
+  notSent(request,device,why){
+   const updated=db.prepare(`UPDATE sent SET result='' WHERE id=? AND result IS NULL AND EXISTS
     (SELECT 1 FROM delivery_owner WHERE request=sent.id AND device=? AND creating=0)`).run(request,device);
+   if(updated.changes&&['unavailable','connection','access','changed'].includes(why))
+    db.prepare('INSERT INTO delivery_refusal VALUES(?,?)').run(request,why);
   },
   status(request,device){
    const row=lookup.get(request,device);
    if(!row)return {state:'unknown'};
    const outcome=unresolved(row.result);
+   if(outcome?.state==='notSent'){
+    const why=reason.get(request);
+    if(why)return {...outcome,reason:why.reason};
+   }
    if(outcome)return outcome;
    return {state:'delivered',...(row.creating?JSON.parse(row.result):{turn:row.result})};
   }
