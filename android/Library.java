@@ -232,7 +232,7 @@ final class Library {
  }
  static void pinnedProject(Main a,JSONObject project,List<JSONObject> items){
   String name=project.optString("project"),id=a.key(project);
-  Panel sheet=new Panel(a,name);
+  Panel sheet=new Panel(a,name);sheet.verticalOnly=true;
   TextView title=(TextView)sheet.header.getChildAt(1);a.one(title);
   title.setCompoundDrawablesRelativeWithIntrinsicBounds(a.ui.projectIcon(id.hashCode(),21),null,null,null);
   title.setCompoundDrawablePadding(a.dp(9));

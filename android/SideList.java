@@ -93,7 +93,7 @@ final class SideList extends TabSwipe {
   home.setBackground(a.ui.touch(0,18));
   home.setOnClickListener(v->{
    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-   if(a.tablet.split()){a.ws.libraryOptions();return;}
+   if(a.tablet.split()){a.ui.from(v,a.ws::libraryOptions);return;}
    close();a.save();a.ws.folder="";a.query="";a.returnY=0;a.home();
   });
   a.add(home,a.ui.glyph("queue",a.INK,20),22,24);a.space(home,12);

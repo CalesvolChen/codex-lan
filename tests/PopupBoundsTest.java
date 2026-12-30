@@ -8,6 +8,10 @@ public class PopupBoundsTest {
   assert more.x==786&&more.y==54;
   PopupBounds side=new PopupBounds(1164,740,80,330,120,370,368,460,8,6);
   assert side.x==126&&side.y==120;
+  PopupBounds pin=new PopupBounds(3200,1990,50,600,335,716,1012,1353,22,17,false);
+  assert pin.x==50&&pin.y==733&&pin.y+pin.height==1968;
+  PopupBounds low=new PopupBounds(1164,740,80,540,160,590,368,440,8,6,false);
+  assert low.x==80&&low.y+low.height==534;
   for(int w:new int[]{320,390,1164})for(int h:new int[]{280,480,800})
    for(int x=0;x<=w-44;x+=19)for(int y=0;y<=h-44;y+=13){
     PopupBounds p=new PopupBounds(w,h,x,y,x+44,y+44,292,400,8,6);

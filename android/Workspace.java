@@ -125,7 +125,7 @@ final class Workspace {
    ArrayList<String> actions=new ArrayList<>(Arrays.asList("任务详情与文件变更","搜索本会话","管理会话"));
    if(layout)actions.add("本轮详情栏");
    actions.add("设置");
-   String icons="tasks search edit"+(layout?" |columns tools":" |tools");
+   String icons="tasks> search edit>"+(layout?" |columns> tools>":" |tools>");
    a.studio.menu(a.title,icons,actions.toArray(new String[0]),i->{
     if(i==actions.size()-1){settings();return;}
     if(layout&&i==actions.size()-2){a.mobile.layout();return;}
@@ -136,9 +136,14 @@ final class Workspace {
       String id=a.thread;
       JSONObject item=row(id);
       if(item.optBoolean("archived")||!item.optString("folder").isEmpty())manage(item);
-      else api("/pin",obj("id",id),r->{
-       try{item.put("pin",r.getBoolean("pin"));manage(item);}catch(JSONException invalid){a.toast("无法读取置顶状态");}
-      },()->{if(id.equals(a.thread)&&a.resumed&&!locked)manage(item);});break;
+      else{
+       Runnable open=()->manage(item);
+       Runnable show=a.studio.sheet instanceof MenuWindow?((MenuWindow)a.studio.sheet).deferred(open):open;
+       api("/pin",obj("id",id),r->{
+        try{item.put("pin",r.getBoolean("pin"));}catch(JSONException invalid){a.toast("无法读取置顶状态");}
+        show.run();
+       },()->{if(id.equals(a.thread)&&a.resumed&&!locked)show.run();});
+      }break;
      }
     }
    });return;
@@ -146,7 +151,7 @@ final class Workspace {
   libraryOptions();
  }
  void libraryOptions(){
-  a.studio.menu("Codex LAN","select monitor tools",new String[]{"会话筛选","电脑与连接","设置"},i->{
+  a.studio.menu("Codex LAN","select> monitor> tools>",new String[]{"会话筛选","电脑与连接","设置"},i->{
    if(i==0)menu("会话筛选",new String[]{"全部会话","未读"},k->filter(k==0?"":"unread"));
    if(i==1)connection();
    if(i==2)settings();
@@ -186,26 +191,51 @@ final class Workspace {
   });
  }
  void settings(){
-  section("设置").add("monitor","电脑与连接",this::connection).add("image","外观与显示",this::display)
-   .add("chat","消息与同步",this::messages).add("|bell",Watch.warning(a)?"通知 · 需要检查":"通知",this::notifications)
-   .add("lock","隐私与安全",this::privacy).add("|tools","高级设置",this::advanced).show();
+  section("设置").add("monitor>","电脑与连接",this::connection).add("image>","外观与显示",this::display)
+   .add("chat>","消息与同步",this::messages).add("|bell>",Watch.warning(a)?"通知 · 需要检查":"通知",this::notifications)
+   .add("lock>","隐私与安全",this::privacy).add("|tools>","高级设置",this::advanced).show();
+ }
+ void segments(LinearLayout rows,String title,String[] names,int selected,java.util.function.IntConsumer apply){
+  TextView label=a.txt(title,14,Main.GREY,false);a.pad(label,10,8);rows.addView(label);
+  LinearLayout rail=a.box(false);rail.setBackground(a.bg(Main.LIGHT,13));a.pad(rail,3,3);rows.addView(rail);
+  for(int n=0;n<names.length;n++){
+   int i=n;boolean active=i==selected;
+   TextView option=a.button(names[i],0,Main.INK,()->{if(!active){a.studio.close();a.save();apply.accept(i);a.recreate();}});
+   option.setTextSize(13);option.setSelected(active);option.setMinHeight(a.dp(42));a.pad(option,0,4);
+   option.setBackground(a.ui.touch(active?Main.WHITE:0,10));a.fill(rail,option);
+  }
+  a.gap(rows,7);
  }
  void display(){
-  Studio.Menu m=section("外观与显示").add("image","主题",()->menu("主题",new String[]{"跟随系统","浅色","深色"},j->{a.save();put("theme",""+j);a.recreate();}))
-   .add("select","阅读样式",a.studio::type);
+  int theme="1".equals(get("theme"))?1:"2".equals(get("theme"))?2:0;
+  int[] scales={0,1,3,-1},leading={0,3,4,-1};
+  int style=Arrays.asList(0,1,3,-1).indexOf(a.studio.scale);
+  Studio.Menu m=section("外观与显示")
+   .control("image",rows->segments(rows,"主题",new String[]{"跟随系统","浅色","深色"},theme,j->put("theme",""+j)))
+   .control("select",rows->segments(rows,"阅读样式",new String[]{"标准","舒展","大字","紧凑"},style,
+     j->a.prefs.edit().putInt("scale",scales[j]).putInt("leading",leading[j]).apply()));
   if(a.tablet.tablet)m.add("keyboard","平板交互与快捷键",a.tablet::show);
-  if(a.timeline!=null&&a.mobile.wide())m.add("columns","宽屏布局",a.mobile::layout);
+  if(a.timeline!=null&&a.mobile.wide())m.add("columns>","宽屏布局",a.mobile::layout);
   m.show();
  }
+ void toggleRow(LinearLayout rows,String title,String key,boolean fallback,Runnable action){
+  Switch toggle=new Switch(a);
+  toggle.setText(title);toggle.setTextSize(15);toggle.setTextColor(Main.INK);toggle.setMinHeight(a.dp(50));
+  toggle.setChecked(a.prefs.getBoolean(key,fallback));a.pad(toggle,10,4);
+  toggle.setOnClickListener(v->a.ui.from(v,()->{
+   action.run();toggle.setChecked(a.prefs.getBoolean(key,fallback));
+  }));
+  a.add(rows,toggle,-1,-2);
+ }
  void messages(){
-  Studio.Menu m=section("消息与同步").add("send","执行中发送消息 · "+followUp().label,this::followUpSettings)
-   .add("mic",voiceLabel("听写","dictationAction"),()->voice("dictationAction"));
-  if(a.tablet.tablet)m.add("keyboard",voiceLabel("键盘听写","keyboardVoice"),()->voice("keyboardVoice"));
-  boolean read=a.prefs.getBoolean("readSync",true);
-  m.add("|edit","输入框文字同步 · "+(a.prefs.getBoolean("draftSync",false)?"开":"关"),a.handoff::toggle)
-   .add("clock","自动同步阅读位置 · "+(read?"开":"关"),()->{
+  Studio.Menu m=section("消息与同步").add("send>","执行中发送消息 · "+followUp().label,this::followUpSettings)
+   .add("mic>",voiceLabel("听写","dictationAction"),()->voice("dictationAction"));
+  if(a.tablet.tablet)m.add("keyboard>",voiceLabel("键盘听写","keyboardVoice"),()->voice("keyboardVoice"));
+  m.control("|edit",rows->toggleRow(rows,"输入框文字同步","draftSync",false,a.handoff::toggle))
+   .control("clock",rows->toggleRow(rows,"自动同步阅读位置","readSync",true,()->{
+    boolean read=a.prefs.getBoolean("readSync",true);
     a.prefs.edit().putBoolean("readSync",!read).apply();a.toast(read?"已停止自动同步阅读位置":"再次打开会话时自动接续");
-   });
+   }));
   if(a.prefs.getAll().keySet().stream().anyMatch(k->k.startsWith("check:")))m.add("clock","待核实消息",this::pendingList);
   m.show();
  }

@@ -10,6 +10,7 @@ final class Panel extends Dialog {
  final Main a;
  final LinearLayout box,top,header;
  final ImageView close;
+ boolean verticalOnly;
  Panel(Main a,String title){
   super(a);this.a=a;requestWindowFeature(Window.FEATURE_NO_TITLE);
   box=a.box(true);box.setBackground(a.bg(WHITE,28));a.pad(box,12,10);

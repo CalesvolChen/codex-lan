@@ -17,8 +17,10 @@ final class Ui {
  Rect origin;
  void from(View source,Runnable action){
   Rect rect=new Rect();
-  if(!source.getLocalVisibleRect(rect)){action.run();return;}
-  int[] xy=new int[2];source.getLocationOnScreen(xy);rect.offset(xy[0],xy[1]);
+  // A single-line TextView can scroll its text internally. Its local visible
+  // rect includes that scroll offset, while the button stays in the same place.
+  if(!source.getGlobalVisibleRect(rect)){action.run();return;}
+  int[] xy=new int[2];source.getRootView().getLocationOnScreen(xy);rect.offset(xy[0],xy[1]);
   withOrigin(rect,action);
  }
  void withOrigin(Rect rect,Runnable action){

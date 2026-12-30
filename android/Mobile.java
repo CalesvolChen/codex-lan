@@ -247,7 +247,7 @@ final class Mobile {
  }
  void commands(){
   boolean fresh=a.thread.startsWith("new:");
-  a.studio.menu("快捷指令","tools tasks |more",new String[]{"/skills    本机技能","/plan    计划与默认模式","高级指令"},i->{
+  a.studio.menu("快捷指令","tools tasks |more>",new String[]{"/skills    本机技能","/plan    计划与默认模式","高级指令"},i->{
    if(i==0)catalog(true);
    else if(i==1){if(fresh)w.insert("请先制定详细计划，列出步骤、风险和验收标准，等我确认后再执行。\n");else modes();}
    else {

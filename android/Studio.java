@@ -257,7 +257,7 @@ final class Studio {
   boolean fresh=a.thread.startsWith("new:");
   Menu items=new Menu(this,"工具");
   if(!fresh)items.add("folder","引用项目文件",a.files::find).add("file","会话文件",a.mobile::files);
-  items.add("clock","草稿历史",a.handoff::menu).add("tools","快捷指令",a.mobile::commands);
+  items.add("clock","草稿历史",a.handoff::menu).add("tools>","快捷指令",a.mobile::commands);
   if(a.files.shared!=null)items.add("share","接收的分享",a.files::applyShare);
   items.show();
  }
@@ -266,14 +266,15 @@ final class Studio {
   final String title;
   final ArrayList<String> labels=new ArrayList<>(),icons=new ArrayList<>();
   final ArrayList<Runnable> actions=new ArrayList<>();
+  final java.util.Map<Integer,java.util.function.Consumer<LinearLayout>> controls=new java.util.HashMap<>();
+  Menu control(String key,java.util.function.Consumer<LinearLayout> draw){
+   controls.put(labels.size(),draw);return add(key,"",()->{});
+  }
   Menu(Studio studio,String title){this.studio=studio;this.title=title;}
   Menu add(String icon,String label,Runnable action){
    icons.add(icon);labels.add(label);actions.add(action);return this;
   }
-  void show(){studio.menu(title,String.join(" ",icons),labels.toArray(new String[0]),i->actions.get(i).run());}
- }
- void type(){
-  menu("阅读设置",new String[]{"标准","舒展","大字","紧凑"},i->{a.save();a.prefs.edit().putInt("scale",new int[]{0,1,3,-1}[i]).putInt("leading",new int[]{0,3,4,-1}[i]).apply();a.recreate();});
+  void show(){ActionSheet.open(studio,title,labels.toArray(new String[0]),i->actions.get(i).run(),String.join(" ",icons),null,this);}
  }
  void actions(String s,boolean user,long pos){
   ActionSheet.open(this,"消息",new String[]{"复制原文","复制纯文本","选择文本","引用",user?"编辑为新消息":"以新指令请求重答","分享文本","高级操作"},i->{
@@ -282,7 +283,7 @@ final class Studio {
    if(i==3){quote(s);a.editor.requestFocus();a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(a.editor,1);}
    if(i==4)w.insert(user?s:"请重新回答以下内容所对应的问题：\n"+s.substring(0,Math.min(3000,s.length())));
    if(i==5)a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,s),"分享"));
-  },"copy file select quote edit share |more",new String[]{"复制","纯文本","选择","引用"});
+  },"copy file select quote edit share |more>",new String[]{"复制","纯文本","选择","引用"});
  }
  void more(JSONObject m,int offset){
   w.api("/text",obj("id",a.thread,"pos",m.optLong("pos"),"offset",offset),r->a.files.document("消息续页",r.optString("text"),false,r.optInt("total")>offset+65000?()->more(m,offset+65000):null));

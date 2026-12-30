@@ -10,6 +10,9 @@ import static lan.codex.mobile.Main.*;
 
 final class ActionSheet {
  static void position(Main a,Window window,View box,android.graphics.Rect origin,float ratio,boolean tall,int maxWidth){
+  position(a,window,box,origin,ratio,tall,maxWidth,true);
+ }
+ static void position(Main a,Window window,View box,android.graphics.Rect origin,float ratio,boolean tall,int maxWidth,boolean allowSide){
   android.graphics.Rect frame=new android.graphics.Rect();a.frame.getWindowVisibleDisplayFrame(frame);
   int pad=a.dp(8),gap=a.dp(6);
   int width=Math.max(1,Math.min(frame.width()-2*pad,a.dp(Math.min(maxWidth,maxWidth<=380?292:368))));
@@ -17,7 +20,7 @@ final class ActionSheet {
   box.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
     View.MeasureSpec.makeMeasureSpec(limit,tall?View.MeasureSpec.EXACTLY:View.MeasureSpec.AT_MOST));
   PopupBounds bounds=new PopupBounds(frame.width(),frame.height(),origin.left-frame.left,origin.top-frame.top,
-    origin.right-frame.left,origin.bottom-frame.top,width,box.getMeasuredHeight(),pad,gap);
+    origin.right-frame.left,origin.bottom-frame.top,width,box.getMeasuredHeight(),pad,gap,allowSide);
   window.setGravity(Gravity.TOP|Gravity.LEFT);
   WindowManager.LayoutParams p=window.getAttributes();
   p.x=bounds.x;p.y=bounds.y;p.width=width;p.height=bounds.height;window.setAttributes(p);
@@ -26,20 +29,23 @@ final class ActionSheet {
   open(s,title,names,pick,icons,null);
  }
  static void open(Studio s,String title,String[] names,Consumer<Integer> pick,String icons,String[] shortcuts){
+  open(s,title,names,pick,icons,shortcuts,null);
+ }
+ static void open(Studio s,String title,String[] names,Consumer<Integer> pick,String icons,String[] shortcuts,Studio.Menu spec){
   Main a=s.a;Ui ui=a.ui;
   if(a.isFinishing()||a.isDestroyed()||s.w.locked)return;
-  s.close();a.hide();Dialog d=s.sheet=new Dialog(a);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-  LinearLayout box=a.box(true);box.setBackground(a.bg(WHITE,26));a.pad(box,12,9);
-  LinearLayout top=a.box(true);top.setGravity(Gravity.CENTER_HORIZONTAL);
-  if(ui.origin==null&&!a.tablet.desktop()){View grip=new View(a);grip.setBackground(a.bg(ui.mix(WHITE,INK,.21f),3));a.add(top,grip,36,4);}
-  a.gap(top,6);
-  LinearLayout head=a.box(false);head.setPadding(a.dp(11),0,0,0);
-  TextView label=ui.heading(title,18);label.setMaxLines(3);label.setEllipsize(android.text.TextUtils.TruncateAt.END);a.pad(label,0,10);a.fill(head,label);
-  if(ui.origin==null){a.space(head,10);a.add(head,ui.action("clear","关闭",20,GREY,d::dismiss),44,44);}
-  else a.space(head,11);
-  a.add(top,head,-1,-2);a.add(box,top,-1,-2);
-  a.gap(box,5);
-  ScrollView sc=new ScrollView(a);sc.setVerticalScrollBarEnabled(false);LinearLayout rows=s.choices=a.box(true);sc.addView(rows);box.addView(sc,new LinearLayout.LayoutParams(-1,-2));
+  MenuWindow current=s.sheet instanceof MenuWindow?(MenuWindow)s.sheet:null;
+  boolean nested=current!=null&&current.picking!=null;
+  if(!nested){s.close();a.hide();}
+  MenuWindow d=nested?current:new MenuWindow(s);s.sheet=d;
+  LinearLayout box=a.box(true);box.setBackground(a.bg(ui.panel,20));a.pad(box,8,7);
+  LinearLayout head=a.box(false);a.add(box,head,-1,-2);
+  ImageView back=ui.action("back","返回上一级",19,INK,d::back);
+  back.setVisibility(View.GONE);a.add(head,back,40,44);
+  TextView label=ui.heading(title,16);a.one(label);a.pad(label,12,10);a.fill(head,label);
+  ScrollView sc=new ScrollView(a);sc.setVerticalScrollBarEnabled(false);
+  LinearLayout rows=a.box(true);sc.addView(rows);a.add(box,sc,-1,-2);
+  MenuWindow.Page page=new MenuWindow.Page(box,rows,back);
   String[] keys=icons.isEmpty()?new String[0]:icons.split(" ");
   int first=0;
   if(shortcuts!=null){
@@ -58,6 +64,11 @@ final class ActionSheet {
    int i=n;String name=names[n],key=i<keys.length?keys[i]:"";
    boolean split=key.startsWith("|");if(split)key=key.substring(1);
    if(split){a.gap(rows,7);a.line(rows);a.gap(rows,7);}
+   if(spec!=null&&spec.controls.containsKey(i)){
+    spec.controls.get(i).accept(rows);continue;
+   }
+   boolean branch=key.endsWith(">");
+   if(branch)key=key.substring(0,key.length()-1);
    boolean destructive=name.startsWith("停止当前")||name.startsWith("移入")||name.startsWith("清除");
    int color=destructive?ui.danger:INK;
    TextView t=a.txt(name,16,color,false);
@@ -69,17 +80,20 @@ final class ActionSheet {
     rich.setSpan(new android.text.style.RelativeSizeSpan(.84f),splitAt,name.length(),33);
     t.setText(rich);t.setLineSpacing(a.dp(4),1.04f);
    }
-   t.setMinHeight(a.dp(52));a.pad(t,12,12);t.setGravity(Gravity.CENTER_VERTICAL);t.setMaxLines(5);
+   t.setMinHeight(a.dp(48));a.pad(t,11,9);t.setGravity(Gravity.CENTER_VERTICAL);t.setMaxLines(5);
    t.setEllipsize(android.text.TextUtils.TruncateAt.END);t.setBackground(ui.touch(0,14));
    if(key.startsWith("project:")){
     t.setCompoundDrawablesRelativeWithIntrinsicBounds(ui.projectIcon(Integer.parseInt(key.substring(8)),20),null,null,null);
-    t.setCompoundDrawablePadding(a.dp(16));
-   }else if(!key.isEmpty())ui.lead(t,key,destructive?color:key.equals("folder")?a.BLUE:INK,20,16);
-   t.setOnClickListener(v->ui.from(v,()->{v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);d.dismiss();pick.accept(i);}));
+    t.setCompoundDrawablePadding(a.dp(10));
+   }else if(!key.isEmpty())ui.lead(t,key,destructive?color:key.equals("folder")?a.BLUE:INK,19,10);
+   if(branch)t.setCompoundDrawablesRelativeWithIntrinsicBounds(t.getCompoundDrawablesRelative()[0],null,ui.icon("right",GREY,15),null);
+   t.setOnClickListener(v->{
+    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    d.pick(page,v,()->pick.accept(i));
+   });
    a.add(rows,t,-1,-2);
   }
-  a.gap(rows,12);
-  present(a,d,box,top,.81f,false,true);
+  d.push(page);
  }
  static void present(Main a,Dialog d,LinearLayout box,View top,float ratio,boolean tall,boolean outside){
   present(a,d,box,top,ratio,tall,outside,520,.28f);
@@ -92,7 +106,7 @@ final class ActionSheet {
    window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
    window.setDimAmount(.08f);window.setWindowAnimations(0);d.setCanceledOnTouchOutside(outside);
    android.graphics.Rect origin=ui.origin;
-   Runnable position=()->position(a,window,box,origin,ratio,tall,maxWidth);
+   Runnable position=()->position(a,window,box,origin,ratio,tall,maxWidth,!(d instanceof Panel&&((Panel)d).verticalOnly));
    position.run();d.show();ui.intro(box,0,window.getAttributes().y==0?0:4);
    // Keep the popover attached when the keyboard opens or closes.
    android.view.ViewTreeObserver.OnGlobalLayoutListener listener=new android.view.ViewTreeObserver.OnGlobalLayoutListener(){

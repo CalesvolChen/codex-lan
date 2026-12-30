@@ -137,8 +137,31 @@ if args.menus:
         verify(["引用项目文件", "会话文件", "草稿历史", "快捷指令"], ["更多工具", "草稿接续"])
         tap("快捷指令")
         verify(["/skills", "/plan", "高级指令"], ["项目模型偏好", "宽屏布局"])
+        tap("高级指令")
+        verify(["/plugins"], [])
+        back()
+        back()
         back()
     else:
+        # A pinned project may be absent, or the strip can start with chats.
+        home = hierarchy()
+        pins = [n for n in home if n["text"] == "置顶"]
+        if pins:
+            left, _, _, bottom = box(pins[0])
+            chips = [n for n in home if n["class"] == "android.widget.TextView" and
+                     n["clickable"] == "true" and n["text"] and not n["content-desc"] and
+                     left <= box(n)[0] < left + 40 and bottom <= box(n)[1] <= bottom + 24]
+            if len(chips) == 1:
+                x, y, r, b = box(chips[0])
+                foreground()
+                adb("shell", "input", "tap", str((x+r)//2), str((y+b)//2))
+                time.sleep(.5)
+                project = hierarchy()
+                require(any(n["text"] == "新对话" for n in project), "Project menu missing")
+                px, py, pr, pb = box(project[0])
+                require(px <= x + 24 and pr >= r and (py >= b or pb <= y), "Detached project menu")
+                back()
+
         def settings():
             tap("更多" if args.layout == "tablet" else "更多操作")
             verify(["会话筛选", "电脑与连接", "设置"], ["通知记录", "任务中心", "批量管理"])
@@ -150,9 +173,11 @@ if args.menus:
         tap("消息与同步")
         verify(["执行中发送消息", "输入框文字同步", "自动同步阅读位置", "听写"], ["分享当前阅读位置"])
         back()
-        settings()
         tap("外观与显示")
-        verify(["主题", "阅读样式"] + (["平板交互与快捷键"] if args.layout == "tablet" else []), [])
+        verify(["主题", "阅读样式", "跟随系统", "浅色", "深色", "标准", "舒展", "大字", "紧凑"] +
+               (["平板交互与快捷键", "消息与同步", "会话筛选"] if args.layout == "tablet" else []), [])
+        back()
+        back()
         back()
     print("PASS", args.layout, "chat menus" if args.chat else "home, settings, sync, appearance")
 
