@@ -13,18 +13,13 @@ import static lan.codex.mobile.Main.*;
 final class Ui {
  final Main a;
  int line,soft,panel,hint,danger;
- // Keep the screen position even when a menu row dismisses its own dialog.
- Rect origin;
+ PopupAnchor origin;
  void from(View source,Runnable action){
-  Rect rect=new Rect();
-  // A single-line TextView can scroll its text internally. Its local visible
-  // rect includes that scroll offset, while the button stays in the same place.
-  if(!source.getGlobalVisibleRect(rect)){action.run();return;}
-  int[] xy=new int[2];source.getRootView().getLocationOnScreen(xy);rect.offset(xy[0],xy[1]);
-  withOrigin(rect,action);
+  PopupAnchor anchor=new PopupAnchor(a,source);
+  withOrigin(anchor.rect.isEmpty()?null:anchor,action);
  }
- void withOrigin(Rect rect,Runnable action){
-  Rect previous=origin;origin=rect;
+ void withOrigin(PopupAnchor anchor,Runnable action){
+  PopupAnchor previous=origin;origin=anchor;
   try{action.run();}finally{origin=previous;}
  }
  Ui(Main a){this.a=a;}

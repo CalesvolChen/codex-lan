@@ -20,12 +20,9 @@ final class AttachMenu {
   Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setDimAmount(.08f);
   if(!a.ws.get("lock").isEmpty())w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   w.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);w.setWindowAnimations(0);
-  int[] pos=new int[2];anchor.getLocationOnScreen(pos);
-  Rect frame=new Rect();anchor.getWindowVisibleDisplayFrame(frame);
-  w.setGravity(Gravity.TOP|Gravity.LEFT);WindowManager.LayoutParams lp=w.getAttributes();
-  lp.x=Math.max(0,pos[0]-frame.left);lp.y=Math.max(0,pos[1]-frame.top-a.dp(191));w.setAttributes(lp);
-  w.setLayout(Math.min(a.dp(205),frame.width()-a.dp(24)), -2);
-  d.reveal(box,new Rect(pos[0],pos[1],pos[0]+anchor.getWidth(),pos[1]+anchor.getHeight()));
+  PopupAnchor target=new PopupAnchor(a,anchor);
+  Runnable place=()->ActionSheet.position(a,w,box,target,.91f,false,205,false);
+  place.run();d.reveal(box,target.rect);target.follow(a,box,place);
  }
 
 }

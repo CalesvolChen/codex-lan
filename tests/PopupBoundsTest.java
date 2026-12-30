@@ -2,6 +2,17 @@ package lan.codex.mobile;
 
 public class PopupBoundsTest {
  public static void main(String[] args){
+  // The keyboard recedes while the button stays near the visible bottom.
+  for(int width:new int[]{205,256,292,368}){
+   int previous=-1;
+   for(int h=410;h<=844;h+=7){
+    int top=h-62;
+    PopupBounds p=new PopupBounds(390,h,292,top,336,top+44,width,360,8,6,false);
+    assert p.y+p.height==top-6;
+    assert p.y>=previous&&p.x>=8&&p.x+width<=382;
+    previous=p.y;
+   }
+  }
   PopupBounds stop=new PopupBounds(390,800,330,730,370,770,292,200,8,6);
   assert stop.x+292==370&&stop.y+stop.height==724;
   PopupBounds more=new PopupBounds(1164,740,1110,4,1154,48,368,460,8,6);

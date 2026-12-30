@@ -8,7 +8,7 @@ import static lan.codex.mobile.Main.*;
 
 final class ModelPanel {
  final Main a;
- final android.graphics.Rect origin;
+ final PopupAnchor origin;
  LinearLayout content;
  final Ui ui;
  final android.app.Dialog panel;

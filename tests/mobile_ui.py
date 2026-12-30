@@ -15,6 +15,7 @@ parser.add_argument("--swipe", action="store_true", help="Swipe across the tab s
 parser.add_argument("--chat", action="store_true", help="Check the open chat editor and question directory without sending")
 parser.add_argument("--menus", action="store_true", help="Check simplified menus without changing settings")
 parser.add_argument("--sections", type=int, default=0, help="Collapse N expanded sections from the top and restore")
+parser.add_argument("--popups", action="store_true", help="Check keyboard and button alignment in an open chat")
 args = parser.parse_args()
 
 
@@ -85,6 +86,59 @@ def inspect():
 
 
 require(adb("shell", "getprop", "ro.product.model").strip() == args.model, "Wrong model")
+if args.popups:
+    require(args.layout == "phone", "Use a portrait phone with a soft keyboard")
+
+    def control(nodes, name):
+        hits = [n for n in nodes if (n["class"] == "android.widget.EditText" if name == "editor"
+                else n["content-desc"].split("，")[0] == name)]
+        require(len(hits) == 1, "Missing or ambiguous " + name)
+        return box(hits[0])
+
+    def press(bounds):
+        x, y, r, b = bounds
+        foreground()
+        adb("shell", "input", "tap", str((x+r)//2), str((y+b)//2))
+        time.sleep(.65)
+
+    for name in ("工具", "听写", "模型与推理强度", "添加附件"):
+        before = hierarchy()
+        button = control(before, name)
+        press(control(before, "editor"))
+        raised = control(hierarchy(), name)
+        require(button[1]-raised[1] > button[3]-button[1], "Soft keyboard did not open")
+        press(raised)
+        popup = hierarchy()
+        if name == "工具":
+            columns = [box(n) for n in popup if n["class"] == "android.widget.FrameLayout"
+                       and n["clickable"] == "true" and box(n) != box(popup[0])]
+            require(len(columns) == 1, "Expected tools column")
+            panel = columns[0]
+        else:
+            panel = box(popup[0])
+        if name == "模型与推理强度":
+            for label in ("展开模型列表", "收起模型列表"):
+                toggle = [n for n in popup if n["content-desc"].endswith(label)]
+                require(len(toggle) == 1, "Missing model toggle")
+                press(box(toggle[0]))
+                popup = hierarchy()
+                require(abs(box(popup[0])[3]-panel[3]) <= 4, "Model panel moved off anchor")
+        foreground()
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(.5)
+        after = control(hierarchy(), name)
+        # Attachments may keep the keyboard open. Check the actual resting position.
+        target = after if name == "添加附件" else button
+        gap = target[1]-panel[3]
+        require(-4 <= gap < (button[3]-button[1])//2, f"Detached {name} panel={panel} target={target}")
+        require(panel[0] < target[2] and panel[2] > target[0], "Horizontal anchor mismatch")
+        if after == raised:
+            foreground()
+            adb("shell", "input", "keyevent", "4")
+            time.sleep(.5)
+        print("PASS", name, "gap", gap)
+    raise SystemExit(0)
+
 if args.menus:
     def tap(name):
         hits = [n for n in hierarchy() if name in (n["content-desc"], n["text"])]

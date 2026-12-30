@@ -8,7 +8,7 @@ import static lan.codex.mobile.Main.*;
 
 final class QuotaPanel {
  final Main a;
- android.graphics.Rect origin;
+ PopupAnchor origin;
  final Panel panel;
  final LinearLayout body;
  final ImageView refresh;

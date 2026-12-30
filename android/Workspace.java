@@ -28,7 +28,7 @@ final class Workspace {
   api(route,b,ok,()->{});
  }
  void api(String route,JSONObject b,Consumer<JSONObject> ok,Runnable discarded){
-  Link l=a.link;int rev=a.version;Rect origin=a.ui.origin;
+  Link l=a.link;int rev=a.version;PopupAnchor origin=a.ui.origin;
   a.io.execute(()->{try{
    JSONObject r=l.post(route,b);
    a.h.post(()->{if(rev==a.version&&a.resumed&&!locked)a.ui.withOrigin(origin,()->ok.accept(r));else discarded.run();});

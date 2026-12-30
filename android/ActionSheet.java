@@ -9,11 +9,11 @@ import java.util.function.Consumer;
 import static lan.codex.mobile.Main.*;
 
 final class ActionSheet {
- static void position(Main a,Window window,View box,android.graphics.Rect origin,float ratio,boolean tall,int maxWidth){
-  position(a,window,box,origin,ratio,tall,maxWidth,true);
+ static void position(Main a,Window window,View box,PopupAnchor target,float ratio,boolean tall,int maxWidth){
+  position(a,window,box,target,ratio,tall,maxWidth,true);
  }
- static void position(Main a,Window window,View box,android.graphics.Rect origin,float ratio,boolean tall,int maxWidth,boolean allowSide){
-  android.graphics.Rect frame=new android.graphics.Rect();a.frame.getWindowVisibleDisplayFrame(frame);
+ static void position(Main a,Window window,View box,PopupAnchor target,float ratio,boolean tall,int maxWidth,boolean allowSide){
+  android.graphics.Rect frame=new android.graphics.Rect();android.graphics.Rect origin=target.read(a);target.frame(a,frame);
   int pad=a.dp(8),gap=a.dp(6);
   int width=Math.max(1,Math.min(frame.width()-2*pad,a.dp(Math.min(maxWidth,maxWidth<=380?292:368))));
   int limit=Math.max(1,(int)(frame.height()*ratio));
@@ -105,26 +105,12 @@ final class ActionSheet {
   if(ui.origin!=null){
    window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
    window.setDimAmount(.08f);window.setWindowAnimations(0);d.setCanceledOnTouchOutside(outside);
-   android.graphics.Rect origin=ui.origin;
-   Runnable position=()->position(a,window,box,origin,ratio,tall,maxWidth,!(d instanceof Panel&&((Panel)d).verticalOnly));
+   PopupAnchor target=ui.origin;
+   Runnable position=()->position(a,window,box,target,ratio,tall,maxWidth,!(d instanceof Panel&&((Panel)d).verticalOnly));
    position.run();
-   if(d instanceof PopupDialog)((PopupDialog)d).reveal(box,origin);
+   if(d instanceof PopupDialog)((PopupDialog)d).reveal(box,target.rect);
    else d.show();
-   // Keep the popover attached when the keyboard opens or closes.
-   android.view.ViewTreeObserver.OnGlobalLayoutListener listener=new android.view.ViewTreeObserver.OnGlobalLayoutListener(){
-    final android.graphics.Rect last=new android.graphics.Rect(),now=new android.graphics.Rect();
-    public void onGlobalLayout(){
-     a.frame.getWindowVisibleDisplayFrame(now);
-     if(!now.equals(last)){last.set(now);position.run();}
-    }
-   };
-   a.frame.getViewTreeObserver().addOnGlobalLayoutListener(listener);
-   box.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
-    public void onViewAttachedToWindow(View v){}
-    public void onViewDetachedFromWindow(View v){
-     a.frame.getViewTreeObserver().removeOnGlobalLayoutListener(listener);
-    }
-   });
+   target.follow(a,box,position);
    return;
   }
   boolean centered=a.tablet.desktop();

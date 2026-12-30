@@ -10,6 +10,7 @@ import static lan.codex.mobile.Main.*;
 
 // One modal window owns the entire path. Pages retain their scroll views on back.
 final class MenuWindow extends PopupDialog {
+ final PopupAnchor target;
  final Studio studio;
  final Main a;
  final Rect anchor;
@@ -36,7 +37,7 @@ final class MenuWindow extends PopupDialog {
   }
  }
  MenuWindow(Studio s){
-  super(s.a);studio=s;a=s.a;anchor=a.ui.origin==null?null:new Rect(a.ui.origin);
+  super(s.a);studio=s;a=s.a;target=a.ui.origin;anchor=target==null?null:target.read(a);
   requestWindowFeature(Window.FEATURE_NO_TITLE);
   surface=new FrameLayout(a);surface.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
   surface.setOnClickListener(v->cancel());setContentView(surface);
@@ -124,12 +125,17 @@ final class MenuWindow extends PopupDialog {
  void push(Page page){
   if(path.size()>=3){a.toast("请先返回上一级");return;}
   path.add(page);render(1);
-  if(!isShowing())reveal(columns.get(0),anchor);
+  if(!isShowing()){
+   reveal(columns.get(0),anchor);
+   if(target!=null)target.follow(a,surface,()->{if(isShowing()&&!closing()&&!path.isEmpty())render(0);});
+  }
  }
  void render(int motion){
   if(resize!=null)resize.cancel();
 
-  Rect frame=new Rect();a.frame.getWindowVisibleDisplayFrame(frame);
+  Rect frame=new Rect();
+  if(target==null)a.frame.getWindowVisibleDisplayFrame(frame);
+  else{target.read(a);target.frame(a,frame);}
   int w=frame.width(),h=frame.height(),pad=a.dp(8),gap=a.dp(6);
   if(wide()&&surface.getHeight()>0)h=Math.min(h,surface.getHeight());
   int small=Math.max(1,Math.min(w-2*pad,a.dp(256)));

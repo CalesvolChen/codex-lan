@@ -24,6 +24,7 @@ final class Composer {
  void voiceStatus(){if(voice!=null)voice.update();}
  final ArrayList<Part> files=new ArrayList<>();
  final LinearLayout row,surface;
+ final PopupAnchor.Motion motion;
  String asked="",prediction="";
  static final int PHOTO=41,FILE=42;
  static class Part {
@@ -35,6 +36,7 @@ final class Composer {
  }
  Composer(Main a,LinearLayout surface,LinearLayout dock){
   this.a=a;this.surface=surface;id=a.thread;
+  motion=new PopupAnchor.Motion(a,surface);
   HorizontalScrollView strip=new HorizontalScrollView(a);
   row=a.box(false);strip.addView(row);
   if(a.tablet.tablet)surface.addView(strip,-1,-2);else a.root.addView(strip);
