@@ -1,3 +1,14 @@
+import {assistantText} from './workspace.mjs';
+
+function previewBody(text){
+ // Unwrap before shortening: the message may start beyond the preview limit.
+ const body=assistantText(text).trim();
+ if(!/^<heartbeat(?:\s|>)/.test(body))return body;
+ // Legacy attribute envelopes and heartbeat replies followed by an inbox action.
+ const message=body.match(/^<heartbeat\b[^>]*>[\s\S]*?<message>([\s\S]*?)<\/message>\s*<\/heartbeat>$/);
+ return message?.[1].trim().replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/,'$1').trim()||'自动检查已完成';
+}
+
 // Only query the final assistant message for the latest turn. No model call.
 export function taskPreviews(db,threads,now=Date.now()){
  const candidates=threads.filter(t=>{
@@ -11,8 +22,10 @@ export function taskPreviews(db,threads,now=Date.now()){
    for(const t of candidates){
     const row=query.get(t.id,t.turn);
     if(!row)continue;
-    const text=JSON.parse(row.item_json).text;
-    if(typeof text==='string')t.resultPreview=text.slice(0,600).replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/[*#`]+/g,'').replace(/\s+/g,' ').trim().slice(0,100);
+    const raw=JSON.parse(row.item_json).text;
+    if(typeof raw!=='string')continue;
+    const text=previewBody(raw);
+    t.resultPreview=text.slice(0,600).replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/[*#`]+/g,'').replace(/\s+/g,' ').trim().slice(0,100);
    }
   });
  }catch{/* Old desktop schemas can still return status and time. */}
