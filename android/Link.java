@@ -80,7 +80,7 @@ final class Link {
   this.base=host;this.pin=pin;
  }
  JSONObject post(String path,JSONObject body)throws Exception{
-  if(!"/media".equals(path))return Handover.run(path,LanRoutes.network,()->{
+  if(!"/media".equals(path))return Handover.run(path,body.has("op")||body.has("base"),LanRoutes.network,()->{
    long epoch=LanRoutes.generation;
    JSONObject response=request(path,body,null);
    Main a=Watch.front;

@@ -38,6 +38,7 @@ final class Studio {
   if(title.length()>82)title=title.substring(0,81)+"…";
   return stepName(kind)+"   ·   "+("completed".equals(status)?"已完成":"failed".equals(status)?"失败":"inProgress".equals(status)?"执行中":status)+"\n"+title;
  }
+ SessionModel selection;
  TextView model,progress,quote,receipt;
  String reference="",needle="";
  
@@ -55,7 +56,7 @@ final class Studio {
  void close(){if(sheet!=null)sheet.dismiss();sheet=null;}
  void detach(){
   a.h.removeCallbacks(hideReceipt);if(receipt!=null)receipt.animate().cancel();
-  stopClock();close();model=progress=quote=receipt=null;reference="";needle="";
+  stopClock();close();selection=null;model=progress=quote=receipt=null;reference="";needle="";
  }
  void release(){close();}
  void menu(String title,String[] names,Consumer<Integer> pick){ActionSheet.open(this,title,names,pick,"");}
@@ -101,17 +102,28 @@ final class Studio {
   quote.setCompoundDrawablePadding(a.dp(8));
   quote.setVisibility(View.GONE);a.root.addView(quote,a.ui.inset(42,14,2));
   receipt=a.txt("",12,a.GREY,false);receipt.setGravity(Gravity.CENTER);receipt.setVisibility(View.GONE);a.add(a.root,receipt,-1,26);
+  selection=new SessionModel(a,model);
   updateModel(w.row(a.thread));
   if(a.thread.startsWith("new:"))w.api("/info",obj(),r->{w.rememberModel(r);updateModel(w.row(a.thread));});
  }
  String modelLabel="";
  void updateModel(JSONObject data){
-  if(model==null)return;String slug=w.get("model"+a.thread),effort=w.get("effort"+a.thread);
+  if(model==null)return;
+  boolean draft=a.thread.startsWith("new:");
+  if(!draft&&selection!=null){
+   data=selection.display();
+   if(data==null){
+    modelLabel="";model.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,null,null);
+    model.setText(selection.status);model.setContentDescription("模型与推理强度，"+selection.status);
+    model.setTooltipText(selection.status);return;
+   }
+  }
+  String slug=draft?w.get("model"+a.thread):"",effort=draft?w.get("effort"+a.thread):"";
   if(slug.isEmpty()){slug=data.isNull("model")?"":data.optString("model");effort=data.isNull("effort")?"":data.optString("effort");}
   if(slug.isEmpty()){slug=w.get("baseModel");effort=w.get("baseEffort");}
   String shortLabel=slug.isEmpty()?"选择模型":ModelPanel.title(slug);model.setMaxWidth(a.dp(a.tablet.tablet?220:158));
   String label=shortLabel+(effort.isEmpty()?"":" · "+ModelPanel.strength(effort));
-  boolean fast="1".equals(w.get("fast"+a.thread));
+  boolean fast=draft?"1".equals(w.get("fast"+a.thread)):data.optBoolean("fast");
   if(fast)label+=" · 快速";
   modelLabel=slug.isEmpty()?"":label;
   model.setCompoundDrawablesRelativeWithIntrinsicBounds(fast?a.ui.icon("bolt",a.BLUE,15):null,null,
@@ -212,9 +224,29 @@ final class Studio {
   final String request=UUID.randomUUID().toString();
   Composer composer=a.composer;composer.queueing=true;composer.state();
   Runnable done=()->{composer.queueing=false;composer.state();};
-  w.api("/queue",obj("id",id,"mine",a.restricted),d->w.api("/queue",obj("id",id,"turn",turn,"op","add","request",request,"revision",d.optInt("revision"),"text",s,"model",w.get("model"+id),"fast","1".equals(w.get("fast"+id)),"effort",w.get("effort"+id)),r->{
-   done.run();if(queue!=null&&queue.live())jobs(queue,r);if(a.composer==composer&&s.equals(text(a.editor.getText().toString()))){a.editor.setText("");quote("");a.save();}ack("电脑已接收 · 排队 "+r.optJSONArray("items").length()+" 项");a.refresh();
-  },done),done);
+  Consumer<JSONObject> accepted=r->{
+   done.run();
+   if(a.composer!=composer)return;
+   if(s.equals(text(a.editor.getText().toString()))){a.editor.setText("");quote("");a.save();}
+   if(queue!=null&&queue.live()){
+    if(r.has("items"))jobs(queue,r);
+    else w.api("/queue",obj("id",id,"mine",a.restricted),fresh->jobs(queue,fresh),queue::failed);
+   }
+   ack(r.has("items")?"电脑已接收 · 排队 "+r.optJSONArray("items").length()+" 项":"已核对 · 电脑已接收排队消息");a.refresh();
+  };
+  Runnable uncertain=()->{
+   done.run();
+   if(a.composer==composer&&a.resumed&&!w.locked)a.toast("未确认入队，已保留输入，请先核对电脑队列和会话");
+  };
+  w.api("/queue",obj("id",id,"mine",a.restricted),d->{
+   if(a.composer!=composer||a.mobile.readonly){done.run();return;}
+   w.api("/queue",obj("id",id,"turn",turn,"op","add","request",request,"revision",d.optInt("revision"),"text",s),accepted,()->{
+    if(a.composer!=composer||!a.resumed||w.locked){done.run();return;}
+    w.api("/queue",obj("id",id,"mine",true,"receipt",request),r->{
+     if(r.optBoolean("accepted"))accepted.accept(r);else uncertain.run();
+    },uncertain,true);
+   },true);
+  },done);
  }
  void jobs(){
   ContentPane pane=new ContentPane(a,"电脑队列");

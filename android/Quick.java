@@ -20,7 +20,7 @@ public final class Quick extends BroadcastReceiver {
    DeliveryRetry.active.add(request);
    try{
     if(turn.equals(p.getString("quickDone:"+id,"")))return;
-    JSONObject body=Workspace.obj("id",id,"turn",turn,"status","completed","text",s,"request",request,"model",p.getString("model"+id,""),"fast","1".equals(p.getString("fast"+id,"")),"effort",p.getString("effort"+id,""));
+    JSONObject body=Workspace.obj("id",id,"turn",turn,"status","completed","text",s,"request",request);
     if(!QuickRecovery.reserve(p,id,turn,s,request,body))return;
     reserved=true;
     Link l=new Link(p.getString("host",""),p.getString("pin",""));l.token=p.getString("key","");

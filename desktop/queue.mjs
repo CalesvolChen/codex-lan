@@ -1,6 +1,8 @@
 import {randomUUID} from 'node:crypto';
 export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Date.now}){
  db.exec("CREATE TABLE IF NOT EXISTS queues(thread TEXT PRIMARY KEY,doc TEXT);CREATE TABLE IF NOT EXISTS queuedKeys(k TEXT PRIMARY KEY);");
+ db.exec('CREATE TABLE IF NOT EXISTS queueReceipts(k TEXT PRIMARY KEY,thread TEXT,device TEXT)');
+ const accepted=db.prepare('SELECT 1 FROM queueReceipts WHERE k=? AND thread=? AND device=?');
  const failures=new Map(),running=new Set();
  const read=db.prepare('SELECT doc FROM queues WHERE thread=?');
  const store=db.prepare('INSERT OR REPLACE INTO queues VALUES(?,?)');
@@ -40,7 +42,6 @@ export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Dat
    if(typeof b.text!=='string'||!b.text.trim()||b.text.length>32000)return null;
    if(op==='add'){
     if(!cur.turn||cur.turn!==b.turn||d.items.length>=30||!/^[-a-f0-9]{36}$/.test(b.request))return null;
-    if(!db.prepare('INSERT OR IGNORE INTO queuedKeys VALUES(?)').run(b.request).changes)return null;
     if(!d.items.length){d.anchor=b.turn;d.paused=false;d.reason=''}
     d.items.push({key:randomUUID(),owner,project,text:b.text,model:b.model||'',fast:b.fast===true,effort:b.effort||'',at:Date.now()});
    }else if(i>=0){d.items[i].text=b.text;d.items[i].owner=owner}else return null;
@@ -56,7 +57,17 @@ export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Dat
   else return null;
   if(op==='drop'&&!held(d)&&d.paused&&d.items.length)d.reason='请核对剩余队列后恢复';
   if(!d.items.length){d.paused=false;d.reason='';d.recovered=false}
-  return save(id,d);
+  if(op!=='add')return save(id,d);
+  // One transaction keeps the deduplication key, receipt and item in sync.
+  db.exec('SAVEPOINT enqueue');
+  try{
+   if(!db.prepare('INSERT OR IGNORE INTO queuedKeys VALUES(?)').run(b.request).changes)return null;
+   db.prepare('INSERT INTO queueReceipts VALUES(?,?,?)').run(b.request,id,owner);
+   db.exec('DELETE FROM queueReceipts WHERE rowid <= (SELECT rowid FROM queueReceipts ORDER BY rowid DESC LIMIT 1 OFFSET 256)');
+   return save(id,d);
+  }catch(error){
+   db.exec('ROLLBACK TO enqueue');throw error;
+  }finally{db.exec('RELEASE enqueue')}
  }
  async function run(id){
   if(claimed.has(id))return;
@@ -119,6 +130,7 @@ export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Dat
  }
  db.exec("UPDATE queues SET doc=json_set(doc,'$.busy',0,'$.paused',1,'$.reason','电脑服务重启，先核对是否已送达') WHERE json_valid(doc) AND json_extract(doc,'$.busy')=1");
  return {action,tick,issues,affected,
+  accepted(id,owner,key){return typeof key==='string'&&!!accepted.get(key,id,owner)},
   mine(id,owner){const d=load(id);return {revision:d.revision,paused:d.paused,items:d.items.filter(i=>i.owner===owner&&!i.held).map(({text,key})=>({text,key}))}},
   valid(id,key){return load(id).items.some(i=>i.key===key&&!i.held)}
  };

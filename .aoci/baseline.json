@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-31T10:46:19Z",
-  "updated_at": "2026-12-31T14:16:38Z",
+  "updated_at": "2026-12-31T14:55:17Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -41,9 +41,9 @@
     },
     "README.md": {
       "role": "index",
-      "sha256": "5a9e361c776f4898786b0e614c56368e7b41db14d4b369d533a8f0855b07fd22",
-      "size": 53994,
-      "normalized_sha256": "1b3e02ca5533fdd38d8478b5b1842ba31012060eb8136f46ba9326d65e3749a8"
+      "sha256": "ea3a0975e0d8e1beb8479d27f524161896297f2d51c89208f8d0b2c94e5e4317",
+      "size": 54960,
+      "normalized_sha256": "eec38914a7426ef00729fbd883048ee97490c32a4f6de2151c3deb26b03e6a38"
     },
     "Start-LAN.ps1": {
       "role": "index",
@@ -65,9 +65,9 @@
     },
     "android/AndroidManifest.xml": {
       "role": "index",
-      "sha256": "e337b3aa03fb232cab1cd98ae5a70f89780a22f9d8abf4862e393a59a21437dc",
+      "sha256": "f5fb4f3ab9c50de261290b70e890c71c2986c8ed2254ab1ed2a2ec8cd1f44a2d",
       "size": 2370,
-      "normalized_sha256": "77826ca3e68d69eadf77b422235a4809c7d42435b2f33c13d5ef13420e484974"
+      "normalized_sha256": "1d174ee0dd3f83900d97eed865eaa151e1dd37db94a02f2a95f377fbc168641b"
     },
     "android/AnswerState.java": {
       "role": "index",
@@ -257,9 +257,9 @@
     },
     "android/Handover.java": {
       "role": "index",
-      "sha256": "1d6e27f48c8a10ef4c3ccaf5d78e3a3b2a2d2aad5106c9becb7fbb0cd068e424",
-      "size": 1673,
-      "normalized_sha256": "329cdc923f790cc5ecc3ee5ff6ab748646f90a1633a5221c870a75bee18c17ce"
+      "sha256": "28991855ae5421d03298937d4aab127e5f1203e2f671a0e4385ed5190c7d1a01",
+      "size": 1965,
+      "normalized_sha256": "8fcabf1ecf5b358771eb956099bdb4900842b2744238e4113eae8c124bb1eeb5"
     },
     "android/HomePager.java": {
       "role": "index",
@@ -293,9 +293,9 @@
     },
     "android/Link.java": {
       "role": "index",
-      "sha256": "774d9717d7006eed2439d87e4c1a4452b8811698f3618c8da67e24b1cb76bdb0",
-      "size": 10220,
-      "normalized_sha256": "10b31ab321d8f31f6bba7e231e4e3c7670195b0b659f185dd3c6bfdf9ea8f047"
+      "sha256": "f7948deeae7111fda5c25e41736014f220c53a44cc907fb30822d35666df7d14",
+      "size": 10253,
+      "normalized_sha256": "75326a2278e7c366601b23054c908baeb5b82aad8eda10863736089264a9a8a1"
     },
     "android/LocalFiles.java": {
       "role": "index",
@@ -305,9 +305,9 @@
     },
     "android/Main.java": {
       "role": "index",
-      "sha256": "9374b7340abb941125febb57f433d130b75785bcd50ff8de1bf879eb761fca10",
-      "size": 43322,
-      "normalized_sha256": "545b5a54c90780eba16ad4d20c9b75fb3bfc910d4f4d29b0667527f952b18d78"
+      "sha256": "94a81e8270bb25d228ccf37083d45c0d6c0baed7583ff5cdcfa86f20b3e4d389",
+      "size": 43474,
+      "normalized_sha256": "99c36bc0ac1ac65717f00e6132c78afb1c679f89a59c790376a3dc1c7d64fc85"
     },
     "android/Markdown.java": {
       "role": "index",
@@ -335,9 +335,9 @@
     },
     "android/ModelPanel.java": {
       "role": "index",
-      "sha256": "0c173da6ade4c8b7c4d3f35c96d1979a02ea45d3235ed6cb48b959cd073de012",
-      "size": 7824,
-      "normalized_sha256": "86154390fe1675de80e264ad8b0f2a233548ced043fd1220ece72ed205d030b1"
+      "sha256": "b50127c8f760f8a2ad71793b56b1a45fd4eb36991063f91e61191b68671df196",
+      "size": 8762,
+      "normalized_sha256": "56bca8a1e852ab1819776cdad9b70eed7c8bf6cfd12f5354108efd371d3b3a0c"
     },
     "android/NetworkNotice.java": {
       "role": "index",
@@ -437,9 +437,9 @@
     },
     "android/Quick.java": {
       "role": "index",
-      "sha256": "f13ac1f86fbff0347d28a9882b0c44dc35a5dce9e1445fb56e483ddfd2b8f8e0",
-      "size": 2067,
-      "normalized_sha256": "31deaf6abc154c009b29a5b9b88517e4f8451b51b642c2cc9ed1115fbe16543d"
+      "sha256": "bd5947f927b5e83da9575f69fd8f757ee5055baf031b4b7830dc19c8c11be6be",
+      "size": 1950,
+      "normalized_sha256": "11df45067745beebec8eceb0f6514c1524c583c43bd2416d6f237de01cca78bd"
     },
     "android/QuickRecovery.java": {
       "role": "index",
@@ -531,6 +531,12 @@
       "size": 4184,
       "normalized_sha256": "87d3ba5efc19ec70231dbf2f16e856420a83ac0982f60793a0e3dd956f6fce65"
     },
+    "android/SessionModel.java": {
+      "role": "index",
+      "sha256": "193fe91facb36779c5857ccc76a57f62a5eea3116c53ef03dda7c1a465144a7a",
+      "size": 3023,
+      "normalized_sha256": "541589e77c631e4b72519a8d928a43116458b636233515214c7e5e6111dff5fe"
+    },
     "android/SettingsPanel.java": {
       "role": "index",
       "sha256": "22877ab40b5ba6055d09e0db53280e4dae733694282fdeb203176657019180c7",
@@ -569,9 +575,9 @@
     },
     "android/Studio.java": {
       "role": "index",
-      "sha256": "25c1127057ee2d62ae24f048360b352393b53357efdad9a341d6fa068aa2b5c5",
-      "size": 23291,
-      "normalized_sha256": "8cb6fadfe2d3c2009304a87ea5dff3769e1e3c04f8278c8ac3de9edbe3dc05b6"
+      "sha256": "f5cd6b9c82f1c07541dfbaf64d1a8ed0d38a808891cf047316a8c3c7eb36fe54",
+      "size": 24504,
+      "normalized_sha256": "17bf6f3cfabddfa8aab445fd640eaaab73575934345cbe0cc788fdd297e1061c"
     },
     "android/TabSwipe.java": {
       "role": "index",
@@ -683,9 +689,9 @@
     },
     "android/Workspace.java": {
       "role": "index",
-      "sha256": "25871106eb7892fadab986bd026ae27438127e9578c0526f152167f748feea6b",
-      "size": 26365,
-      "normalized_sha256": "096acc694c364d4fca1ee536fb81013f12402c01fab13c41477de1d50d5e8a56"
+      "sha256": "1de828a0715912c2f95ba2637221f6ffd1b00bfcb9d904700f7f12d85140b1c2",
+      "size": 26509,
+      "normalized_sha256": "c17a57d06c54ad785d19d15cd157976d5e52c4eb058480211e8e18397d9dad5a"
     },
     "android/assets/index.html": {
       "role": "index",
@@ -743,9 +749,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "f219164f76c2efe080d17af92d5e4e7153b3a72fb7d7b2972969b6da92e23e54",
-      "size": 35832,
-      "normalized_sha256": "f219164f76c2efe080d17af92d5e4e7153b3a72fb7d7b2972969b6da92e23e54"
+      "sha256": "4a32d18f34b5cbc5ba44f2a679439998365761e32261e188ff35cc10bf2343af",
+      "size": 36986,
+      "normalized_sha256": "4a32d18f34b5cbc5ba44f2a679439998365761e32261e188ff35cc10bf2343af"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -797,9 +803,9 @@
     },
     "desktop/access.mjs": {
       "role": "index",
-      "sha256": "78ad0b74c8bc22dbee97349b5a597809a122b04dbbe697fe96fa5ac5942a3f5c",
-      "size": 2200,
-      "normalized_sha256": "0048ce589db7f30797b33cd21a5bb71dea33c4a034279fd16f677de89fd1037b"
+      "sha256": "8f43beb630d31447d609aff4718adf86ee125c1786c80fe2aa76b75dcb33db3f",
+      "size": 2274,
+      "normalized_sha256": "ced0a02a7bb0de6082020da0ca6769164f4d5590ea16fd361c80b2b2fdb504f6"
     },
     "desktop/answer-receipts.mjs": {
       "role": "index",
@@ -821,9 +827,9 @@
     },
     "desktop/bridge.mjs": {
       "role": "index",
-      "sha256": "fd72dafe86c1c676e5e280cdbed241541b34ae768509948cb12faca2b6121257",
-      "size": 21253,
-      "normalized_sha256": "b91255d987eb7577dc05d6a912f30bcebd688f53778bc70c98033b7100258722"
+      "sha256": "a4b42878ac43b9aaef71cb4a8cbbc849f2e8dd5b1c5059b76dd3537fc21a4460",
+      "size": 22288,
+      "normalized_sha256": "77412a8a0c4fde1055c13f14984d6b83e2ec3397c7ca3d10b30a2762a4a2f682"
     },
     "desktop/cert.py": {
       "role": "index",
@@ -923,9 +929,9 @@
     },
     "desktop/queue.mjs": {
       "role": "index",
-      "sha256": "c214251f6878e362e2b6037b4de2de2650eeb7fc1304bc59a259a2fcbeb7a087",
-      "size": 6873,
-      "normalized_sha256": "731675828f097af461bb45be49db94b81e8cec140558fa8aac002d88a9bf358e"
+      "sha256": "7fbd052c945c23b9c8c56e51fb301baf1a378d6f0c6fdc5a1f1443e8cfa21f7c",
+      "size": 7628,
+      "normalized_sha256": "88d3fd4078ef752702a3527081720640ebbf6ac374296b70f88079cd1d712432"
     },
     "desktop/reviews.mjs": {
       "role": "index",
@@ -938,6 +944,12 @@
       "sha256": "16d232585c4bd1cfbba705d9242f120cdf1915a996b05144782910a53286aa2e",
       "size": 2750,
       "normalized_sha256": "a5762205d4729b89e352a1c93f4cc559805a465e846d83e161bc15ec84afc792"
+    },
+    "desktop/selection.mjs": {
+      "role": "index",
+      "sha256": "5c50ecafe5ecd030dfc0f526c974c65a20f74c37cb5f54f86744173a7c80a4b8",
+      "size": 1848,
+      "normalized_sha256": "e6acea2075a20735697066576695102a68edf79ed38beb7ee2e139b18a2a1c52"
     },
     "desktop/send-recovery.mjs": {
       "role": "index",
@@ -953,9 +965,9 @@
     },
     "desktop/server.mjs": {
       "role": "index",
-      "sha256": "37ba0dd8346530a93b24472e484a8b9be90ab5fb9e2180ae905f255fe3b439f0",
-      "size": 56512,
-      "normalized_sha256": "d503d8de1f173728361576820f567933806441011b1e0fcd06d3b37409497dbf"
+      "sha256": "e723b76825d056b69cd519dbef89e1abf2e22080d829a1b7b99a121de9a4edaf",
+      "size": 57539,
+      "normalized_sha256": "a606ad590639f7fea347b67a842d33750126761e90c4ad221c95fdf258119b3a"
     },
     "desktop/sidebar.mjs": {
       "role": "index",
@@ -1237,9 +1249,9 @@
     },
     "tests/HandoverTest.java": {
       "role": "observe",
-      "sha256": "a9b4cca46b22fb316bac43fff4e4788f77245ba7ca45c66011d52705bbdab577",
-      "size": 1807,
-      "normalized_sha256": "5d5a461adce212affac6a6e14ab9e4dbf585a13f3f1c3a8067cc25a285b2f76f"
+      "sha256": "0563a3cf92e64412d5caf03102b17815124dbb26aac9ddb42ed94bbf6c53206c",
+      "size": 1943,
+      "normalized_sha256": "caf469cad5516f16ebdba58d335ce3b47709c743526a2c6eb700f1b4de24ba4f"
     },
     "tests/KeyboardSwipeTest.java": {
       "role": "observe",
@@ -1303,8 +1315,8 @@
     },
     "tests/agent_kit_test.py": {
       "role": "observe",
-      "sha256": "6e3c9f61ef836a8c3663d58d7bb3611c679aa5715542ded886ef431450ee2472",
-      "size": 5216,
+      "sha256": "d4b7c94dfc8763b2bb2004535b1f33a2deb52e3e06c8cacda82c78ee440f64ea",
+      "size": 5322,
       "normalized_sha256": "6e3c9f61ef836a8c3663d58d7bb3611c679aa5715542ded886ef431450ee2472"
     },
     "tests/answer-receipts.test.mjs": {
@@ -1387,15 +1399,21 @@
     },
     "tests/reliability.test.mjs": {
       "role": "observe",
-      "sha256": "c8f48b393a3a3fec7ecff801d7ac4e5fb9dfedeab66dc18436e0f508d73bfa56",
-      "size": 4676,
-      "normalized_sha256": "c3d9e3cef8f743cfba5c3959ea6e91f25533ec44c49a8089d75318b3252b6b09"
+      "sha256": "62bd3d7f736108977579228255ca03f2b8f0c0a1ecf50dd42cec15eef048a761",
+      "size": 5848,
+      "normalized_sha256": "d01c6cc3359a01567aba28154690e5efd8dabfb46f5e9a06ecb41aab068b8e77"
     },
     "tests/revocations.test.mjs": {
       "role": "observe",
       "sha256": "f65fbad5e738a07390fc589773eabacfadc7ceb6f47f3f593171d8e420909052",
       "size": 3927,
       "normalized_sha256": "74b10ba199d2e56364a304281a6ca373d871e6dcc2b5da615c6894074cbc6255"
+    },
+    "tests/selection.test.mjs": {
+      "role": "observe",
+      "sha256": "f97152966bdf9b3f52691afa75144dbb4693d3ec5b4fbbcf38ea287436a95f5a",
+      "size": 2447,
+      "normalized_sha256": "422f62a1022d0120acf0552eb2bc1fa70f2c25ff18c21f432fb9f51b9b5c0094"
     },
     "tests/send-recovery.test.mjs": {
       "role": "observe",

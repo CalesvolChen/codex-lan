@@ -20,8 +20,8 @@ import {wav} from './dictation.mjs';
 let dictating=false;
 import {projects,prepare,validMessage} from './compose.mjs';
 import {permissions,guestAllowed} from './access.mjs';
-import {annotateCreators} from './creators.mjs';
 import {registry} from './devices.mjs';
+import {annotateCreators} from './creators.mjs';
 import {senderLog} from './senders.mjs';
 import {overlayConfig} from './overlay.mjs';
 import {createServer} from 'node:https';
@@ -239,7 +239,7 @@ const jobs=queue(record,{claimed,authorized:queueAllowed,
   if(cur.turn!==turn||cur.status==='inProgress')throw Error('stale');
   const target=threads().find(x=>x.id===id);if(!target)throw Error('missing thread');
   if(item.text.includes("【技能·")||item.text.includes("【插件·"))throw Error('direct mentions only');
-  return followUp(target,cur,{text:item.text,items:[],...settings(item),queued:true},item.owner,null,null,()=>{
+  return followUp(target,cur,{text:item.text,items:[],queued:true},item.owner,null,null,()=>{
    if(!jobs.valid(id,item.key)||!queueAllowed(item.owner,id,item.project))throw Error('Queue permission changed');
   })
  }});
@@ -386,7 +386,7 @@ async function route(q,b,reply,r){
   }
   return reply(200,scope.summary());
  }
- const known=await identify(q.url==='/mark'&&b.key==='pin'||['/archive','/quota','/create','/send','/control','/answer','/decision','/project'].includes(q.url));
+ const known=await identify(q.url==='/mark'&&b.key==='pin'||q.url==='/selection'&&Object.hasOwn(b,'base')||['/archive','/quota','/create','/send','/control','/answer','/decision','/project'].includes(q.url));
  if(!current())return reply(403);
  const catalog=()=>test?[]:projects(db);
  const scope=guest||q.url==='/list'?permissions(devices,catalog()):null;
@@ -592,6 +592,22 @@ async function route(q,b,reply,r){
  if(q.url==='/find')return reply(200,find(db,available,b,group||groups(db)));
  if(typeof b.id!=='string'||!available.some(t=>t.id===b.id))return reply(404);
  let target=available.find(t=>t.id===b.id);
+ if(q.url==='/selection'){
+  if(test||!identity?.compatible||target.archived)return reply(403);
+  const write=Object.hasOwn(b,'base');
+  if(write){
+   if(!b.model||typeof b.fast!=='boolean')return reply(400);
+   try{settings(b)}catch{return reply(400)}
+   if(claimed.has(b.id))return reply(409);
+   claimed.add(b.id);
+  }
+  try{
+   const change=write?{model:b.model,effort:b.effort,fast:b.fast,base:b.base}:null;
+   const result=await call(b.id,null,{selection:true,change,followUpOwner:{account:identity.account,user:identity.user}},null,null,guard);
+   if(!current())return reply(403);
+   return result.model?reply(200,result):reply(412);
+  }finally{if(write)claimed.delete(b.id)}
+ }
  if(q.url==='/reading'&&!test){
   const result=sync.reading(b.id,b);
   return result?reply(200,result):reply(400);
@@ -645,8 +661,9 @@ async function route(q,b,reply,r){
    data.target=item.target;data.cwd=target.cwd.replace(/^\\\\\?\\/,'');
   }
   if(['plan','default'].includes(b.action)){
-   if(!target.model||!target.reasoning_effort)return reply(412);
-   data.model=target.model;data.effort=target.reasoning_effort;
+   const live=await call(b.id,null,{selection:true,followUpOwner:{account:identity.account,user:identity.user}});
+   if(!live.model)return reply(412);
+   data.model=live.model;data.effort=live.effort;
   }
   if(b.action==='goal'){
    if(typeof b.objective!=='string'||!b.objective.trim()||b.objective.length>3000)return reply(400);
@@ -675,9 +692,10 @@ async function route(q,b,reply,r){
   }finally{claimed.delete(b.id)}
  }
  if(!test&&q.url==='/queue'){
-  if(b.op==='add')settings(b);
+  if(b.op==='add')b={...b,model:'',effort:'',fast:false};
   if(['add','edit'].includes(b.op)&&/【(?:技能|插件)·/.test(b.text))return reply(422);
   if(!current())return reply(403);
+  if(!b.op&&Object.hasOwn(b,'receipt'))return reply(200,{accepted:jobs.accepted(b.id,device.id,b.receipt)});
   if(guest&&!b.op)return reply(200,jobs.mine(b.id,device.id));
   const data=jobs.action(b.id,b,device.id,db('thread_history_1',d=>latest(d,b.id)),guest?group(target).projectKey:b.op==='take'?groups(db,true)(target).projectKey:undefined);
   if(data?.held&&!guest)for(const item of data.items)if(item.held)item.sender=item.sourceName||'已撤权设备';
@@ -799,7 +817,7 @@ async function route(q,b,reply,r){
    const fresh=db('thread_history_1',d=>latest(d,b.id));
    if(fresh.turn!==pending.turn||(!request&&db('thread_history_1',d=>question(d,{...fresh,id:b.id}))?.key!==pending.key))return reply(409);
    const after=lastUser(b.id);
-   const result=await call(b.id,pending.turn,{question:pending.kind,source:pending.source,rows:pending.questions,answers:b.answers,request},null,null,guard);
+   const result=await call(b.id,pending.turn,{...(!test?{followUpOwner:{account:identity.account,user:identity.user}}:{}),question:pending.kind,source:pending.source,rows:pending.questions,answers:b.answers,request},null,null,guard);
    if(!result.resolved)return reply(result.error==='stale'?409:412);
    answers.save(pending.key,device.id);
    if(result.turn&&result.sentText)senders.record(b.id,result.turn,device.id,{text:result.sentText},after);
@@ -880,7 +898,7 @@ async function route(q,b,reply,r){
  claimed.add(b.id);
  try{
   const clear=!guest?sentDraft(sync,b.id,b.text,b.draftRevision):null;
-  const prompt={...settings(b),...await pack(device,b,target.cwd)};
+  const prompt={...(test?settings(b):{}),...await pack(device,b,target.cwd)};
   if(!current()||!maySend(device.id,target))return reply(403);
   const token=secret();
   delivery.begin(b.request,stamp,device.id,false,token);

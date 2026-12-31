@@ -1,3 +1,4 @@
+import {selection} from './selection.mjs';
 import {prepareHistory} from './follow-up.mjs';
 import {reflectDraft} from './composer-sync.mjs';
 import {assistantText} from './workspace.mjs';
@@ -134,6 +135,7 @@ async function inside(id,previous,prompt,review,handle){
  if(prompt?.prepareHistory||prompt?.followUpOwner){
   const auth=req('tIwb'),owner=prompt.prepareHistory??prompt.followUpOwner;
   const authorized=()=>!!owner.account&&!!owner.user&&ctx.scope.get(auth.chatGptAuthenticatedAccountId$)===owner.account&&ctx.scope.get(auth.o)===owner.user;
+  if(prompt.selection)return authorized()?handle(manager,id,prompt.change,authorized):{error:'access'};
   if(prompt.prepareHistory)return handle(manager,id,previous,owner.cwd,authorized);
   if(!authorized())return {error:'target mismatch'};
  }
@@ -245,6 +247,18 @@ async function inside(id,previous,prompt,review,handle){
   result?.[Symbol.dispose]?.();
   return {archived:prompt.archived};
  }
+ async function liveSettings(){
+  const auth=req('tIwb'),owner=prompt.followUpOwner;
+  const live=await handle(manager,id,null,()=>ctx.scope.get(auth.chatGptAuthenticatedAccountId$)===owner.account&&ctx.scope.get(auth.o)===owner.user);
+  if(live.error==='unsupported'||live.error==='unavailable'){
+   if(!owner.account||!owner.user||ctx.scope.get(auth.chatGptAuthenticatedAccountId$)!==owner.account||ctx.scope.get(auth.o)!==owner.user)return null;
+   return {serviceTier:null};
+  }
+  if(live.error)return null;
+  return {model:live.model,reasoningEffort:live.effort,serviceTier:live.fast?'priority':'default'};
+ }
+ const live=prompt?.followUpOwner&&prompt.question!=='tool'?await liveSettings():{serviceTier:null};
+ if(!live)return {error:prompt?.question?'stale':'target mismatch'};
  const meta=await manager.getCachedConversationMetadata(id);
  if(prompt?.modes){
   const r=await manager.sendRequest('collaborationMode/list',{});
@@ -309,7 +323,7 @@ async function inside(id,previous,prompt,review,handle){
    if(h.requests?.length)return {error:'blocked'};
    const format=req('Grdb');
    const replies=prompt.rows.map((q,i)=>({questionItemId:format.A(prompt.source,i),question:q.title,answer:prompt.answers[i]}));
-   const turn=await manager.sendFollowUpMessage(id,{prompt:format.F(replies),serviceTier:null});
+   const turn=await manager.sendFollowUpMessage(id,{prompt:format.F(replies),...live});
    return {resolved:!!turn,turn,sentText:format.F(replies)};
   }finally{h?.[Symbol.dispose]?.()}
  }
@@ -329,6 +343,7 @@ async function inside(id,previous,prompt,review,handle){
  }
  if(prompt){
   if(!meta?.historyAttached||meta.latestTurnId!==previous)return {error:'target mismatch'};
+  if(prompt.followUpOwner)prompt={...prompt,...live};
   const turn=await manager.sendFollowUpMessage(id,{prompt:prompt.text??prompt,inputItems:prompt.items,...(prompt.model?{model:prompt.model,reasoningEffort:prompt.reasoningEffort}:{}),serviceTier:prompt.serviceTier??null});
   return completed({turn});
  }
@@ -347,7 +362,7 @@ export async function call(id,previous,prompt,review,connection,dispatch){
   return await new Promise((ok,fail)=>{
    const timer=setTimeout(()=>fail(Error('Timeout, do not retry')),prompt?.wav?65000:prompt?.followUpOwner||id?.create||id?.general?45000:Array.isArray(id)?2800:12000);timer.unref();
    const send=()=>{try{
-    const packet=JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(prompt?.sidebar?readSidebar.toString():prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}});
+    const packet=JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(prompt?.followUpOwner?selection.toString():prompt?.sidebar?readSidebar.toString():prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}});
     dispatch?.();
     ws.send(packet);
    }catch(error){fail(error)}};

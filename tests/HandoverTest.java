@@ -20,13 +20,14 @@ public class HandoverTest {
   }
  }
  public static void main(String[] args)throws Exception{
-  for(String path:new String[]{"/send","/create","/decision","/answer","/unknown"})
+  for(String path:new String[]{"/send","/create","/decision","/answer","/selection","/queue","/unknown"})
    failsOnce(path,new IOException("response lost after acceptance"));
+  failsOnce("/delivery",new javax.net.ssl.SSLHandshakeException("tls"));
   failsOnce("/info",new IOException("HTTP403"));
   failsOnce("/list",new IOException(new CertificateException()));
-  for(String path:new String[]{"/list","/history","/machine","/info"}){
+  for(String path:new String[]{"/list","/history","/machine","/info","/queue","/selection","/delivery"}){
    Device phone=new Device();
-   int count=Handover.run(path,phone,()->{
+   int count=Handover.run(path,false,phone,()->{
     if(++phone.epoch==1)throw new IOException();
     return (int)phone.epoch;
    });

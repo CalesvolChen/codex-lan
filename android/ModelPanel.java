@@ -46,6 +46,7 @@ final class ModelPanel {
   }
  }
  static void open(Main a,JSONArray data){
+  if(a.mobile.readonly){a.toast("只读模式");return;}
   ModelPanel chooser=new ModelPanel(a,data);
   if(chooser.choices.isEmpty()){a.toast("电脑未返回可用的模型与推理强度");return;}
   chooser.show();
@@ -82,6 +83,14 @@ final class ModelPanel {
   if(!choices.containsKey(slug))slug=choices.containsKey(base)?base:choices.keySet().iterator().next();
   if(preferred.isEmpty())preferred=w.get("baseEffort");
   quick="1".equals(w.get("fast"+thread));
+  if(!thread.startsWith("new:")){
+   SessionModel sync=a.studio.selection;
+   if(sync!=null&&sync.confirmed==null){sync.retryAt=0;a.toast(sync.status+"，正在重新检查");return;}
+   if(sync==null||sync.writing){a.toast("请等待电脑端同步模型");return;}
+   sync.panel=this;
+   slug=sync.confirmed.optString("model");preferred=sync.confirmed.optString("effort");quick=sync.confirmed.optBoolean("fast");
+   if(!choices.containsKey(slug))slug=choices.keySet().iterator().next();
+  }
   a.studio.close();a.studio.sheet=panel;a.hide();
 
   for(String id:choices.keySet()){
@@ -161,8 +170,15 @@ final class ModelPanel {
   fast.setTooltipText(quick?"关闭快速模式":"快速模式 · 增加用量");
   fast.setContentDescription("快速模式，"+(!supported?"不可用":quick?"已开启":"已关闭，开启会增加用量"));
  }
+ void receive(JSONObject data){
+  String key=data.optString("model"),value=data.optString("effort");
+  boolean speed=data.optBoolean("fast");
+  if(!choices.containsKey(key)||key.equals(slug)&&value.equals(effort)&&speed==quick)return;
+  slug=key;preferred=value;quick=speed;bind();
+ }
  void save(){
   if(!a.resumed||a.ws.locked||!thread.equals(a.thread))return;
+  if(!thread.startsWith("new:")){a.studio.selection.select(slug,effort,quick);return;}
   a.prefs.edit().putString("model"+thread,slug).putString("effort"+thread,effort).putString("fast"+thread,quick?"1":"").apply();
   a.studio.updateModel(a.ws.row(thread));
  }

@@ -33,6 +33,7 @@ export function permissions(registry,projects){
 const common=new Set(['/info','/apk','/list','/projects','/watch','/events','/delivery','/find','/machine']);
 const reading=new Set(['/history','/text','/tasks','/usage','/stream']);
 export function guestAllowed(route,level,body){
+ if(route==="/selection")return level>=(Object.hasOwn(body,"base")?2:1);
  if(route==='/queue')return level===2&&(body.op==='add'||!body.op&&body.mine===true);
  if(common.has(route))return true;
  if(reading.has(route))return level>=1;

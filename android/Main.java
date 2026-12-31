@@ -334,9 +334,10 @@ public class Main extends Activity {
   if(sending||editor.getText().toString().trim().isEmpty()&&composer.files.isEmpty())return;
   if(prefs.contains("check:"+thread)){ws.recover(thread);return;}
   boolean create=thread.startsWith("new:");
+  if(!create&&studio.selection!=null&&studio.selection.writing){toast("正在同步模型，请稍候");return;}
   if(!create&&turn.isEmpty()){toast("请先在电脑打开并加载此会话");return;}
   if(studio.text(editor.getText().toString()).length()>32000){toast("单条消息最多 32000 字");return;}
-  boolean fast="1".equals(ws.get("fast"+thread));String model=ws.get("model"+thread),effort=ws.get("effort"+thread);String s=editor.getText().toString(),id=thread,prev=turn,st=phase;int rev=version;Link l=link;
+  boolean fast=create&&"1".equals(ws.get("fast"+thread));String model=create?ws.get("model"+thread):"",effort=create?ws.get("effort"+thread):"";String s=editor.getText().toString(),id=thread,prev=turn,st=phase;int rev=version;Link l=link;
   SharedPreferences journal=prefs;
   String caption=title;
   String outgoing=studio.text(s);Composer c=composer;java.util.ArrayList<Composer.Part> parts=new java.util.ArrayList<>(c.files);
@@ -428,8 +429,8 @@ public class Main extends Activity {
      if(retry)errorBox.setNeutralButton("重试",(d,i)->{
       if(version!=rev||!id.equals(thread)||composer!=c||!prev.equals(turn)||!st.equals(phase)||
          questions.form!=null||!s.equals(editor.getText().toString())||!outgoing.equals(studio.text(s))||
-         !parts.equals(c.files)||!model.equals(ws.get("model"+id))||!effort.equals(ws.get("effort"+id))||
-         fast!="1".equals(ws.get("fast"+id))||sending||journal.contains("check:"+id)){
+         !parts.equals(c.files)||create&&(!model.equals(ws.get("model"+id))||!effort.equals(ws.get("effort"+id))||
+         fast!="1".equals(ws.get("fast"+id)))||sending||journal.contains("check:"+id)){
        toast("内容或会话已变化，请核对后手动发送");return;
       }
       submit();

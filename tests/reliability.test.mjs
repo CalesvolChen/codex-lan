@@ -98,3 +98,26 @@ test('APK must match manifest and digest',()=>{
   assert.equal(verifiedApk(b,dir),null);
  }finally{rmSync(dir,{recursive:true})}
 });
+test('receipt survives dequeue, scoped to device and thread, no replay',async()=>{
+ const {jobs,db}=setup(async()=>idle);
+ const op={op:'add',request:randomUUID(),text:'test',revision:0,turn:'1'};
+ jobs.action('c',op,'d',idle);
+ await jobs.tick();
+ assert.equal(jobs.mine('c','d').items.length,0);
+ assert.equal(jobs.accepted('c','d',op.request),true);
+ assert.equal(jobs.accepted('c','other',op.request),false);
+ assert.equal(jobs.accepted('b','d',op.request),false);
+ assert.equal(jobs.action('c',{...op,revision:jobs.mine('c','d').revision},'d',idle),null);
+ assert.equal(queue(db,{claimed:new Set()}).accepted('c','d',op.request),true);
+ db.close();
+});
+test('failed queue storage rolls back receipt and duplicate key',()=>{
+ const {jobs,db}=setup(async()=>idle);
+ const op={op:'add',request:randomUUID(),text:'test',revision:0,turn:'1'};
+ db.exec("CREATE TRIGGER broken BEFORE INSERT ON queues BEGIN SELECT RAISE(ABORT,'broken'); END");
+ assert.throws(()=>jobs.action('c',op,'d',idle),/broken/);
+ assert.equal(jobs.accepted('c','d',op.request),false);
+ db.exec("DROP TRIGGER broken");
+ assert.ok(jobs.action('c',op,'d',idle));
+ db.close();
+});
