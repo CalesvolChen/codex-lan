@@ -26,24 +26,46 @@ final class Media {
  Media(Main a){this.a=a;}
  EditText editor(){
   EditText e=new EditText(a){
+   @Override protected void onMeasure(int width,int height){
+    // The animation can supply an exact full-document height even with maxLines.
+    int rows=getMaxLines();
+    if(rows>0&&rows<=10&&MeasureSpec.getSize(height)>0){
+     int limit=rows*getLineHeight()+getPaddingTop()+getPaddingBottom()+a.dp(12);
+     if(MeasureSpec.getSize(height)>limit)height=MeasureSpec.makeMeasureSpec(limit,MeasureSpec.getMode(height));
+    }
+    super.onMeasure(width,height);
+   }
+   private boolean attachText(CharSequence text){
+    Composer c=a.composer;
+    if(this!=a.editor||c==null||!hasFocus()||!isEnabled()||a.restricted||a.mobile.viewOnly||
+       a.mobile.readonly||c.answering()||!PasteText.asFile(text))return false;
+    if(a.sending||c.queueing){a.toast("请在发送完成后重新粘贴");return true;}
+    if(c.files.size()>=10){a.toast("最多添加 10 项，请移除附件后重新粘贴");return true;}
+    Composer.Part part=new Composer.Part(null,"粘贴文本-"+java.util.UUID.randomUUID().toString().substring(0,8)+".txt",false);
+    part.bytes=text.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    c.files.add(part);
+    a.tablet.enter.invalidate();
+    c.render();
+    return true;
+   }
    private boolean sendPrediction(){
     return this==a.editor&&hasFocus()&&a.composer!=null&&a.composer.sendPrediction();
    }
    @Override public InputConnection onCreateInputConnection(EditorInfo info){
     InputConnection base=super.onCreateInputConnection(info);
-    if(base==null||a.tablet.tablet)return base;
+    if(base==null)return null;
     return new InputConnectionWrapper(base,false){
      private boolean enter(CharSequence text){
-      return ("\n".contentEquals(text)||"\r\n".contentEquals(text)||"\r".contentEquals(text))&&sendPrediction();
+      return !a.tablet.tablet&&("\n".contentEquals(text)||"\r\n".contentEquals(text)||"\r".contentEquals(text))&&sendPrediction();
      }
      @Override public boolean commitText(CharSequence text,int cursor){
-      return enter(text)||super.commitText(text,cursor);
+      return attachText(text)||enter(text)||super.commitText(text,cursor);
      }
      @Override public boolean commitText(CharSequence text,int cursor,TextAttribute attributes){
-      return enter(text)||super.commitText(text,cursor,attributes);
+      return attachText(text)||enter(text)||super.commitText(text,cursor,attributes);
      }
      @Override public boolean performEditorAction(int action){
-      if((action==EditorInfo.IME_ACTION_SEND||action==EditorInfo.IME_ACTION_DONE||
+      if(!a.tablet.tablet&&(action==EditorInfo.IME_ACTION_SEND||action==EditorInfo.IME_ACTION_DONE||
           action==EditorInfo.IME_ACTION_UNSPECIFIED)&&sendPrediction())return true;
       return super.performEditorAction(action);
      }
@@ -76,9 +98,12 @@ final class Media {
     return super.onKeyPreIme(key,e);
    }
    public boolean onTextContextMenuItem(int id){
-    if(id==android.R.id.paste){
+    if(id==android.R.id.paste||id==android.R.id.pasteAsPlainText){
      ClipData d=a.getSystemService(ClipboardManager.class).getPrimaryClip();
-     if(d!=null&&d.getItemCount()>0&&d.getItemAt(0).getUri()!=null){clip(d);return true;}
+     if(d!=null&&d.getItemCount()>0){
+      if(id==android.R.id.paste&&d.getItemAt(0).getUri()!=null){clip(d);return true;}
+      if(d.getItemCount()==1&&attachText(d.getItemAt(0).getText()))return true;
+     }
     }
     return super.onTextContextMenuItem(id);
    }
