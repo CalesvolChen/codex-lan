@@ -66,9 +66,7 @@ final class Visualization extends LinearLayout {
    }catch(Exception e){a.h.post(()->{if(generation==token)failed();});}
   });
  }
- void showPage(String html){
-  try{
-   web=new WebView(a);
+ static void sandbox(WebView web,String html,boolean inline,Runnable failed){
    WebSettings s=web.getSettings();
    s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setBlockNetworkLoads(true);
    s.setCacheMode(WebSettings.LOAD_NO_CACHE);s.setJavaScriptEnabled(true);
@@ -81,10 +79,28 @@ final class Visualization extends LinearLayout {
     +"addEventListener('DOMContentLoaded',()=>{const b=document.body;"
     +"const report=()=>parent.postMessage(Math.ceil(Math.max(b.scrollHeight,b.getBoundingClientRect().height)),'*');"
     +"new ResizeObserver(report).observe(b);addEventListener('load',report);report()});</script>"+html;
+   if(!inline)frame=html;
    String measure="<script>addEventListener('message',e=>{if(e.source===frames[0]&&Number.isFinite(e.data)&&e.data>0)"
     +"document.title='height-'+Math.min(65536,Math.ceil(e.data*devicePixelRatio))});</script>";
    String doc="<!doctype html><meta name=viewport content='width=device-width, initial-scale=1'><meta http-equiv=\"Content-Security-Policy\" content=\""+policy+"\"><style>html,body,iframe{border:0;margin:0;width:100%;height:100%;display:block}body{overflow:hidden}</style>"
-    +measure+"<iframe sandbox='allow-scripts' srcdoc=\""+android.text.TextUtils.htmlEncode(frame)+"\"></iframe>";
+    +(inline?measure:"")+"<iframe sandbox='allow-scripts' srcdoc=\""+android.text.TextUtils.htmlEncode(frame)+"\"></iframe>";
+   String url="https://prototype.invalid/index.html";
+   web.setWebViewClient(new WebViewClient(){
+    public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
+    public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
+     if(r.isForMainFrame()&&url.equals(r.getUrl().toString()))
+      return new WebResourceResponse("text/html","utf-8",new ByteArrayInputStream(doc.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+     return new WebResourceResponse("text/plain","utf-8",new ByteArrayInputStream(new byte[0]));
+    }
+    public boolean onRenderProcessGone(WebView w,RenderProcessGoneDetail d){
+     failed.run();return true;
+    }
+   });
+   web.loadUrl(url);
+ }
+ void showPage(String html){
+  try{
+   web=new WebView(a);
    web.setWebChromeClient(new WebChromeClient(){
     public void onReceivedTitle(WebView w,String title){
      if(w!=web||title==null||!title.matches("height-[0-9]{1,5}"))return;
@@ -96,22 +112,11 @@ final class Visualization extends LinearLayout {
      }
     }
    });
-   String url="https://prototype.invalid/index.html";
-   web.setWebViewClient(new WebViewClient(){
-    public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
-    public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
-     if(r.isForMainFrame()&&url.equals(r.getUrl().toString()))
-      return new WebResourceResponse("text/html","utf-8",new ByteArrayInputStream(doc.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-     return new WebResourceResponse("text/plain","utf-8",new ByteArrayInputStream(new byte[0]));
-    }
-    public boolean onRenderProcessGone(WebView w,RenderProcessGoneDetail d){
-     if(w==web){if(dialog!=null)dialog.dismiss();failed();}return true;
-    }
-   });
    web.setVerticalScrollBarEnabled(false);
    web.setOverScrollMode(OVER_SCROLL_NEVER);
    attachInline();
-   web.loadUrl(url);
+   WebView current=web;
+   sandbox(web,html,true,()->{if(web==current){if(dialog!=null)dialog.dismiss();failed();}});
    status.setText("交互原型");expand.setVisibility(VISIBLE);
   }catch(RuntimeException e){failed();}
  }

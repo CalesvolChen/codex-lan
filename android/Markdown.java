@@ -256,7 +256,7 @@ final class Markdown {
     s.append(((Code)n).getLiteral());style=new TypefaceSpan("monospace");
     s.setSpan(new BackgroundColorSpan(Main.LIGHT),start,s.length(),33);
    }else{
-    int index=paragraphMode?files.resolve(n):-1;
+    int index=(paragraphMode||n instanceof org.commonmark.node.Link)?files.resolve(n):-1;
     if(index>=0&&n instanceof Image){
      placed.add(index);s.append('\ufffc');s.setSpan(new Photo(index),start,start+1,33);continue;
     }
@@ -283,7 +283,13 @@ final class Markdown {
        public void onClick(View v){Ui.tap(v);new Prompt(a).setTitle("在浏览器中打开？").setMessage(url)
         .setNegativeButton("取消",null).setPositiveButton("打开",(d,i)->{try{a.startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(Exception e){a.toast("无法打开链接");}}).show();}
       };
-     }else style=new ForegroundColorSpan(accent);
+     }else style=new ClickableSpan(){
+      public void updateDrawState(TextPaint p){p.setColor(accent);p.setUnderlineText(false);}
+      public void onClick(View v){
+       Ui.tap(v);
+       new Prompt(a).setTitle("无法打开链接").setMessage("文件可能已移走、未共享，或链接格式不受支持。请刷新会话，或请对方重新提供文件。").setPositiveButton("知道了",null).show();
+      }
+     };
     }
    }
    if(style!=null&&s.length()>start)s.setSpan(style,start,s.length(),33);

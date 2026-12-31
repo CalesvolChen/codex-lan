@@ -159,12 +159,12 @@ function clipboardImage(file){
   return {name:path.basename(p),size:stat.size,path:p};
  }catch{return;}
 }
-// Only inline images in this thread's dated visualization directory.
-function threadImage(file,id,root){
+// Only explicitly linked deliverables in this thread's dated visualization directory.
+function threadAsset(file,id,root){
  if(!/^[a-f0-9-]{36}$/i.test(id)||!path.isAbsolute(file)||file.split(/[\\/]/).includes('..'))return false;
  const parts=path.relative(root,file).split(path.sep);
  if(parts.length<5||parts.slice(4).some(x=>x.startsWith(".")||/[<>:"|?*]/.test(x))||!/^20\d\d\/\d\d\/\d\d$/.test(parts.slice(0,3).join('/'))||
-    parts[3]!==id||!/^[^:<>\\/?*|"]+\.(png|jpe?g|gif|webp)$/i.test(parts.at(-1)))return false;
+    parts[3]!==id||!/^[^:<>\\/?*|"]+\.(png|jpe?g|gif|webp|html|zip)$/i.test(parts.at(-1)))return false;
  return fs.realpathSync.native(file)===path.join(fs.realpathSync.native(root),...parts);
 }
 export function media(m,t,root,visualRoot=path.join(homedir(),'.codex','visualizations')){
@@ -211,14 +211,15 @@ export function media(m,t,root,visualRoot=path.join(homedir(),'.codex','visualiz
    const originalPath=p;
    p=path.resolve(p);
    const inlineImage=m.type==='agentMessage'&&embedded&&/\.(png|jpe?g|gif|webp)$/i.test(p);
+   const deliverable=m.type==='agentMessage'&&!embedded&&/\.(html|zip)$/i.test(p);
    if(!projectImage&&!dirs.some(d=>p.startsWith(path.resolve(d)+path.sep))&&
-      !(inlineImage&&threadImage(originalPath,t.id,visualRoot)))continue;
+      !((inlineImage||deliverable)&&threadAsset(originalPath,t.id,visualRoot)))continue;
    if(fs.realpathSync.native(p).toLowerCase()!==p.toLowerCase())continue;
    const stat=fs.lstatSync(p);if(!stat.isFile()||stat.nlink!==1||stat.size>524288000)continue;
    const name=path.basename(p),original=name.replace(/^\d+-/,'');
    const fileName=m.type==='userMessage'&&v.includes('[附件 '+original+'](')&&p.startsWith(path.resolve(dirs[0])+path.sep)?original:undefined;
    if((projectImage||inlineImage)&&!imageHeader(p))continue;
-   links.push({name,size:stat.size,path:p,fileName,source:projectImage||inlineImage||m.type==="agentMessage"&&/\.(mp4|mov|m4v|webm)$/i.test(p)?source:undefined});
+   links.push({name,size:stat.size,path:p,fileName,source:projectImage||inlineImage||deliverable||m.type==="agentMessage"&&/\.(mp4|mov|m4v|webm)$/i.test(p)?source:undefined});
   }catch{}
  }
  return links

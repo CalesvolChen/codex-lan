@@ -277,6 +277,11 @@ final class Media {
  }
  void fetch(String route,JSONObject b,String name,boolean preview){fetch(route,b,name,preview,null);}
  void fetch(String route,JSONObject b,String name,boolean preview,java.util.List<JSONObject> images){
+  String lower=name.toLowerCase(Locale.ROOT);
+  if(preview&&route.equals("/media")&&(lower.endsWith(".zip")||lower.endsWith(".html")&&b.optLong("size")>16777216)){
+   if(lower.endsWith(".html"))a.toast("HTML 超过 16 MB，请保存后打开");
+   fetch(route,b,name,false,images);return;
+  }
   if(preview&&route.equals("/media")){a.root.requestFocus();a.hide();}
   if(preview&&route.equals("/media")&&b.optLong("size")<=16777216&&name.toLowerCase(Locale.ROOT).matches(".*[.](png|jpe?g|gif|webp)")){
    new PhotoViewer(this,images).open(b);return;
@@ -284,7 +289,7 @@ final class Media {
   int rev=a.version;Link connection=a.link;
   TextView detail=a.txt(name,15,a.GREY,false);
   boolean chunked=route.equals("/media");
-  boolean head=chunked&&preview&&TextHead.supported(name)&&b.optLong("size")>524288;
+  boolean head=chunked&&preview&&!lower.endsWith(".html")&&TextHead.supported(name)&&b.optLong("size")>524288;
   if(head)detail.setText(name+"\n"+android.text.format.Formatter.formatShortFileSize(a,b.optLong("size"))+" · 只读取开头");
   Prompt prompt=new Prompt(a).setTitle(head?"正在读取预览":preview?"正在加载文件":"正在下载").setView(detail).setNegativeButton(head?"取消":"取消下载",null);
   if(chunked&&!head)prompt.setNeutralButton("暂停并稍后续传",null);
@@ -332,7 +337,7 @@ final class Media {
  }
  void save(String name,byte[] bytes){
   pending=bytes;
-  try{a.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(name.endsWith(".apk")?"application/vnd.android.package-archive":"application/octet-stream").putExtra(Intent.EXTRA_TITLE,name),89);}
+  try{a.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(name.endsWith(".apk")?"application/vnd.android.package-archive":name.toLowerCase(Locale.ROOT).endsWith(".zip")?"application/zip":"application/octet-stream").putExtra(Intent.EXTRA_TITLE,name),89);}
   catch(Exception e){pending=null;pendingFile=null;a.toast("文件选择器不可用");}
  }
  void continuous(File file,int first,Dialog owner){
@@ -401,6 +406,13 @@ final class Media {
      v.setOnErrorListener((player,what,extra)->{a.toast("媒体无法播放，请保存后打开");return true;});MediaController c=new MediaController(a);v.setMediaController(c);c.setAnchorView(v);v.setVideoPath(tmp.getPath());v.start();
      a.add(box,a.button("切换全屏",a.LIGHT,a.INK,()->{boolean show=bar.getVisibility()!=View.VISIBLE;bar.setVisibility(show?View.VISIBLE:View.GONE);a.pad(box,show?12:0,show?32:0);}),-1,42);
     }
+   }else if(n.endsWith(".html")){
+    android.webkit.WebView page=new android.webkit.WebView(a);
+    d.setOnDismissListener(x->{box.removeView(page);page.destroy();});
+    Visualization.sandbox(page,new String(bytes,java.nio.charset.StandardCharsets.UTF_8),false,()->{
+     d.dismiss();a.toast("网页加载失败，请保存后打开");
+    });
+    a.fill(box,page);
    }else if(n.endsWith(".md")&&bytes.length<150000){
     new TextPreview(a,box,new String(bytes,java.nio.charset.StandardCharsets.UTF_8),true);
    }else if(TextHead.supported(name)){
