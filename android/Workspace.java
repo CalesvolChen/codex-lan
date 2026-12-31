@@ -178,7 +178,7 @@ final class Workspace {
  void settings(){SettingsPanel.open(a,SettingsPanel.HOME);}
  void notifications(){SettingsPanel.open(a,SettingsPanel.NOTICES);}
  void toggleRow(LinearLayout rows,String title,String key,boolean fallback,Runnable action){
-  Switch toggle=new Switch(a);
+  Switch toggle=a.ui.toggle();
   toggle.setText(title);toggle.setTextSize(15);toggle.setTextColor(Main.INK);toggle.setMinHeight(a.dp(50));
   toggle.setChecked(a.prefs.getBoolean(key,fallback));a.pad(toggle,10,4);
   // A permission request or a draft-sync confirmation can finish after the tap.

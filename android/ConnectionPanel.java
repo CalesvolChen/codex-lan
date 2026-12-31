@@ -134,7 +134,7 @@ final class ConnectionPanel extends CenterPanel {
   }
   if(pairing)return;
   a.line(body);
-  Switch all=new Switch(a);all.setText("同时监听其他已开启通知的电脑");all.setTextColor(INK);
+  Switch all=a.ui.toggle();all.setText("同时监听其他已开启通知的电脑");all.setTextColor(INK);
   all.setTextSize(14);a.pad(all,10,10);all.setMinimumHeight(a.dp(54));
   all.setChecked(Watch.allHosts(a,a.prefs));
   all.setOnCheckedChangeListener((v,on)->{

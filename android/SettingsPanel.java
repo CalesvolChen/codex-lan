@@ -13,7 +13,9 @@ final class SettingsPanel extends CenterPanel {
  int returnPage=Integer.MIN_VALUE;
  boolean direct;
  Panel child;
- @Override public void dismiss(){if(child!=null)child.dismiss();super.dismiss();}
+ PopupWindow choices;
+ void closeChoices(){if(choices!=null)choices.dismiss();}
+ @Override public void dismiss(){closeChoices();if(child!=null)child.dismiss();super.dismiss();}
 
  static void open(Main a,int start){
   if(a.ws.locked||a.isFinishing()||a.isDestroyed())return;
@@ -42,6 +44,7 @@ final class SettingsPanel extends CenterPanel {
   return super.onKeyDown(key,e);
  }
  void navigate(int next,boolean back){
+  closeChoices();
   int previous=page;
   draw(next);
   if(previous!=page)transition(back);
@@ -93,16 +96,28 @@ final class SettingsPanel extends CenterPanel {
  void choice(LinearLayout rows,String title,String[] names,int current,IntConsumer apply){
   LinearLayout line=row(rows,title,names[current],"down",()->{});
   Ui.click(line,v->{
-   PopupMenu menu=new PopupMenu(a,v,Gravity.END);
-   for(int i=0;i<names.length;i++)menu.getMenu().add(0,i,0,names[i]);
-   menu.getMenu().setGroupCheckable(0,true,true);
-   menu.getMenu().getItem(current).setChecked(true);
-   menu.setOnMenuItemClickListener(item->{
-    int id=item.getItemId();
-    if(id!=current){Ui.tap(v);apply.accept(id);if(page!=LOOK)render(page);}
-    return true;
-   });
-   menu.show();
+   closeChoices();
+   LinearLayout options=a.box(true);a.pad(options,6,6);
+   ScrollView scroll=new ScrollView(a);scroll.addView(options);scroll.setVerticalScrollBarEnabled(false);
+   PopupWindow menu=new PopupWindow(scroll,Math.min(v.getWidth(),a.dp(232)),-2,true);
+   choices=menu;menu.setOnDismissListener(()->{if(choices==menu)choices=null;});
+   menu.setBackgroundDrawable(a.ui.border(a.ui.panel,a.ui.line,16));
+   menu.setElevation(a.dp(8));menu.setOutsideTouchable(true);menu.setAnimationStyle(0);
+   for(int i=0;i<names.length;i++){
+    int id=i;boolean on=id==current;
+    TextView option=a.txt(names[id],15,on?a.BLUE:INK,on);
+    option.setSelected(on);option.setFocusable(true);option.setGravity(Gravity.CENTER_VERTICAL);
+    option.setMinHeight(a.dp(48));a.pad(option,12,8);
+    option.setBackground(a.ui.touch(on?a.ui.shade(a.BLUE):0,11));
+    if(on)a.ui.trail(option,"check",a.BLUE,18);
+    Ui.click(option,item->{
+     menu.dismiss();
+     if(!on&&isShowing()&&!closing()){apply.accept(id);if(page!=LOOK)render(page);}
+    });
+    a.add(options,option,-1,-2);
+   }
+   menu.showAsDropDown(v,0,a.dp(3),Gravity.END);
+   a.ui.intro(scroll,0,4);
   });
  }
  void appearance(LinearLayout rows){

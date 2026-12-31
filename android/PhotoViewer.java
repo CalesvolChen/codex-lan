@@ -120,7 +120,8 @@ final class PhotoViewer {
   Runnable wait=()->{
    if(token==ticket&&dialog.isShowing()){
     shade(1);
-    ProgressBar spinner=new ProgressBar(a);spinner.setContentDescription("加载图片");
+    ProgressBar spinner=new ProgressBar(a);spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(a.BLUE));
+    spinner.setContentDescription("加载图片");
     stage.addView(spinner,new FrameLayout.LayoutParams(a.dp(32),a.dp(32),Gravity.CENTER));
    }
   };

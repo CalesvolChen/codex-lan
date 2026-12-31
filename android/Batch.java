@@ -68,7 +68,7 @@ final class Batch extends BaseAdapter {
  public long getItemId(int i){return i;}
  public View getView(int i,View old,ViewGroup parent){
   JSONObject t=shown.get(i);
-  CheckBox row=old instanceof CheckBox?(CheckBox)old:new CheckBox(a);
+  CheckBox row=old instanceof CheckBox?(CheckBox)old:a.ui.checkBox();
   row.setText(t.optString("project")+" · "+t.optString("title"));row.setTextColor(a.INK);row.setTextSize(15);
   row.setMaxLines(2);row.setEllipsize(TextUtils.TruncateAt.END);row.setMinHeight(a.dp(64));row.setChecked(selected.contains(t));
   Ui.click(row,v->{if(row.isChecked())selected.add(t);else selected.remove(t);update();});

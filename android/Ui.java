@@ -39,6 +39,40 @@ final class Ui {
  GradientDrawable border(int fill,int edge,int radius){
   GradientDrawable d=a.bg(fill,radius);d.setStroke(Math.max(1,a.dp(1)),edge);return d;
  }
+ StateListDrawable checked(Drawable on,Drawable off){
+  StateListDrawable states=new StateListDrawable();
+  states.addState(new int[]{android.R.attr.state_checked},on);
+  states.addState(new int[0],off);
+  return states;
+ }
+ Switch toggle(){
+  Switch v=new Switch(a);
+  v.setShowText(false);v.setSplitTrack(false);
+  v.setTrackTintList(null);v.setThumbTintList(null);
+  GradientDrawable on=a.bg(a.BLUE,14),off=a.bg(mix(WHITE,INK,.24f),14);
+  on.setSize(a.dp(46),a.dp(26));off.setSize(a.dp(46),a.dp(26));
+  v.setTrackDrawable(checked(on,off));
+  GradientDrawable knob=a.bg(Color.WHITE,10);knob.setSize(a.dp(20),a.dp(20));
+  // Switch subtracts InsetDrawable optical insets from the track itself.
+  LayerDrawable thumb=new LayerDrawable(new Drawable[]{knob});
+  int gap=a.dp(3);
+  thumb.setLayerInset(0,gap,gap,gap,gap);
+  v.setThumbDrawable(thumb);
+  v.setSwitchMinWidth(a.dp(46));v.setSwitchPadding(a.dp(12));
+  v.setBackground(touch(0,10));
+  return v;
+ }
+ CheckBox checkBox(){
+  CheckBox row=new CheckBox(a);
+  GradientDrawable fill=a.bg(a.BLUE,6),edge=border(0,mix(WHITE,INK,.42f),6);
+  fill.setSize(a.dp(20),a.dp(20));edge.setSize(a.dp(20),a.dp(20));
+  LayerDrawable mark=new LayerDrawable(new Drawable[]{fill,icon("check",Color.WHITE,16)});
+  mark.setLayerInset(1,a.dp(2),a.dp(2),a.dp(2),a.dp(2));
+  row.setButtonTintList(null);
+  row.setButtonDrawable(new InsetDrawable(checked(mark,edge),a.dp(8)));
+  row.setBackground(touch(0,12));
+  return row;
+ }
  Drawable touch(int fill,int radius){
   int ripple=(fill==INK?WHITE:INK)&0xffffff;
   return new RippleDrawable(ColorStateList.valueOf(ripple|0x22000000),a.bg(fill,radius),a.bg(Color.WHITE,radius));
