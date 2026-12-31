@@ -98,6 +98,26 @@ export function recentColumns(d){
  };
  return value('recency_at','updated_at')+' AS recencyAt, '+value('created_at')+' AS createdAt';
 }
+// Only the list may omit placeholders. Access checks and revocation planning
+// need the full set in its original order, including branches with inherited history.
+export function listThreads(db,threads,origin){
+ const candidates=threads.filter(t=>!t.title?.trim()&&t.tokens_used===0);
+ if(!candidates.length)return threads;
+ const empty=db('state_5',d=>{
+  const columns=new Set(d.prepare('PRAGMA table_info(threads)').all().map(row=>row.name));
+  if(!['has_user_event','first_user_message','preview'].every(key=>columns.has(key)))return [];
+  const blank=d.prepare(`SELECT 1 FROM threads WHERE id=? AND has_user_event=0
+   AND COALESCE(first_user_message,'')='' AND COALESCE(preview,'')=''`);
+  return candidates.filter(t=>blank.get(t.id)&&!origin(t.id));
+ });
+ if(!empty.length)return threads;
+ const hidden=db('thread_history_1',d=>{
+  const history=d.prepare(`SELECT 1 WHERE EXISTS(SELECT 1 FROM thread_turns WHERE thread_id=?)
+   OR EXISTS(SELECT 1 FROM thread_items WHERE thread_id=?)`);
+  return new Set(empty.filter(t=>!history.get(t.id,t.id)).map(t=>t.id));
+ });
+ return threads.filter(t=>!hidden.has(t.id));
+}
 export async function overview(db,threads,projects=[],answered){
  const group=groups(db);
  const live=await liveState(threads.filter(t=>!t.archived).map(t=>t.id));

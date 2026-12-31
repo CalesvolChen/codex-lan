@@ -31,7 +31,7 @@ import {homedir,networkInterfaces} from 'node:os';
 import {join} from 'node:path';
 import {spawn,spawnSync} from 'node:child_process';
 import fs from 'node:fs';
-import {groups,overview,activity,liveState,withQuestion,displayActivity,recentColumns} from './overview.mjs';
+import {groups,overview,listThreads,activity,liveState,withQuestion,displayActivity,recentColumns} from './overview.mjs';
 import {describe,resolveReview} from './reviews.mjs';
 import {composerSync} from './composer-sync.mjs';
 import {recovery} from './send-recovery.mjs';
@@ -560,7 +560,7 @@ async function route(q,b,reply,r){
   await markRead(matches);return reply(200,{count:matches.length})
  }
  if(q.url==='/list'){
-  const [page,pins]=await Promise.all([overview(db,available,test?[]:projects(db),answers.done),
+  const [page,pins]=await Promise.all([overview(db,listThreads(db,available,origin),test?[]:projects(db),answers.done),
    test?null:call(null,null,{threadPins:true,sidebar:true,account:identity?.account,user:identity?.user}).catch(()=>null)]);
   applySidebar(page,pins?.sidebar);
   page.admin=!guest;
