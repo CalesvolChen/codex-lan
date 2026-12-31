@@ -1,3 +1,4 @@
+import {visualization} from './visualization.mjs';
 import {turnFlow,commandGroup,failureSummary} from './turn-flow.mjs';
 import {continuity} from './continuity.mjs';
 import {inventory,activityCard,related,usage,expandMentions} from './mobile.mjs';
@@ -546,6 +547,10 @@ async function route(q,b,reply,r){
  if(q.url==='/tasks')return reply(200,tasks(db,target,b));
  if(q.url==='/media'){
   const row=db('thread_history_1',d=>d.prepare("SELECT item_json FROM thread_items WHERE thread_id=? AND rollout_ordinal=? AND item_type IN ('userMessage','agentMessage')").get(b.id,b.pos));
+  if(b.visualization!=null){
+   const result=row&&await visualization(JSON.parse(row.item_json),target.id,b.visualization).catch(()=>null);
+   return result?reply(200,result):reply(404);
+  }
   const item=row&&media(JSON.parse(row.item_json),target,root)[b.index];
   if(!item?.path||item.name!==b.name)return reply(404);
   if(item.projectDoc&&!canReview())return reply(403);

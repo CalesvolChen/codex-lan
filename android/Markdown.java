@@ -120,6 +120,12 @@ final class Markdown {
   for(Node n=parent.getFirstChild();n!=null;n=n.getNext()){
    if(n instanceof ThematicBreak){gap(l,16);a.line(l);a.gap(l,5);continue;}
    gap(l,n instanceof Heading?19:11);
+   if(n instanceof Paragraph&&message!=null&&n.getFirstChild()==n.getLastChild()&&n.getFirstChild() instanceof Text){
+    String marker=((Text)n.getFirstChild()).getLiteral().trim();
+    if(marker.startsWith("\uE200visualize\uE202")&&marker.endsWith("\uE201")){
+     Visualization.add(a,l,message,marker);continue;
+    }
+   }
    if(n instanceof Paragraph&&message!=null&&n.getFirstChild()==n.getLastChild()&&Clip.inline(a.media,l,message,n.getFirstChild(),placed))continue;
    if(n instanceof FencedCodeBlock){
     FencedCodeBlock f=(FencedCodeBlock)n;

@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,rm,link} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {visualization} from '../desktop/visualization.mjs';
+
+test('visualizations require the original assistant line, thread and a bounded standalone HTML file',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'codex-lan-viz-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const id='00000000-0000-0000-0000-000000000001';
+ const folder=join(root,'2026','01','02',id);
+ await mkdir(folder,{recursive:true});
+ const file=join(folder,'sample.html');
+ const html='<button>测试</button>';
+ await writeFile(file,html);
+ const marker=path=>'\uE200visualize\uE202'+JSON.stringify({path:path.replaceAll('\\','/')})+'\uE201';
+ const text=marker(file);
+ const read=(line,body=line,type='agentMessage',thread=id)=>visualization({type,text:body},thread,line,root);
+ assert.deepEqual(await read(text,'intro\n\n'+text+'\n'),{html});
+ assert.equal(await read(text,'unrelated'),undefined);
+ assert.equal(await read(text,text,'userMessage'),undefined);
+ assert.equal(await read(text,text,'agentMessage',id.replace('1','2')),undefined);
+ assert.equal(await read(marker(join(root,'outside.html'))),undefined);
+ assert.equal(await read(marker(join(folder,'sample.txt'))),undefined);
+ await writeFile(file,Buffer.alloc(1024*1024+1));
+ assert.equal(await read(text),undefined);
+ await writeFile(file,html);
+ await link(file,join(folder,'alias.html'));
+ assert.equal(await read(text),undefined);
+});
