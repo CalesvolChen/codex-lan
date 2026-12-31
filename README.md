@@ -425,6 +425,17 @@ javac -encoding UTF-8 -cp lib/commonmark.jar -d work/kite-eval android/HandoffTe
 Get-Content -Raw experiments/kite/sample.json | work/kite-eval/venv/Scripts/python.exe experiments/kite/compare.py work/kite-eval
 ```
 
+### 按需检索回放
+
+完成上面的环境准备后，可用同一批脱敏 rows 和新增的 questions 字符串数组测试 [按需检索](experiments/kite/demand.py)。基础交接不预载旧笔记。较早摘录按连续两个汉字、英文词和版本号建立本地索引，不读取答案表或预设关键词。每题最多补一条，每批最多六条。问题与基础文本匹配充分时跳过，重复命中不重复加入。按题序处理，限额用尽后后续问题可能遗漏，适合同时跑单题对照。
+
+```powershell
+Get-Content -Raw experiments/kite/sample.json | work/kite-eval/venv/Scripts/python.exe experiments/kite/demand.py work/kite-eval
+work/kite-eval/venv/Scripts/python.exe experiments/kite/test_demand.py work/kite-eval
+```
+
+输出 base、demand、decisions 和 stored 分别表示基础交接、补充后的交接、各题检索决策和写入条数。相似词命中不能保证事实或版本一致。此入口仅做本地回放，不改变正式客户端。
+
 ## 许可证
 
 项目原创代码采用 [MIT](LICENSE)。随仓库提供的第三方组件保留各自许可，详见 [ZXing](lib/Apache-2.0.txt)、[CommonMark](lib/CommonMark-LICENSE.txt)、[MathJax](android/assets/mathjax-LICENSE.txt) 和 [Mermaid](android/assets/mermaid-LICENSE.txt)。

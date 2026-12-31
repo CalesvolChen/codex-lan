@@ -1,5 +1,6 @@
 {
   "keywords": ["配色"],
+  "questions": ["下面做什么？", "配色怎么定？"],
   "rows": [
     {"question": "配色怎么定？", "answer": "选用深蓝。"},
     {"question": "标题多大？", "answer": "使用 16 号字。"},
