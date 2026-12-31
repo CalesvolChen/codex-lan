@@ -21,6 +21,7 @@ import {projects,prepare,validMessage} from './compose.mjs';
 import {permissions,guestAllowed} from './access.mjs';
 import {annotateCreators} from './creators.mjs';
 import {registry} from './devices.mjs';
+import {senderLog} from './senders.mjs';
 import {overlayConfig} from './overlay.mjs';
 import {createServer} from 'node:https';
 import {DatabaseSync} from 'node:sqlite';
@@ -75,6 +76,8 @@ record.exec("CREATE TABLE IF NOT EXISTS branches(child TEXT PRIMARY KEY, source 
 const origin=id=>record.prepare("SELECT source,target FROM branches WHERE child=?").get(id);
 const claimed=new Set();
 const devices=registry(file);
+const senders=senderLog(record,devices);
+const lastUser=id=>db('thread_history_1',d=>d.prepare("SELECT max(rollout_ordinal) AS pos FROM thread_items WHERE thread_id=? AND item_type='userMessage'").get(id).pos??-1);
 const admin=id=>devices.byId(id)?.role==='admin';
 const access=()=>permissions(devices,test?[]:projects(db));
 function maySend(id,t){
@@ -129,7 +132,7 @@ function threads(includeArchived=false,extraId=null){
 function latest(d,id){
  return d.prepare('SELECT turn_id AS turn,status,started_at AS started,duration_ms AS durationMs,completed_at AS finished FROM thread_turns WHERE thread_id=? ORDER BY rollout_ordinal DESC LIMIT 1').get(id)||{turn:'',status:'unknown'};
 }
-function history(id,before,t,offset=0,anchor){
+function history(id,before,t,offset=0,anchor,viewer){
  return db('thread_history_1',d=>{
   let rows=d.prepare("SELECT i.turn_id AS turnId,i.rollout_ordinal AS pos,i.created_at_ms,i.item_json,t.final_agent_item_id AS finalId,t.duration_ms AS durationMs,t.started_at AS started,t.completed_at AS finished FROM (SELECT * FROM thread_items WHERE thread_id=? AND rollout_ordinal<? AND item_type IN ('agentMessage','userMessage') ORDER BY rollout_ordinal DESC LIMIT 41) i LEFT JOIN thread_turns t ON t.thread_id=i.thread_id AND t.turn_id=i.turn_id AND t.status='completed' ORDER BY i.rollout_ordinal DESC").all(id,before||Number.MAX_SAFE_INTEGER);
   const more=rows.length>40;
@@ -137,6 +140,7 @@ function history(id,before,t,offset=0,anchor){
   const focus=Number.isSafeInteger(anchor)?(anchor<0?page.length-1:page.findIndex(r=>r.pos===anchor)):-1;
   let budget=2;
   const flow=turnFlow(d,id,page);
+  const labels=viewer?senders.page(d,id,page,viewer):null;
   const messages=page.map((r,index)=>{
    const m=JSON.parse(r.item_json);
    let text=m.type==='userMessage'?m.content?.map(c=>c.type==='text'?c.text:c.type==='localImage'||c.type==='image'?'〔图片〕':'').join('\n'):assistantText(m.text);
@@ -153,7 +157,7 @@ function history(id,before,t,offset=0,anchor){
     }
     return {name:f.name,size:f.size,fileName:f.fileName,source:f.source,...info};
    });
-   return {...flow.get(r.pos),...timing,...(questionOnly?{questionOnly:true}:{}),time:r.created_at_ms,files,id:m.id,pos:r.pos,user:m.type==='userMessage',text:(text||'〔非文本消息〕').slice(offset,offset+65000),total:text?.length||0,progress:m.phase==='commentary'};
+   return {...flow.get(r.pos),...timing,...labels?.get(r.pos),...(questionOnly?{questionOnly:true}:{}),time:r.created_at_ms,files,id:m.id,pos:r.pos,user:m.type==='userMessage',text:(text||'〔非文本消息〕').slice(offset,offset+65000),total:text?.length||0,progress:m.phase==='commentary'};
   });
   const meta=latest(d,id);return {...meta,messages,more,question:withQuestion(d,{...meta,id},null,answers.done)==="input"};
  });
@@ -195,8 +199,12 @@ function followUp(target,cur,prompt,device,response,request){
   }
   return latestTurn.turn===previous&&latestTurn.status===cur.status;
  };
+ let after;
  return guardedFollowUp({call,id,previous,owner,valid,prompt,
-  beforeSend:()=>{if(request)probes.watch(request,id,prompt)}});
+  beforeSend:()=>{after=lastUser(id);if(request)probes.watch(request,id,prompt)}}).then(sent=>{
+   if(sent?.turn)senders.record(id,sent.turn,device,prompt,after);
+   return sent;
+  });
 }
 const jobs=queue(record,{claimed,authorized:admin,
  async state(id){
@@ -462,6 +470,7 @@ async function route(q,b,reply,r){
   const result=await call({create:project.id,general,roots:project.rootPaths},null,prompt);
   if(!result.id||!result.turn)return reply(412);
   const data={id:result.id,turn:result.turn,model:prompt.model,effort:prompt.reasoningEffort};
+  senders.record(result.id,result.turn,device.id,prompt);
   record.prepare('UPDATE sent SET result=? WHERE id=?').run(JSON.stringify(data),b.request);
   return reply(200,data);
  }
@@ -709,9 +718,11 @@ async function route(q,b,reply,r){
    if(answers.done(pending.key))return reply(409);
    const fresh=db('thread_history_1',d=>latest(d,b.id));
    if(fresh.turn!==pending.turn||(!request&&db('thread_history_1',d=>question(d,{...fresh,id:b.id}))?.key!==pending.key))return reply(409);
+   const after=lastUser(b.id);
    const result=await call(b.id,pending.turn,{question:pending.kind,source:pending.source,rows:pending.questions,answers:b.answers,request});
    if(!result.resolved)return reply(result.error==='stale'?409:412);
    answers.save(pending.key,device.id);
+   if(result.turn&&result.sentText)senders.record(b.id,result.turn,device.id,{text:result.sentText},after);
    return reply(200,{resolved:true});
   },()=>reply(423));
  }
@@ -725,12 +736,13 @@ async function route(q,b,reply,r){
   }finally{claimed.delete(b.id)}
  }
  if(q.url==='/history'){
-  let page=history(b.id,b.before,target,0,b.posterAnchor);
+  const viewer=!test&&(scope||access()).shared.has((group||groups(db,true))(target).projectKey)?device.id:null;
+  let page=history(b.id,b.before,target,0,b.posterAnchor,viewer);
   const parent=origin(b.id);
   if(!page.more&&parent&&available.some(x=>x.id===parent.source)){
    const fork=db('thread_history_1',d=>d.prepare('SELECT rollout_end_ordinal AS end FROM thread_turns WHERE thread_id=? AND turn_id=? AND status=?').get(parent.source,parent.target,'completed'));
    if(fork?.end){
-    const inherited=history(parent.source,Math.min(fork.end+1,b.before||Number.MAX_SAFE_INTEGER),target);
+    const inherited=history(parent.source,Math.min(fork.end+1,b.before||Number.MAX_SAFE_INTEGER),target,0,undefined,viewer);
     if(!page.turn)Object.assign(page,{status:'completed',turn:parent.target,inherited:true});
     const earlier=inherited.messages.filter(m=>m.pos<(page.messages[0]?.pos??Infinity)).map(m=>({...m,files:[],total:m.text.length,inherited:true}));
     page.messages=[...earlier,...page.messages];page.more=inherited.more;

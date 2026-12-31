@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {senderLog} from '../desktop/senders.mjs';
+
+test('message attribution across devices, pagination, duplicate text, legacy receipts and rename',()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec(`CREATE TABLE sent(id TEXT,result TEXT);
+ CREATE TABLE delivery_owner(request TEXT,device TEXT,creating INTEGER);
+ CREATE TABLE thread_items(thread_id TEXT,turn_id TEXT,rollout_ordinal INTEGER,item_type TEXT,item_json TEXT);
+ INSERT INTO sent VALUES('1','old'),('2','multi'),('3','{"id":"chat","turn":"first"}');
+ INSERT INTO delivery_owner VALUES('1','a',0),('2','b',0),('3','a',1);`);
+ const names={a:{mobileName:'手机'},b:{alias:'平板'}};
+ const log=senderLog(db,{byId:id=>names[id]});
+ const add=(t,pos,text,thread='chat')=>db.prepare("INSERT INTO thread_items VALUES(?,?,?,'userMessage',?)").run(thread,t,pos,JSON.stringify({type:'userMessage',content:[{type:'text',text}]}));
+ const read=()=>log.page(db,'chat',db.prepare("SELECT turn_id AS turnId,item_json FROM thread_items WHERE thread_id='chat'").all(),'a');
+ add('first',1,'start');add('old',2,'old');add('multi',3,'one');add('multi',4,'two');
+ assert.equal(read().get(1).sender,'手机');assert.equal(read().get(2).sentHere,true);
+ assert.equal(read().get(3).sender,'来源未知');
+ add('old',2,'copy','branch');assert.equal(read().get(2).sender,'来源未知');
+ log.record('chat','live','a',{text:'same'},4);add('live',5,'same');
+ log.record('chat','live','b',{text:'same'},5);add('live',6,'same');
+ add('live',7,'same');
+ const last=log.page(db,'chat',db.prepare('SELECT turn_id AS turnId,item_json FROM thread_items WHERE rollout_ordinal=6').all(),'a');
+ assert.equal(last.get(5).sender,'手机');assert.equal(last.get(6).sender,'平板');
+ assert.equal(last.get(7).sender,'来源未知');
+ names.a.mobileName='新名字';delete names.b;
+ assert.equal(read().get(5).sender,'新名字');assert.equal(read().get(6).sender,'已移除设备');
+ log.record('chat','different','a',{text:'A'},7);add('different',8,'B');
+ assert.equal(read().get(8).sender,'来源未知');
+ db.close();
+});

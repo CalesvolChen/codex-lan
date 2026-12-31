@@ -253,7 +253,7 @@ async function inside(id,previous,prompt,review,handle){
    const format=req('Grdb');
    const replies=prompt.rows.map((q,i)=>({questionItemId:format.A(prompt.source,i),question:q.title,answer:prompt.answers[i]}));
    const turn=await manager.sendFollowUpMessage(id,{prompt:format.F(replies),serviceTier:null});
-   return {resolved:!!turn};
+   return {resolved:!!turn,turn,sentText:format.F(replies)};
   }finally{h?.[Symbol.dispose]?.()}
  }
  if(prompt?.predict){
