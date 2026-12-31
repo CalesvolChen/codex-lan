@@ -10,12 +10,17 @@ final class SettingsPanel extends CenterPanel {
  static final String[] titles={"外观","交互","消息与同步","通知","隐私与安全","存储","键盘快捷键"};
  static final String[] icons={"image","keyboard","chat","bell","lock","file"};
  TextView status;
+ int returnPage=Integer.MIN_VALUE;
+ boolean direct;
+ Panel child;
+ @Override public void dismiss(){if(child!=null)child.dismiss();super.dismiss();}
 
  static void open(Main a,int start){
   if(a.ws.locked||a.isFinishing()||a.isDestroyed())return;
   a.studio.close();a.hide();
   SettingsPanel p=new SettingsPanel(a);
   a.studio.sheet=p;
+  p.direct=start==KEYS;
   p.render(start);
   p.reveal(p.box,null);
  }
@@ -25,18 +30,20 @@ final class SettingsPanel extends CenterPanel {
   status=null;
  }
  @Override public void onBackPressed(){
-  if(page==KEYS)render(INPUT);
+  if(page==KEYS&&returnPage!=Integer.MIN_VALUE)render(returnPage);
   else if(!wide&&page!=HOME)render(HOME);
   else cancel();
  }
  @Override public boolean onKeyDown(int key,KeyEvent e){
   if(a.tablet.tablet&&key==KeyEvent.KEYCODE_SLASH&&e.hasModifiers(KeyEvent.META_CTRL_ON)){
-   if(e.getRepeatCount()==0)render(page==KEYS?INPUT:KEYS);
+   if(e.getRepeatCount()==0){if(page==KEYS)onBackPressed();else render(KEYS);}
    return true;
   }
   return super.onKeyDown(key,e);
  }
  void render(int next){
+  if(next==KEYS&&!direct)returnPage=page;
+  direct=false;
   releaseStatus();box.removeAllViews();
   page=wide&&next==HOME?LOOK:next;
   if(wide||page==HOME){
@@ -58,7 +65,7 @@ final class SettingsPanel extends CenterPanel {
     a.line(rows);row(rows,"键盘快捷键","Ctrl + /","right",()->render(KEYS));break;
    case KEYS:a.pad(rows,10,0);a.tablet.shortcuts(rows);break;
    case SYNC:
-    choice(rows,"执行中发送消息",new String[]{"追加指令","排队","每次询问"},w.followUp().ordinal(),w::setFollowUp);
+    choice(rows,"执行中发送消息",new String[]{"追加到当前轮次","排队","每次询问"},w.followUp().ordinal(),w::setFollowUp);
     a.line(rows);w.syncControls(rows);break;
    case NOTICES:Watch.controls(a,rows);break;
    case PRIVACY:

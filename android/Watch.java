@@ -103,11 +103,11 @@ public final class Watch extends Service {
   rows.addView(a.ui.menuRow("系统通知设置","bell",a.INK,()->settings(a)));
  }
  static void priority(Main a){
-  java.util.function.BooleanSupplier target=a.studio.dialogTarget();
+  android.app.Dialog parent=a.studio.sheet;
   a.ws.api("/alert-primary",Workspace.obj(),r->{
-   if(!target.getAsBoolean())return;
+   if(parent==null||!parent.isShowing()||a.studio.sheet!=parent)return;
    boolean mine=r.optBoolean("primary");
-   new Prompt(a).setTitle("多设备通知优先级").setMessage((mine?"本机优先":r.optBoolean("configured")?"其他设备优先":"自动选择最先响应的设备")+"。同一台电脑的同一提醒只发一次。优先设备没有响应时由其他设备接收。")
+   new Prompt(a).over(parent).setTitle("多设备通知优先级").setMessage((mine?"本机优先":r.optBoolean("configured")?"其他设备优先":"自动选择最先响应的设备")+"。同一台电脑的同一提醒只发一次。优先设备没有响应时由其他设备接收。")
     .setPositiveButton(mine?"取消本机优先":"设为优先设备",(d,i)->a.ws.api("/alert-primary",Workspace.obj("enable",!mine),ok->a.toast(mine?"已取消本机优先":"已设为优先设备")))
     .setNegativeButton("返回",null).show();
   });

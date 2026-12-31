@@ -123,8 +123,9 @@ final class Workspace {
   if(!a.thread.isEmpty()){
    if(a.thread.startsWith("new:"))return;
    boolean layout=a.tablet.split()&&a.mobile.fitsRail();
-   Studio.Menu items=section(a.title).add("tasks>","任务详情与文件变更",a.studio::execution)
-    .add("search>","搜索本会话",()->search(a.thread)).add("edit>","管理会话",this::currentManagement);
+   Studio.Menu items=section(a.title).add("tasks>","执行详情",a.studio::execution)
+    .add("search>","搜索本会话",()->search(a.thread));
+   if(!a.restricted)items.add("edit>","管理会话",this::currentManagement);
    if(a.timeline!=null&&a.studio.last!=null)items.add("tasks","会话用量与连接能力",a.mobile::diagnostics);
    if(layout)items.add("columns>","本轮详情栏",a.mobile::layout);
    if(a.tablet.split()&&a.sidebar!=null)items.show();else commonOptions(items);
@@ -144,8 +145,7 @@ final class Workspace {
  }
  void libraryOptions(){
   Studio.Menu items=section("");
-  if(!a.tablet.split()||a.sidebar==null)items.add("select>","会话筛选",()->
-   menu("会话筛选",new String[]{"全部会话","未读"},k->filter(k==0?"":"unread")));
+  if(!a.tablet.split()||a.sidebar==null)items.add("select",folder.equals("unread")?"取消未读筛选":"只看未读",()->filter(folder.equals("unread")?"":"unread"));
   commonOptions(items);
  }
  void commonOptions(Studio.Menu items){
@@ -161,7 +161,7 @@ final class Workspace {
  Studio.Menu section(String title){return new Studio.Menu(a.studio,title);}
  void connection(){ConnectionPanel.open(a,ConnectionPanel.HOME);}
  enum FollowUp {
-  APPEND("追加到当前轮次","追加指令","send"),
+  APPEND("追加到当前轮次","追加到当前轮次","send"),
   QUEUE("排队发送","排队发送","queue"),
   ASK("每次询问","选择发送方式","more");
   final String label,hint,icon;
@@ -206,10 +206,11 @@ final class Workspace {
   confirm("清除本机离线记录和暂存的问答？",()->{clearCache();a.toast("已清除本机离线记录");});
  }
  void longPress(JSONObject t){
-  manage(t,true);
+  if(!a.restricted)manage(t,true);
  }
  void manage(JSONObject t){manage(t,false);}
  void manage(JSONObject t,boolean batch){
+  if(a.restricted)return;
   String id=t.optString("id");
   boolean pin=t.optBoolean("pin"),archived=t.optBoolean("archived"),legacy=!t.optString("legacyFolder").isEmpty();
   if(archived||legacy||!t.optString("folder").isEmpty()){
@@ -270,7 +271,14 @@ final class Workspace {
     panel.announceForAccessibility("approval".equals(a.activity)?"待审批":"待回复");
    }
   }
-  if(seen.equals(id+state))return;
+  if(seen.equals(id+state)||a.restricted||!"completed".equals(a.phase))return;
+  Timeline page=a.timeline;
+  if(page==null||page.cached||page.history!=null||target>=0||!a.turn.equals(page.finalTurn)
+    ||!a.hasWindowFocus()||page.scroll.isLayoutRequested())return;
+  View reply=page.rows.get(page.finalReply);
+  if(!(reply instanceof ReplyRow))return;
+  Rect visible=new Rect();
+  if(!((ReplyRow)reply).content.getGlobalVisibleRect(visible)||visible.height()<a.dp(12))return;
   seen=id+state;Link l=a.link;
   a.io.execute(()->{
    try{
@@ -323,7 +331,7 @@ final class Workspace {
     JSONObject t=arr.optJSONObject(i);
     String date=t.optLong("time")>0?android.text.format.DateFormat.format("MM-dd HH:mm",t.optLong("time")).toString():"";
     String line=t.optString("text").replaceAll("\\s+"," ").trim();
-    String origin=(t.optBoolean("user")?"我":"助手")+" · "+date;
+    String origin=(t.optBoolean("user")?"用户":"助手")+" · "+date;
     if(b.optString("id").isEmpty())origin+=" · "+t.optString("project")+" · "+t.optString("title");
     names[i]=directory?line+"\n"+date:origin+"\n"+PanelText.excerpt(line,b.optString("query"));
    }
@@ -375,7 +383,7 @@ final class Workspace {
   a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(e,1);
  }
  void queue(ContentPane pane,Runnable back){
-  String k="queue"+a.thread;JSONArray q=array(k);String[] names=new String[q.length()+1];names[0]="保存输入框文字到队列";
+  String k="queue"+a.thread;JSONArray q=array(k);String[] names=new String[q.length()+1];names[0]="移入本机草稿箱（仅文字）";
   for(int i=0;i<q.length();i++)names[i+1]=q.optString(i);
   pane.page.back.setVisibility(View.VISIBLE);
   pane.page.intercept=()->{

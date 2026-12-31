@@ -155,7 +155,8 @@ final class Studio {
   switch(s){case "commandExecution":return "命令";case "fileChange":return "文件变更";case "collabAgentToolCall":return "子任务";case "plan":return "计划";case "webSearch":return "搜索";case "mcpToolCall":return "工具";default:return s;}
  }
  void quote(String s){reference=s;if(a.composer!=null&&a.composer.voice!=null)a.composer.voice.refreshMode();quote.setText(s.isEmpty()?"":QuotedText.preview(s));a.ui.show(quote,!s.isEmpty());}
- String text(String draft){return reference.isEmpty()?draft:"> "+reference.replace("\n","\n> ")+"\n\n"+draft;}
+ String text(String draft){return quoted(reference,draft);}
+ static String quoted(String reference,String draft){return reference.isEmpty()?draft:"> "+reference.replace("\n","\n> ")+"\n\n"+draft;}
  final Runnable hideReceipt=this::fadeReceipt;
  void fadeReceipt(){
   TextView v=receipt;if(v==null)return;
@@ -192,12 +193,13 @@ final class Studio {
   if(a.sending||a.composer.queueing||!"running".equals(a.activity))return;
   String turn=a.turn,id=a.thread;
   boolean supported=canQueue();
-  String[] names=supported?new String[]{"追加到当前轮次","排队 · 完成后自动发送","保存为草稿"}:
-    new String[]{"追加到当前轮次","保存为草稿"};
-  menu(supported?"本次发送方式":"附件或技能引用无法排队",supported?"send queue edit":"send edit",names,index->{
-   int i=!supported&&index>0?index+1:index;
+  String[] names=supported?new String[]{"追加到当前轮次","排队 · 完成后自动发送"}:
+    new String[]{"追加到当前轮次","取消"};
+  menu(supported?"本次发送方式":"附件或技能引用无法排队",supported?"send queue":"send clear",names,index->{
+   if(!supported&&index>0)return;
+   int i=index;
    if(!id.equals(a.thread)||!turn.equals(a.turn)||!"running".equals(a.activity)){a.toast("轮次已变化，请重新选择");return;}
-   if(i==0)a.submit();if(i==1)enqueue();if(i==2){a.save();ack("已保存当前草稿");}
+   if(i==0)a.submit();if(i==1)enqueue();
   });
  }
  void enqueue(){enqueue(null);}
@@ -211,7 +213,7 @@ final class Studio {
   Composer composer=a.composer;composer.queueing=true;composer.state();
   Runnable done=()->{composer.queueing=false;composer.state();};
   w.api("/queue",obj("id",id,"mine",a.restricted),d->w.api("/queue",obj("id",id,"turn",turn,"op","add","request",request,"revision",d.optInt("revision"),"text",s,"model",w.get("model"+id),"fast","1".equals(w.get("fast"+id)),"effort",w.get("effort"+id)),r->{
-   done.run();if(queue!=null&&queue.live())jobs(queue,r);if(draft.equals(a.editor.getText().toString())){a.editor.setText("");quote("");a.save();}ack("电脑已接收 · 排队 "+r.optJSONArray("items").length()+" 项");a.refresh();
+   done.run();if(queue!=null&&queue.live())jobs(queue,r);if(a.composer==composer&&s.equals(text(a.editor.getText().toString()))){a.editor.setText("");quote("");a.save();}ack("电脑已接收 · 排队 "+r.optJSONArray("items").length()+" 项");a.refresh();
   },done),done);
  }
  void jobs(){
@@ -282,25 +284,51 @@ final class Studio {
  void execution(){
   boolean running="running".equals(a.activity);
   Menu actions=new Menu(this,"执行详情");
-  actions.add("clock>","执行时间线",()->timeline(0)).add("queue>","排队消息",this::jobs)
-   .add("tasks>","任务中心",this::hub);
-  if(running)actions.add("|stop","停止当前任务",()->{if("running".equals(a.activity))w.stop();else a.toast("当前没有运行中的任务");});
+  actions.add("clock>","执行时间线",()->timeline(0));
+  JSONObject card=last==null?null:last.optJSONObject("card");
+  JSONArray changes=card==null?null:card.optJSONArray("changes");
+  if(changes!=null&&changes.length()>0)actions.add("file>","文件变更",()->{
+   StringBuilder summary=new StringBuilder();
+   for(int i=0;i<changes.length();i++){
+    JSONObject f=changes.optJSONObject(i);
+    summary.append(f.optString("name")).append("   +").append(f.optInt("plus")).append("  −").append(f.optInt("minus")).append("\n");
+   }
+   new Prompt(a).setTitle("文件变更").setMessage(summary.toString()).setNegativeButton("返回",null).show();
+  });
+  if(!a.mobile.readonly)actions.add("queue>","排队消息",this::jobs);
+  if(!a.tablet.split()||a.sidebar==null)actions.add("tasks>","任务中心",this::hub);
+  if(running&&!a.restricted&&!a.mobile.readonly)actions.add("|stop","停止当前轮次",()->{if("running".equals(a.activity))w.stop();else a.toast("当前没有运行中的任务");});
   actions.show();
  }
  void timeline(long before){
-  timeline(new ContentPane(a,"执行时间线"),before);
+  new Steps().load(before);
  }
- void timeline(ContentPane pane,long before){
+ final class Steps {
+  final ContentPane pane=new ContentPane(a,"执行时间线");
+  final ArrayList<JSONObject> steps=new ArrayList<>();
+  boolean loading;
+  void load(long before){
+  if(loading||!pane.live())return;
+  loading=true;
   w.api("/tasks",obj("id",a.thread,"before",before),r->{
-   JSONArray rows=r.optJSONArray("steps");ArrayList<String> names=new ArrayList<>();names.add("刷新最新进度");
-   for(int i=0;i<rows.length();i++){JSONObject x=rows.optJSONObject(i);names.add(summary(x));}
+   loading=false;
+   if(!pane.live())return;
+   JSONArray rows=r.optJSONArray("steps");
+   int y=before==0?0:((ScrollView)pane.page.rows.getParent()).getScrollY();
+   if(before==0)steps.clear();
+   for(int i=0;i<rows.length();i++)steps.add(rows.optJSONObject(i));
+   ArrayList<String> names=new ArrayList<>();names.add("刷新最新进度");
+   for(JSONObject x:steps)names.add(summary(x));
    if(rows.length()==30)names.add("更早步骤");
    if(!pane.live())return;
    pane.metadata(String.format(java.util.Locale.US,"累计 %,d tokens",r.optLong("tokens")));
    pane.rows("执行时间线",names.toArray(new String[0]),false,i->{
-    if(i==0)timeline(pane,0);else if(i>rows.length())timeline(rows.optJSONObject(29).optLong("pos"));else step(rows.optJSONObject(i-1),0);
+    if(i==0)load(0);else if(i>steps.size())load(steps.get(steps.size()-1).optLong("pos"));else step(steps.get(i-1),0);
    });
-  },pane::failed);
+   ScrollView list=(ScrollView)pane.page.rows.getParent();
+   list.post(()->list.scrollTo(0,y));
+  },()->{loading=false;if(!pane.live())return;if(steps.isEmpty())pane.failed();else a.toast("加载失败，请重试");});
+  }
  }
  void step(JSONObject x,int offset){
   boolean command="commandExecution".equals(x.optString("type"));
@@ -311,9 +339,10 @@ final class Studio {
  void tools(){
   boolean fresh=a.thread.startsWith("new:");
   Menu items=new Menu(this,"工具");
-  if(!fresh)items.add("image>","会话媒体",a.mobile::files);
-  items.add("clock>","草稿历史",a.handoff::menu).add("tools>","快捷指令",a.mobile::commands);
-  if(!fresh)items.add("|folder>","项目文件",()->new FileBrowser(a));
+  if(!fresh&&!a.restricted)items.add("image>","会话媒体",a.mobile::files);
+  items.add("clock>","草稿历史",a.handoff::menu);
+  if(!a.restricted||fresh)items.add("tools>","快捷指令",a.mobile::commands);
+  if(!fresh&&!a.restricted)items.add("|folder>","项目文件",()->new FileBrowser(a));
   if(a.files.shared!=null)items.add("share","接收的分享",a.files::applyShare);
   items.show();
  }
@@ -333,13 +362,19 @@ final class Studio {
   void show(){ActionSheet.open(studio,title,labels.toArray(new String[0]),i->actions.get(i).run(),String.join(" ",icons),null,this);}
  }
  void actions(String s,boolean user,long pos){
-  ActionSheet.open(this,"消息",new String[]{"复制原文","复制纯文本","选择文本","引用",user?"编辑为新消息":"以新指令请求重答","分享文本","从本轮结束处创建分支"},i->{
+  if(a.mobile.viewOnly){
+   ActionSheet.open(this,"消息",new String[]{"复制原文","选择文本","分享文本"},i->{
+    if(i==0)a.copyText(s);else if(i==1)a.timeline.select(s);else a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,s),"分享"));
+   },"copy select share");return;
+  }
+  String[] labels={"复制原文","复制纯文本","选择文本","引用",user?"编辑为新消息":"以新指令请求重答","分享文本","从本轮结束处创建分支"};
+  ActionSheet.open(this,"消息",a.restricted?Arrays.copyOf(labels,6):labels,i->{
    if(i==6)a.mobile.action("fork",pos,"");
    if(i==0)a.copyText(s);if(i==1)a.copyText(s.replaceAll("(?m)^#{1,6} |\\*\\*|__","").replaceAll("\\[([^\\]]+)\\]\\([^)]+\\)","$1"));if(i==2)a.timeline.select(s);
    if(i==3){quote(s);a.editor.requestFocus();a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(a.editor,1);}
    if(i==4)w.insert(user?s:"请重新回答以下内容所对应的问题：\n"+s.substring(0,Math.min(3000,s.length())));
    if(i==5)a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,s),"分享"));
-  },"copy file select quote edit share |more",new String[]{"复制","纯文本","选择","引用"});
+  },"copy file select quote edit share |branch",new String[]{"复制","纯文本","选择","引用"});
  }
  void more(JSONObject m,int offset){
   w.api("/text",obj("id",a.thread,"pos",m.optLong("pos"),"offset",offset),r->a.files.document("消息续页",r.optString("text"),false,r.optInt("total")>offset+65000?()->more(m,offset+65000):null));

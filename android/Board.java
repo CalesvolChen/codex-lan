@@ -54,6 +54,10 @@ final class Board {
   if(a.screen.equals("list"))a.returnY=a.scroll.getScrollY();
   if(!t.optString("id").equals(a.thread))a.ws.open(t);
   else if(a.tablet.active)a.tablet.focusEditor();else a.refresh();
+  if(TaskScope.completed(t)&&a.timeline!=null&&t.optString("id").equals(a.thread)){
+   a.ws.target=-1;a.ws.offset=0;a.timeline.explicitJump=true;
+   a.timeline.reading.fraction=0;a.bottom();
+  }
  }
  void row(LinearLayout root,JSONObject t,boolean side,boolean result){
   String id=t.optString("id"),state=a.state(t);

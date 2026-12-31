@@ -6,6 +6,8 @@ import static lan.codex.mobile.Main.*;
 
 final class Prompt {
  final Main a;
+ android.app.Dialog parent;
+ Prompt over(android.app.Dialog owner){parent=owner;return this;}
  String title="确认操作";
  CharSequence message="";
  View content;
@@ -46,12 +48,13 @@ final class Prompt {
   if(a.isFinishing()||a.isDestroyed()||a.ws.locked)return null;
   MenuWindow host=a.studio.sheet instanceof MenuWindow?(MenuWindow)a.studio.sheet:null;
   boolean nested=host!=null&&host.isShowing()&&!host.closing();
-  if(!nested)a.studio.close();
+  if(!nested&&parent==null)a.studio.close();
   Panel panel=new Panel(a,title);
   if(nested){
    if(host.child!=null)host.child.dismiss();
    host.child=panel;
-  }else a.studio.sheet=panel;
+  }else if(parent instanceof SettingsPanel)((SettingsPanel)parent).child=panel;
+  else a.studio.sheet=panel;
   boolean compact=content==null&&message.length()<180;
   panel.box.setBackground(a.bg(a.ui.panel,23));
   LinearLayout b=a.box(true);

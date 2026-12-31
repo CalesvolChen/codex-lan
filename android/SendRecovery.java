@@ -67,7 +67,7 @@ final class SendRecovery {
    (a.handoff.ready()&&draft.contentEquals(a.editor.getText())&&!a.handoff.composing()));
   if(same)done.remove("draft"+id).putBoolean("dirty:"+id,true);
   done.apply();
-  if(!active)return;
+  if(!active){if(ok&&same)a.clearExtras(id,item.optString("files"),item.optString("outgoingHash"),draft);return;}
   if(same){
    if(item.optString("outgoingHash").equals(digest(a.studio.text(draft))))a.studio.quote("");
    a.editor.setText("");

@@ -149,6 +149,23 @@ final class MenuWindow extends PopupDialog {
   int first=wideStart-parents;
   int endWidth=wide()?Math.max(1,Math.min(available-parents*(small+gap),a.dp(520))):small;
   boolean leftward=anchor!=null&&anchor.centerX()-frame.left>w/2;
+  // Reserve space around the existing columns before moving any parent.
+  int childX=-1;
+  int originalX=path.get(0).x,secondX=path.size()>1?path.get(1).x:0;
+  if(parents>0&&first==0&&path.get(parents-1).width==small){
+   Page root=path.get(0),near=path.get(parents-1);
+   int left=Math.min(root.x,near.x),right=Math.max(root.x,near.x)+small;
+   int roomLeft=left-gap-pad,roomRight=w-pad-right-gap;
+   if(Math.max(roomLeft,roomRight)>=minLast){
+    boolean useLeft=roomLeft>=minLast&&(roomRight<minLast||leftward);
+    endWidth=Math.min(endWidth,useLeft?roomLeft:roomRight);
+    childX=useLeft?left-gap-endWidth:right+gap;
+   }else if(parents==2){
+    parents=1;first=1;
+    leftward=near.x>w/2;
+    endWidth=Math.min(endWidth,available-small-gap);
+   }
+  }
   Page prev=null;
   for(int index=0;index<path.size();index++){
    Page p=path.get(index);
@@ -182,7 +199,10 @@ final class MenuWindow extends PopupDialog {
     p.y=PopupBounds.clamp(prev.y+r.top,pad,h-pad-p.height);
    }
 
-   if(index==first&&parents>0){
+   if(childX>=0){
+    if(index==path.size()-1)p.x=childX;
+    else p.x=index==0?originalX:secondX;
+   }else if(index==first&&parents>0){
     int extra=(parents-1)*(small+gap)+gap+endWidth;
     p.x=PopupBounds.clamp(p.x,pad+(leftward?extra:0),w-pad-width-(leftward?0:extra));
    }

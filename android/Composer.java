@@ -22,6 +22,21 @@ final class Composer {
  SpaceRecorder recorder;
  boolean voiceDirect(){return "send".equals(a.ws.get("keyboardVoice"));}
  void voiceStatus(){if(voice!=null)voice.update();}
+ // URI grants and camera files stay on this device for the activity lifetime.
+ static final class Extras {
+  final ArrayList<Part> files;
+  final String quote;
+  Extras(Composer c){files=new ArrayList<>(c.files);quote=c.a.studio.reference;}
+  void discard(){for(Part p:files)p.discard();}
+ }
+ void stash(){
+  if(!files.isEmpty()||!a.studio.reference.isEmpty())a.extras.put(id,new Extras(this));
+ }
+ void restoreExtras(){
+  Extras saved=a.extras.remove(id);
+  if(saved==null)return;
+  files.addAll(saved.files);a.studio.quote(saved.quote);render();
+ }
  final ArrayList<Part> files=new ArrayList<>();
  final LinearLayout row,surface;
  final ChatHeight motion;
@@ -165,7 +180,7 @@ final class Composer {
    if(changed&&a.send.isAttachedToWindow()&&android.animation.ValueAnimator.areAnimatorsEnabled()){
     a.send.setScaleX(.9f);a.send.setScaleY(.9f);a.send.animate().scaleX(1).scaleY(1).setInterpolator(Ui.EASE).setDuration(150);
    }
-   String desc=a.sending||queueing?"正在发送":stop?"停止当前任务":pending?"查看待处理请求":running?modePref.label:"发送消息";
+   String desc=a.sending||queueing?"正在发送":stop?"停止当前轮次":pending?"查看待处理请求":running?modePref.label:"发送消息";
    if(predicted)desc="发送预测内容";
    if(answering)desc=a.questions.last()?"发送自定义回答":"使用自定义回答并继续";
    a.send.setContentDescription(desc);
@@ -263,6 +278,7 @@ final class Composer {
   });
  }
  void result(int code,Intent data){
+  if(a.restricted||a.mobile.viewOnly){a.toast("协作设备不支持附件");return;}
   ClipData clip=data.getClipData();
   for(int n=0;n<(clip==null?1:clip.getItemCount());n++){
    Uri u=clip==null?data.getData():clip.getItemAt(n).getUri();
@@ -350,6 +366,9 @@ final class Composer {
   String key="new:"+project;
   if(!a.thread.startsWith("new:")){a.save();a.projectName=name;a.chat(Workspace.obj("id",key,"title","新会话"));return;}
   if(key.equals(a.thread))return;
+  if(a.extras.containsKey(key)&&(!a.composer.files.isEmpty()||!a.studio.reference.isEmpty()||a.editor.length()>0)){
+   a.toast("目标已有草稿，请先处理当前输入");return;
+  }
   String saved=a.ws.get("draft"+key);
   if(!saved.isEmpty()&&a.editor.length()>0&&!saved.contentEquals(a.editor.getText())){a.toast("目标已有草稿，请先清空当前输入再切换");return;}
   if(a.restricted){
@@ -364,6 +383,6 @@ final class Composer {
   if(a.editor.length()>0)a.ws.put("draft"+a.thread,"");
   a.composer.id=a.thread=key;a.composer.picker.changed();a.projectName=name;a.status.setText(name);
   if(!saved.isEmpty()){a.editor.setText(saved);a.editor.setSelection(saved.length());}
-  a.studio.updateModel(a.ws.row(key));a.save();a.body.removeAllViews();new Welcome(a).chat();
+  a.composer.restoreExtras();a.studio.updateModel(a.ws.row(key));a.save();a.body.removeAllViews();new Welcome(a).chat();
  }
 }

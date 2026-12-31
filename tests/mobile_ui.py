@@ -295,7 +295,7 @@ if args.menus:
         screen = box(hierarchy()[0])
         tap("更多操作")
         global_items = ["设置", "电脑与连接", "通知记录"]
-        verify(["任务详情与文件变更", "搜索本会话", "管理会话"] + (global_items if args.layout == "phone" else []),
+        verify(["执行详情", "搜索本会话", "管理会话"] + (global_items if args.layout == "phone" else []),
                ["问题目录", "继续生成"] + (global_items if args.layout == "tablet" else []))
         dismiss_outside(screen, "搜索本会话", menu=True)
         tap("更多操作")
@@ -304,7 +304,7 @@ if args.menus:
         tap("最近 7 天")
         verify(["时间    最近 7 天", "类型", "来源"], [])
         back()
-        verify(["管理会话", "任务详情与文件变更"], [])
+        verify(["管理会话", "执行详情"], [])
         back()
         tap("工具")
         window = verify(["会话媒体", "项目文件", "草稿历史", "快捷指令"], ["引用项目文件", "会话文件"])
@@ -361,8 +361,8 @@ if args.menus:
 
         def settings():
             tap("更多" if args.layout == "tablet" else "更多操作")
-            window = verify(["电脑与连接", "通知记录", "设置"] + (["会话筛选"] if args.layout == "phone" else []),
-                            ["任务中心", "批量管理"] + (["会话筛选"] if args.layout == "tablet" else []))
+            window = verify(["电脑与连接", "通知记录", "设置"] + (["只看未读"] if args.layout == "phone" else []),
+                            ["任务中心", "批量管理"] + (["只看未读"] if args.layout == "tablet" else []))
             tap("设置")
             return window
 
@@ -370,7 +370,7 @@ if args.menus:
         verify(["外观与显示", "消息与同步", "通知", "隐私与安全", "高级设置"],
                ["清除离线记录", "异地组网地址", "文字与间距"], window)
         tap("消息与同步")
-        verify(["执行中发送消息", "追加指令", "排队", "每次询问", "输入框文字同步", "自动同步阅读位置"] +
+        verify(["执行中发送消息", "追加到当前轮次", "排队", "每次询问", "输入框文字同步", "自动同步阅读位置"] +
                (["外观与显示", "电脑与连接"] if args.layout == "tablet" else []),
                ["听写", "键盘听写", "听写完成后", "分享当前阅读位置"], window)
         require(not any(n["text"].startswith("听写 ·") for n in hierarchy()), "Duplicate dictation setting")

@@ -81,7 +81,6 @@ final class ThreadPicker {
   if(pos<0||pos>=matches.size()||a.sending||a.ws.locked||!panel.isShowing())return;
   JSONObject row=matches.get(pos);
   if(a.thread.equals(row.optString("id"))){panel.dismiss();a.tablet.focusEditor();return;}
-  if(a.composer!=null&&!a.composer.files.isEmpty()){a.toast("请先处理当前附件");return;}
   panel.dismiss();if(a.screen.equals("list"))a.returnY=a.scroll.getScrollY();a.ws.open(row);
  }
 }

@@ -197,8 +197,7 @@ final class Tablet implements InputManager.InputDeviceListener {
     case KEYCODE_P:if(fire)new ThreadPicker(a).show();return true;
     case KEYCODE_N:
      if(fire&&!a.sending){
-      if(a.composer!=null&&!a.composer.files.isEmpty())a.toast("请先处理当前附件");
-      else if(a.timeline!=null)Composer.fromConversation(a);
+      if(a.timeline!=null)Composer.fromConversation(a);
       else if(!chat)Composer.projects(a);
       else focusEditor();
      }
@@ -249,7 +248,7 @@ final class Tablet implements InputManager.InputDeviceListener {
  }
  void row(View v,org.json.JSONObject o){
   if(!tablet)return;
-  v.setOnContextClickListener(view->{if(!active||a.ws.locked)return false;a.ws.manage(o);return true;});
+  if(!a.restricted)v.setOnContextClickListener(view->{if(!active||a.ws.locked)return false;a.ws.manage(o);return true;});
   v.setOnHoverListener((view,e)->{
    if(e.getActionMasked()==MotionEvent.ACTION_HOVER_EXIT)view.setForeground(null);
    else if(active&&e.getActionMasked()==MotionEvent.ACTION_HOVER_ENTER)

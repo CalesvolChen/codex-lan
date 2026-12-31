@@ -69,8 +69,8 @@ final class SideList extends TabSwipe {
   if(fetch)refreshOnOpen();
  }
  void chooseFilter(){
-  a.ws.menu("会话视图",new String[]{"全部项目","最近会话","未读","已归档"},
-   i->filter(new String[]{"","recent","unread","archive"}[i]));
+  a.ws.menu("会话视图",new String[]{"未读","已归档"},
+   i->filter(new String[]{"unread","archive"}[i]));
  }
  final Set<String> projects=new HashSet<>();
  final ScrollView sc;
@@ -285,7 +285,7 @@ final class SideList extends TabSwipe {
      else{close();if(a.tablet.active)a.tablet.focusEditor();}
     });
     a.tablet.row(line,o);
-    line.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
+    if(!a.restricted)line.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
     a.add(box,line,-1,46);
    }
  }

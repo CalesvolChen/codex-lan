@@ -262,7 +262,7 @@ final class Timeline {
    if(distance()<a.dp(24)){stick=true;if(unseen!=0){unseen=0;jump.setText("↓");jump.setTextSize(17);}}
    // During a long fling, restore nearby placeholders before scrolling stops.
    if(!trimQueued){trimQueued=true;scroll.postDelayed(trim,48);}
-   if(a.tablet.tablet)updateReading();a.ui.show(jump,distance()>a.dp(130));
+   scheduleRead();if(a.tablet.tablet)updateReading();a.ui.show(jump,distance()>a.dp(130));
   });
   body.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b!=ob)follow();});
   if(a.tablet.tablet)readingStarted();
@@ -402,7 +402,7 @@ final class Timeline {
      copy.setOnClickListener(v->{a.copyText(s);copy.setImageDrawable(a.ui.icon("check",a.GREEN,19));
       a.ui.intro(copy,0,2);copy.postDelayed(()->copy.setImageDrawable(a.ui.icon("copy",a.GREY,18)),1400);});
      a.add(actions,copy,36,40);
-     a.add(actions,a.ui.action("quote","引用回复",19,a.GREY,()->{a.studio.quote(s);a.editor.requestFocus();a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(a.editor,0);}),36,40);
+     if(!a.mobile.viewOnly)a.add(actions,a.ui.action("quote","引用回复",19,a.GREY,()->{a.studio.quote(s);a.editor.requestFocus();a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(a.editor,0);}),36,40);
      a.add(actions,a.ui.action("more","消息操作",20,a.GREY,()->a.studio.actions(s,false,key)),36,40);
      String spent=m.has("flow")?"":CompletionBanner.elapsed(m);
      if(!stampTime.isEmpty()||!spent.isEmpty()){
@@ -446,6 +446,13 @@ final class Timeline {
   }
  }
  int unseen;
+ final Runnable checkVisible=this::checkReply;
+ void checkReply(){
+  if(a.timeline==this&&!a.mobile.readonly&&a.studio.last!=null&&!a.studio.last.optBoolean("inherited"))a.ws.read();
+ }
+ void scheduleRead(){scroll.removeCallbacks(checkVisible);scroll.postDelayed(checkVisible,200);}
+ long finalReply=-1;
+ String finalTurn="";
  final PendingMessages receipts;
  final Map<PendingMessages.Entry,LinearLayout> waiting=new LinkedHashMap<>();
  void userBubble(LinearLayout row,String text,long key){
@@ -569,6 +576,8 @@ final class Timeline {
    return;
   }
   JSONObject last=messages.optJSONObject(messages.length()-1);
+  scheduleRead();finalTurn=page.optString("turn");
+  finalReply=last==null||last.optBoolean("user")||last.optBoolean("progress")?-1:last.optLong("pos",-1);
   saved=last==null||last.optBoolean("user")?"":last.optString("text");
   if(!a.phase.equals("inProgress")||(!active.isEmpty()&&!a.turn.equals(active))||saved.equals(partial))hideTail();
   if(!a.phase.equals("inProgress"))stop();

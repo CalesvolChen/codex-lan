@@ -397,7 +397,7 @@ final class Library {
   if(!s.equals("idle"))row.addView(a.badge(s));else row.addView(a.txt(a.time(o),12,GREY,false));
   row.setMinimumHeight(a.dp(withProject?66:46));
   a.tablet.row(row,o);
-  row.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
+  if(!a.restricted)row.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
   row.setOnClickListener(v->{a.returnY=a.scroll.getScrollY();a.projectName=o.optString("project");a.chat(o);});a.add(box,row,-1,-2);
  }
  static void markers(Main a,LinearLayout row,JSONObject o,boolean unread){

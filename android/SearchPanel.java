@@ -41,7 +41,7 @@ final class SearchPanel {
   LinearLayout box=a.box(true);
   field=a.input("输入关键词");field.setSingleLine();field.setText(query);field.setSelection(field.length());
   field.setBackground(a.bg(a.LIGHT,14));a.pad(field,14,0);a.add(box,field,-1,48);
-  String[] roles={"全部发送者","仅我的消息","仅助手回复"},types={"全部类型","纯文本","含图片","含代码块"},days={"不限时间","最近 24 小时","最近 7 天","最近 30 天","最近 90 天"};
+  String[] roles={"全部发送者","用户消息","仅助手回复"},types={"全部类型","纯文本","含图片","含代码块"},days={"不限时间","最近 24 小时","最近 7 天","最近 30 天","最近 90 天"};
   if(id.isEmpty()){
    Map<String,String> items=new LinkedHashMap<>();items.put("","全部项目");
    for(int i=0;i<a.list.length();i++){

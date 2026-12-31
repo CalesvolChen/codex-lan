@@ -85,12 +85,19 @@ public class Main extends Activity {
  }
  void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
  void hide(){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(root.getWindowToken(),0);}
+ final java.util.Map<String,Composer.Extras> extras=new java.util.HashMap<>();
+ void clearExtras(String id,String files,String outgoing,String draft){
+  Composer.Extras saved=extras.get(id);
+  if(saved!=null&&files.equals(SendRecovery.files(saved.files))&&outgoing.equals(SendRecovery.digest(Studio.quoted(saved.quote,draft)))){
+   extras.remove(id);saved.discard();
+  }
+ }
  void reset(String mode){
   h.removeCallbacks(handoff.saveLater);handoff.resetStatus();messageTag="";expectedRev=0;
 
   banners.clear();
   drawerGesture.reset();mobile.detach();
-  if(composer!=null&&!sending)for(Composer.Part p:composer.files)p.discard();
+  if(composer!=null)composer.stash();
   tablet.spaceHold.clear();
   if(dictation!=null)dictation.cancel();
   if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();timeline=null;}
@@ -287,7 +294,7 @@ public class Main extends Activity {
   add(surface,entry,-1,-2);add(surface,controls,-1,48);studio.restore();
   send=ui.action("send","发送消息",23,WHITE,studio::send);send.setBackground(ui.touch(INK,24));add(controls,send,40,40);space(controls,4);
   LinearLayout.LayoutParams lp=ui.inset(-2,12,2);lp.bottomMargin=dp(12);root.addView(surface,lp);
-  composer.state();if(files.shared!=null&&!ws.locked)files.applyShare();
+  composer.restoreExtras();composer.state();if(files.shared!=null&&!ws.locked)files.applyShare();
   if(thread.startsWith("new:")){
    status.setText(projectName);new Welcome(this).chat();
   }
@@ -398,6 +405,7 @@ public class Main extends Activity {
    l.progress=null;JSONObject response=result;
    String msg=error;boolean retry=retryable;h.post(()->{sending=false;if(msg==null){
      SharedPreferences.Editor done=journal.edit().remove("check:"+id).remove("receipt"+id);
+     if(composer!=c)clearExtras(id,SendRecovery.files(parts),SendRecovery.digest(outgoing),s);
      long cleared=response.optLong("clearedRev",-1);
      if(cleared>journal.getLong("base:"+id,0))done.putLong("base:"+id,cleared);
      if(journal.getString("draft"+id,"").equals(s))done.remove("draft"+id).putBoolean("dirty:"+id,cleared<0);
@@ -525,7 +533,7 @@ public class Main extends Activity {
       if(readPosition)timeline.reading.restore(data.optJSONObject("reading"));
       if(before==0)handoff.check(expectedRev);
       boolean live="running".equals(activity);
-      String hint=restricted&&("input".equals(activity)||"approval".equals(activity))?"等待管理员处理":"approval".equals(activity)?"待审批 · 请查看请求":"input".equals(activity)?(questions.form!=null?"待回复 · 请回答问题":"待回复 · 请在电脑查看"):live?"执行中 · "+(ws.followUp()==Workspace.FollowUp.QUEUE?"新消息将排队":ws.followUp()==Workspace.FollowUp.ASK?"发送前询问":"可追加指令"):!liveKnown?"实时状态暂不可用":turn.isEmpty()?"尚无可用轮次":"已连接";
+      String hint=restricted&&("input".equals(activity)||"approval".equals(activity))?"等待管理员处理":"approval".equals(activity)?"待审批 · 请查看请求":"input".equals(activity)?(questions.form!=null?"待回复 · 请回答问题":"待回复 · 请在电脑查看"):live?"执行中 · "+(ws.followUp()==Workspace.FollowUp.QUEUE?"新消息将排队":ws.followUp()==Workspace.FollowUp.ASK?"发送前询问":"可追加到当前轮次"):!liveKnown?"实时状态暂不可用":turn.isEmpty()?"尚无可用轮次":"已连接";
       if(!sending){
        boolean idle=liveKnown&&"idle".equals(activity)&&!turn.isEmpty();
        status.setOnClickListener(null);status.setClickable(false);
@@ -626,7 +634,7 @@ public class Main extends Activity {
   }
   return true;
  }
- public void onDestroy(){studio.release();version++;media.close();if(figures!=null)figures.shutdown();if(dictation!=null)dictation.cancel();media.posters.pool.shutdownNow();media.worker.shutdownNow();events.shutdownNow();reads.shutdownNow();previews.shutdownNow();io.shutdown();super.onDestroy();}
+ public void onDestroy(){for(Composer.Extras saved:extras.values())saved.discard();extras.clear();studio.release();version++;media.close();if(figures!=null)figures.shutdown();if(dictation!=null)dictation.cancel();media.posters.pool.shutdownNow();media.worker.shutdownNow();events.shutdownNow();reads.shutdownNow();previews.shutdownNow();io.shutdown();super.onDestroy();}
  public void onBackPressed(){
   if(questions!=null&&questions.listening!=null){questions.listening.session.cancel();return;}
   if(composer!=null&&composer.picker.close())return;
