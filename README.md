@@ -410,6 +410,19 @@ node desktop/steward/project.mjs disable "D:\Projects\Example"
 
 对支持的补丁、部分 PowerShell 直接写入、常用构建安装和 Git 写命令检查占用。冲突会拒绝本次操作，需先做独立工作，再查询、重读和重试。正常结束释放，异常时无活动 30 分钟后过期。外部编辑器、复杂脚本、超长后台命令、未加载钩子的会话和其他工作树仍需自行协调。管家不代为合并、发布或启动额外模型。
 
+## KITE 交接对照实验
+
+独立的 [本地回放入口](experiments/kite/compare.py) 复用桌面摘录和 Android 纯文本转换，对比原交接、等条数近期补充和 KITE 关键词检索。仅处理手工审核、脱敏后的单会话输入，每次使用临时记忆库。不会读取在线会话、调用模型或更改移动端默认交接。输出仍含摘录，请勿提交。
+
+在仓库根目录用 PowerShell 7 运行，输入文件为 UTF-8 JSON，格式见 [示例](experiments/kite/sample.json)。rows 按时间从早到晚排列，最后两条用于原交接。keywords 由测试者指定，同时用于给较早摘录标注主题和搜索，最多取 8 条。recent 按返回条数匹配，未对齐 token 长度。
+
+```powershell
+python -m venv work/kite-eval/venv
+work/kite-eval/venv/Scripts/python.exe -m pip install memoket-kite==2.0.1
+javac -encoding UTF-8 -cp lib/commonmark.jar -d work/kite-eval android/HandoffText.java experiments/kite/Plain.java
+Get-Content -Raw experiments/kite/sample.json | work/kite-eval/venv/Scripts/python.exe experiments/kite/compare.py work/kite-eval
+```
+
 ## 许可证
 
 项目原创代码采用 [MIT](LICENSE)。随仓库提供的第三方组件保留各自许可，详见 [ZXing](lib/Apache-2.0.txt)、[CommonMark](lib/CommonMark-LICENSE.txt)、[MathJax](android/assets/mathjax-LICENSE.txt) 和 [Mermaid](android/assets/mermaid-LICENSE.txt)。

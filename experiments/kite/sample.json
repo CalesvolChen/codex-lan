@@ -1,0 +1,9 @@
+{
+  "keywords": ["配色"],
+  "rows": [
+    {"question": "配色怎么定？", "answer": "选用深蓝。"},
+    {"question": "标题多大？", "answer": "使用 16 号字。"},
+    {"question": "间距呢？", "answer": "取 8。"},
+    {"question": "下面做什么？", "answer": "检查预览。"}
+  ]
+}
