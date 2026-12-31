@@ -41,7 +41,7 @@ public final class LanRoutes extends Application {
   fallback.clear();Iroh.clear();
   Main a=Watch.front;
   if(a!=null){
-   if(switching)a.h.post(()->NetworkNotice.start(a));
+   if(switching)a.h.post(()->{NetworkNotice.start(a);a.delivery.scan();});
    a.h.removeCallbacks(a.routeRefresh);a.h.postDelayed(a.routeRefresh,300);
   }
  }

@@ -15,6 +15,7 @@ final class SendRecovery {
   catch(Exception impossible){throw new AssertionError(impossible);}
  }
  void scan(){
+  if(a.resumed)QuickRecovery.resume(a.prefs);
   a.h.removeCallbacks(poll);
   if(!a.resumed||checking||a.link==null||a.isDestroyed())return;
   SharedPreferences prefs=a.prefs;
@@ -25,12 +26,15 @@ final class SendRecovery {
   checking=true;
   Link link=a.link;
   a.reads.execute(()->{
+   long next=60000;
    for(String id:ids.keySet()){
     String ticket=ids.get(id);
     if(ticket.isEmpty())continue;
     JSONObject item;
     try{item=new JSONObject(ticket);item.getString("request");}
     catch(Exception invalid){item=new JSONObject();}
+    if(item.has("quick"))continue;
+    next=Math.min(next,ReceiptPolicy.delay(System.currentTimeMillis()-item.optLong("at")));
     JSONObject reply=new JSONObject();
     if(item.has("request"))try{
      reply=link.post("/delivery",Workspace.obj("request",item.optString("request")));
@@ -42,14 +46,15 @@ final class SendRecovery {
      settle(id,original,result);
     });
    }
-   a.h.post(()->{checking=false;if(a.resumed)a.h.postDelayed(poll,3000);});
+   long delay=next;
+   a.h.post(()->{checking=false;if(a.resumed)a.h.postDelayed(poll,delay);});
   });
  }
  void settle(String id,JSONObject item,JSONObject reply){
   ReceiptPolicy outcome=ReceiptPolicy.resolve(reply.optString("state"),reply.optString("turn"),
    System.currentTimeMillis()-item.optLong("at"));
   if(outcome==ReceiptPolicy.WAIT)return;
-  boolean ok=outcome==ReceiptPolicy.DELIVERED,refused=outcome==ReceiptPolicy.REFUSED;
+  boolean ok=outcome==ReceiptPolicy.DELIVERED;
   boolean active=id.equals(a.thread)&&"chat".equals(a.screen)&&a.editor!=null;
   SharedPreferences.Editor done=a.prefs.edit().remove("check:"+id).remove("receipt"+id);
   String draft=a.ws.get("draft"+id),hash=item.optString("draftHash");
@@ -66,7 +71,7 @@ final class SendRecovery {
    for(Composer.Part part:a.composer.files)part.discard();
    a.composer.files.clear();a.composer.render();
   }
-  String message=ok?"已送达电脑":refused?"未发送，已保留草稿":"未收到发送回执，已保留草稿，未自动重发";
+  String message=ok?"已送达电脑":"未发送，已保留草稿";
   a.status.setText(message);a.studio.ack(message);
   if(ok&&id.startsWith("new:")&&!reply.optString("id").isEmpty()&&same&&a.composer!=null&&a.composer.files.isEmpty()){
    a.chat(Workspace.obj("id",reply.optString("id"),"projectKey",id.substring(4),"title",item.optString("title")));

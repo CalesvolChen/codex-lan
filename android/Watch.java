@@ -299,6 +299,7 @@ public final class Watch extends Service {
     link.request("/events",new JSONObject(),page->{
      if(stopped||prefs!=Workspace.current(this))return false;
      try{
+      QuickRecovery.resume(prefs);
       delta(page);
       long now=System.currentTimeMillis();
       if(now-prefs.getLong("heartbeat",0)>=10000||failures>0){

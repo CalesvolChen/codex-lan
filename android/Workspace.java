@@ -397,7 +397,7 @@ final class Workspace {
   });
  }
  void recover(String id){
-  if(id.equals(a.thread)&&a.status!=null)a.status.setText("正在自动确认发送结果…");
+  if(id.equals(a.thread)&&a.status!=null)a.status.setText("正在发送…");
   a.delivery.scan();
  }
  void info(){ConnectionPanel.open(a,ConnectionPanel.DIAG);}

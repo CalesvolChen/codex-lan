@@ -15,17 +15,23 @@ public final class Quick extends BroadcastReceiver {
   if(!p.getString("pin","").equals(it.getStringExtra("pin"))||!p.getString("lock","").isEmpty()||c.getSystemService(KeyguardManager.class).isDeviceLocked())return;
   PendingResult result=goAsync();
   new Thread(()->{
+   String request=UUID.randomUUID().toString();
+   boolean reserved=false;
    try{
+    if(turn.equals(p.getString("quickDone:"+id,"")))return;
     Link l=new Link(p.getString("host",""),p.getString("pin",""));l.token=p.getString("key","");
     JSONObject page=l.post("/history",Workspace.obj("id",id));
     if(!turn.equals(page.optString("turn"))||!page.optBoolean("live")||!"idle".equals(page.optString("activity"))||!"completed".equals(page.optString("status")))throw new Exception();
-    l.post("/send",Workspace.obj("id",id,"turn",turn,"status","completed","text",s,"request",UUID.randomUUID().toString(),"model",p.getString("model"+id,""),"fast","1".equals(p.getString("fast"+id,"")),"effort",p.getString("effort"+id,"")));
-    Watch.manager(c).cancel(id,2);
+    if(p!=Workspace.current(c)||!p.getString("lock","").isEmpty())throw new Exception();
+    if(!QuickRecovery.reserve(p,id,turn,s,request))return;
+    reserved=true;
+    JSONObject response=l.post("/send",Workspace.obj("id",id,"turn",turn,"status","completed","text",s,"request",request,"model",p.getString("model"+id,""),"fast","1".equals(p.getString("fast"+id,"")),"effort",p.getString("effort"+id,"")));
+    if(!response.optString("turn").isEmpty())QuickRecovery.finish(p,id,request,true);
    }catch(Exception e){
-    String key="queue"+id;
-    try{JSONArray q=new JSONArray(p.getString(key,"[]"));q.put(s);p.edit().putString(key,q.toString()).apply();}catch(Exception ignored){}
-    new Handler(Looper.getMainLooper()).post(()->android.widget.Toast.makeText(c,"未确认送达，请核对会话及草稿队列",1).show());
-   }finally{result.finish();}
+    if(!reserved)QuickRecovery.draft(p,id,s);
+    else if(e instanceof java.io.IOException&&String.valueOf(e.getMessage()).startsWith("HTTP4"))
+     QuickRecovery.rejected(p,id,request,e.getMessage());
+   }finally{result.finish();QuickRecovery.resume(p);}
   },"LanQuick").start();
  }
 }

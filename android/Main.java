@@ -349,9 +349,12 @@ public class Main extends Activity {
     if(!request.startsWith(hash))request=hash+UUID.randomUUID().toString();
     body.put("request",request.substring(hash.length()));
     String ticket=Workspace.obj("request",body.getString("request"),"title",caption,"draftHash",SendRecovery.digest(s),"outgoingHash",SendRecovery.digest(outgoing),"files",SendRecovery.files(parts),"at",System.currentTimeMillis()).toString();
+    synchronized(QuickRecovery.class){
+    if(journal.contains("check:"+id))throw new java.io.IOException("pendingReceipt");
     if(!journal.edit().putString("receipt"+id,request).putString("check:"+id,ticket).commit()){
      journal.edit().remove("check:"+id).remove("receipt"+id).apply();
      throw new java.io.IOException("storage");
+    }
     }
     if(!parts.isEmpty())l.progress=p->h.post(()->{if(version==rev&&sending)status.setText(p<100?"上传附件 "+p+"%":"等待电脑确认…");});
     try{result=l.post(create?"/create":"/send",body);}
@@ -366,7 +369,7 @@ public class Main extends Activity {
       }
       if(result==null){journal.edit().remove("check:"+id).remove("receipt"+id).apply();throw transport;}
      }else{
-     h.post(()->{if(version==rev&&sending)status.setText("正在核对发送结果…");});
+     h.post(()->{if(version==rev&&sending)status.setText("正在发送…");});
      result=confirmDelivery(l,body);
      }
     }
@@ -404,7 +407,7 @@ public class Main extends Activity {
     if(composer!=null)composer.state();if(version!=rev)return;if(msg!=null){
      status.setTextColor(AMBER);
      if(journal.contains("check:"+id)){
-      status.setText("正在自动确认发送结果…");
+      status.setText("正在发送…");
       refresh();return;
      }
      status.setText("未发送 · 已保留输入");
