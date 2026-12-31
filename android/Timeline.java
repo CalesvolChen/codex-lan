@@ -14,11 +14,25 @@ final class Timeline {
   Timeline owner;
   ChatScroll(Main a){super(a);main=a;}
   @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
-   boolean pinned=owner!=null&&owner.stick&&!owner.dragging;
-   super.onLayout(changed,l,t,r,b);
-   if(changed&&pinned&&main.composer!=null&&main.composer.motion.progress<1)
-    scrollTo(0,owner.body.getHeight());
-   if(owner!=null&&owner.a.tablet.tablet)owner.updateReading();
+   if(owner==null){super.onLayout(changed,l,t,r,b);return;}
+   // The old child bounds are still valid here, including during a fling.
+   // Preserve only changes above the reader, never growth below the viewport.
+   boolean pinned=owner.stick&&!owner.dragging;
+   View anchor=pinned?null:owner.anchor;
+   int offset=owner.anchorOffset;
+   owner.layingOut=true;
+   try{
+    super.onLayout(changed,l,t,r,b);
+    if(pinned)scrollTo(0,owner.body.getHeight());
+    else if(anchor!=null&&anchor.getParent()==owner.body&&anchor.getVisibility()!=GONE&&anchor.getHeight()>0){
+     int previous=getScrollY();
+     scrollTo(0,anchor.getTop()+Math.min(offset,anchor.getHeight()-1));
+     // A running fling still uses absolute coordinates from before the prepend.
+     if(!owner.dragging&&getScrollY()!=previous)fling(0);
+    }
+   }finally{owner.layingOut=false;}
+   owner.trackViewport();owner.updateJump();
+   if(main.tablet.tablet)owner.updateReading();
   }
   @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
    super.onSizeChanged(w,h,oldW,oldH);
@@ -74,6 +88,7 @@ final class Timeline {
   @Override public boolean onGenericMotionEvent(MotionEvent event){
    boolean handled=super.onGenericMotionEvent(event);
    if(handled&&owner!=null&&event.getActionMasked()==MotionEvent.ACTION_SCROLL){
+    owner.navigation++;owner.cancelTarget();
     owner.reading.touched=true;owner.reading.moved=true;owner.reading.schedule();
    }
    return handled;
@@ -89,7 +104,7 @@ final class Timeline {
    }else if(action!=MotionEvent.ACTION_MOVE||event.getPointerCount()!=1)swipe.cancel();
    else if(swipe.move(event.getRawX(),event.getRawY(),slop,main.dp(24),
            event.getEventTime()-event.getDownTime()>=ViewConfiguration.getLongPressTimeout()))main.hide();
-   if(owner!=null&&action==MotionEvent.ACTION_DOWN){owner.dragging=true;owner.reading.touched=true;}
+   if(owner!=null&&action==MotionEvent.ACTION_DOWN){owner.dragging=true;owner.reading.touched=true;owner.navigation++;}
    boolean handled=super.dispatchTouchEvent(event);
    if(owner!=null&&(!handled||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)){
     if(owner.dragging&&owner.reading.moved)owner.reading.schedule();
@@ -217,12 +232,12 @@ final class Timeline {
    }catch(JSONException ignored){}
    else if(v instanceof ReplyRow)((ReplyRow)v).paint();
   }
-  long key=anchor.first;
+  long key=anchor.first;int ticket=++navigation;
   body.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
    public boolean onPreDraw(){
     body.getViewTreeObserver().removeOnPreDrawListener(this);
     View item=rows.get(key);
-    if(a.timeline==Timeline.this&&item!=null)scroll.scrollTo(0,Math.max(0,item.getTop()-offset));
+    if(a.timeline==Timeline.this&&ticket==navigation&&!stick&&item!=null)scroll.scrollTo(0,Math.max(0,item.getTop()-offset));
     return true;
    }
   });
@@ -231,7 +246,8 @@ final class Timeline {
  final TreeMap<Long,View> rows=new TreeMap<>();
  volatile int generation;
  String active="",partial="",saved="",completed="";
- boolean stick=true,dragging;
+ boolean stick=true,dragging,layingOut;
+ int navigation;
  long first=0;
  Timeline(Main main){
   a=main;directory=new QuestionIndex(a,this);body=a.body;scroll=a.scroll;a.pad(body,20,6);
@@ -243,7 +259,7 @@ final class Timeline {
   loading.setTextSize(14);loading.setVisibility(View.GONE);
   viewport.addView(loading,new FrameLayout.LayoutParams(-2,a.dp(48),Gravity.CENTER));
   quoteSwipe=new QuoteSwipe(this,viewport);
-  jump=a.button("",a.ui.panel,a.INK,()->{reading.moved=true;reading.schedule();stick=true;scroll.smoothScrollTo(0,body.getHeight());});
+  jump=a.button("",a.ui.panel,a.INK,this::latest);
   jump.setContentDescription("回到最新消息");jump.setTextSize(17);jump.setElevation(a.dp(3));jump.setBackground(a.ui.border(a.ui.panel,a.ui.line,24));jump.setText("↓");jump.setVisibility(View.GONE);
   FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(a.dp(34),a.dp(34),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
   lp.bottomMargin=a.dp(12);viewport.addView(jump,lp);
@@ -255,16 +271,18 @@ final class Timeline {
   renderReceipts();
   if(scroll instanceof ChatScroll)((ChatScroll)scroll).owner=this;
   scroll.setOnScrollChangeListener((View v,int x,int y,int ox,int oy)->{
+   if(layingOut)return;
+   if(dragging&&y!=oy)cancelTarget();
    if(a.timeline==this&&y!=oy&&(dragging||reading.moved)){reading.moved=true;reading.schedule();}
    if(dragging||!stick||y<oy)lastMotion=android.os.SystemClock.uptimeMillis();
    if(y<oy&&y<a.dp(96)&&earlier.getVisibility()==View.VISIBLE&&!a.busy&&a.timeline==this&&a.ws.target<0)a.load(first);
    if(y<oy&&distance()>a.dp(40))stick=false;
-   if(distance()<a.dp(24)){stick=true;if(unseen!=0){unseen=0;jump.setText("↓");jump.setTextSize(17);}}
+   if(distance()<a.dp(24))stick=true;
    // During a long fling, restore nearby placeholders before scrolling stops.
    if(!trimQueued){trimQueued=true;scroll.postDelayed(trim,48);}
-   scheduleRead();if(a.tablet.tablet)updateReading();a.ui.show(jump,distance()>a.dp(130));
+   trackViewport();scheduleRead();if(a.tablet.tablet)updateReading();updateJump();
   });
-  body.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b!=ob)follow();});
+  if(!(scroll instanceof ChatScroll))body.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b!=ob)follow();});
   if(a.tablet.tablet)readingStarted();
  }
  // HyperOS can consume the entire first gesture to undim the display.
@@ -284,8 +302,10 @@ final class Timeline {
  void updateReading(){
   if(a.timeline==this&&a.resumed&&a.hasWindowFocus()&&android.os.SystemClock.uptimeMillis()<readingUntil){
    int top=scroll.getScrollY(),bottom=top+scroll.getHeight();
-   for(View v:rows.values()){
-    if(!(v instanceof ReplyRow)||v.getBottom()<=top||v.getTop()>=bottom)continue;
+   for(int i=firstVisible;i<=rows.size();i++){
+    View v=body.getChildAt(i);
+    if(v.getTop()>=bottom)break;
+    if(!(v instanceof ReplyRow)||v.getBottom()<=top)continue;
     CommandGroup g=((ReplyRow)v).commands;
     if(g!=null&&g.isShown()){
      int y=v.getTop()+g.getTop()+g.header.getTop();
@@ -296,7 +316,43 @@ final class Timeline {
   scrollKeep(false);
  }
  int distance(){return body.getHeight()-scroll.getHeight()-scroll.getScrollY();}
- void follow(){if(stick&&!dragging)scroll.post(()->{if(stick&&!dragging)scroll.scrollTo(0,body.getHeight());});}
+ // Child zero is the history button. Keep the offset from the last completed
+ // layout so replacing a visible placeholder does not lose its coordinates.
+ View anchor;
+ int anchorOffset,firstVisible=1;
+ void trackViewport(){
+  int y=scroll.getScrollY(),lo=1,hi=rows.size()+1;
+  while(lo<hi){
+   int mid=(lo+hi)>>>1;
+   if(body.getChildAt(mid).getBottom()<=y)lo=mid+1;else hi=mid;
+  }
+  firstVisible=lo;
+  anchor=body.getChildAt(lo);
+  // Space is INVISIBLE but still carries the height of the offscreen message.
+  if(anchor!=null&&(anchor.getHeight()==0||anchor.getVisibility()==View.GONE))anchor=null;
+  anchorOffset=anchor==null?0:y-anchor.getTop();
+ }
+ void updateJump(){
+  int gap=distance();
+  if(gap<a.dp(24)&&unseen!=0){unseen=0;jump.setText("↓");jump.setTextSize(17);}
+  a.ui.show(jump,gap>a.dp(130));
+ }
+ void cancelTarget(){
+  a.ws.target=-1;a.ws.offset=0;reading.fraction=0;
+ }
+ void latest(){
+  if(a.timeline!=this)return;
+  navigation++;cancelTarget();cancelWork();
+  reading.touched=true;reading.moved=true;reading.schedule();
+  stick=true;dragging=false;
+  // A smooth scroll has a fixed destination which can become stale mid-flight.
+  scroll.scrollTo(0,body.getHeight());scroll.fling(0);
+  scroll.removeCallbacks(trim);trimQueued=true;scroll.postOnAnimation(trim);
+  updateJump();scheduleRead();
+ }
+ void follow(){
+  if(stick&&!dragging&&a.timeline==this&&!scroll.isLayoutRequested())scroll.scrollTo(0,body.getHeight());
+ }
  long lastMotion;
  Markdown.Draft draft;
  Runnable history;
@@ -316,7 +372,7 @@ final class Timeline {
  }
  void stop(){
   readingUntil=0;a.h.removeCallbacks(releaseReading);scrollKeep(false);
-  scroll.removeCallbacks(trim);generation++;active="";draft=null;dragging=false;
+  scroll.removeCallbacks(trim);trimQueued=false;generation++;active="";draft=null;dragging=false;
   if(history!=null){history=null;a.etag="";}
   queued=false;a.h.removeCallbacks(settle);
  }
@@ -442,6 +498,7 @@ final class Timeline {
     }
     v=bind(new JSONObject(tag),e.getKey(),i-1,tag);restored++;
    }catch(Exception err){continue;}
+   if(anchor==old)anchor=v;
    body.removeViewAt(i);body.addView(v,i,new LinearLayout.LayoutParams(-1,far?old.getHeight():-2));e.setValue(v);
   }
  }
@@ -499,8 +556,6 @@ final class Timeline {
  void sync(JSONObject page,long before){sync(page,before,stamps(page));}
  void sync(JSONObject page,long before,String[] keys){
   JSONArray messages=page.optJSONArray("messages");
-  int height=body.getHeight(),top=scroll.getScrollY();
-  if(before!=0)stick=false;
   boolean initial=rows.isEmpty();
   int start=0;
   // Retain every response after the reading anchor. Fetch the older prefix
@@ -557,7 +612,7 @@ final class Timeline {
     if(unseen==1)row.addView(a.txt("────   新消息   ────",12,a.GREEN,true),0);
    }
    if(!initial&&before==0&&old==null&&stick)a.ui.intro(row,0,6);
-   if(old!=null)body.removeView(old);
+   if(old!=null){if(anchor==old)anchor=row;body.removeView(old);}
    int index=rows.isEmpty()||key>rows.lastKey()?rows.size():key<rows.firstKey()?0:rows.headMap(key).size();
    body.addView(row,1+index,new LinearLayout.LayoutParams(-1,-2));rows.put(key,row);
   }
@@ -568,11 +623,12 @@ final class Timeline {
    if(r.first>=0&&(r.pos==r.first||r.pos==r.last||previous!=null&&prompts.contains(previous)))r.paint();
   }
   firstDraw();
-  scroll.removeCallbacks(trim);scroll.postDelayed(trim,150);
+  if(!trimQueued){trimQueued=true;scroll.postDelayed(trim,100);}
   if(before!=0){
+   // ChatScroll already anchors the reader. A late page must not undo latest().
    if(loadingWork!=null){
     if(first>=before)cancelWork();else scroll.post(this::loadWork);
-   }else if(a.ws.target<0)scroll.post(()->scroll.scrollTo(0,top+body.getHeight()-height));
+   }
    return;
   }
   JSONObject last=messages.optJSONObject(messages.length()-1);
@@ -580,7 +636,7 @@ final class Timeline {
   finalReply=last==null||last.optBoolean("user")||last.optBoolean("progress")?-1:last.optLong("pos",-1);
   saved=last==null||last.optBoolean("user")?"":last.optString("text");
   if(!a.phase.equals("inProgress")||(!active.isEmpty()&&!a.turn.equals(active))||saved.equals(partial))hideTail();
-  if(!a.phase.equals("inProgress"))stop();
+  if(!a.phase.equals("inProgress")){generation++;active="";draft=null;}
   follow();
  }
  void select(String s){

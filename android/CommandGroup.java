@@ -36,21 +36,8 @@ final class CommandGroup extends LinearLayout {
   expanded=open;paint();
   if(open&&!requested){requested=true;load(list,0,null);}
  }
- // Keep the viewport stable through both the placeholder and asynchronous result.
- void preservePosition(){
-  Timeline t=owner.timeline;
-  t.stick=false;
-  int y=t.scroll.getScrollY();
-  t.scroll.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
-   public boolean onPreDraw(){
-    t.scroll.getViewTreeObserver().removeOnPreDrawListener(this);
-    if(a.timeline==t&&!t.dragging&&isAttachedToWindow()){
-     t.stick=false;t.scroll.scrollTo(0,y);
-    }
-    return true;
-   }
-  });
- }
+ // Only an explicit expansion leaves follow mode. ChatScroll anchors late results.
+ void preservePosition(){owner.timeline.stick=false;}
  int failedCount;
  void markFailures(int failures){
   if(failures==failedCount)return;
@@ -80,7 +67,6 @@ final class CommandGroup extends LinearLayout {
    if(response.optLong("commandGroup",-1)!=owner.pos||!response.has("more")||detail==null&&!response.has("steps")||detail!=null&&!response.has("text")){
     retry.run();return;
    }
-   if(box.isShown())preservePosition();
    box.removeView(info);
    int next;
    if(detail==null){

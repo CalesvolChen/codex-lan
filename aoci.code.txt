@@ -7,7 +7,7 @@ AGENTS.md[SG7S]: F:约定安装、符号检索、影响分析、协作占用和�
 Install-LAN.ps1[OV6T]: F:检查桌面运行依赖并注册托盘登录启动 | R:code:desktop/Tray.cs | A:VerifyOnly,Rollback | S:仅验证时在注册前返回
 Install.cmd[EV4T]: F:转发参数到安装脚本并在失败时暂停 | R:code:Install-LAN.ps1 | A:- | S:-
 LICENSE[SG4T]: F:授予项目代码的 MIT 使用许可并声明免责 | R:code:README.md | A:- | S:-
-README.md[SG6L]: F:说明双端连接、构建部署、权限交接与项目级开发工具验收 | R:code:AGENTS.md,code:使用说明.md,code:tools/agent/setup.ps1 | A:- | S:项目 Hook 需单独审阅信任，开发辅助依赖与客户端安装分离
+README.md[SG6L]: F:说明双端安装、会话阅读与定位、应用交互和开发工具 | R:code:AGENTS.md,code:使用说明.md,code:tools/agent/setup.ps1 | A:- | S:开发辅助依赖与客户端安装分离
 Start-LAN.ps1[OV5T]: F:启动托盘或执行隔离生命周期检查 | R:code:desktop/Tray.cs | A:SandboxCheck | S:-
 build-iroh.ps1[OV5T]: F:按锁定依赖编译安卓原生库与电脑隧道进程 | R:code:iroh/Cargo.toml,code:build.ps1 | A:Offline | S:安卓目标为 arm64
 build-tray.ps1[OV5T]: F:编译托盘和设备窗体为桌面程序 | R:code:desktop/Tray.cs,code:desktop/DeviceWindow.cs | A:Output | S:-
@@ -18,7 +18,7 @@ build.ps1[OV8T]: F:编译安卓资源、打包可选隧道组件并签名应用 
 ===/<repository>/android/===
 ActionSheet.java[AU6S]: F:布局锚点菜单并分发操作项与拖动手势 | R:code:android/MenuWindow.java,code:android/Ui.java | A:open,present | S:嵌套时保持上层菜单
 Album.java[AU6M]: F:分页浏览会话媒体，支持分类、多选保存和消息定位 | R:code:android/Media.java,code:android/ContentPane.java | A:locate,load | S:图片和影片写入不同媒体目录
-AndroidManifest.xml[FC7T]: F:声明安卓客户端版本、主题、权限及服务入口 | R:code:android/Main.java,code:build.ps1 | A:lan.codex.mobile | S:版本字段同时用于桌面发布检查
+AndroidManifest.xml[FC7T]: F:声明安卓发布版本、主题、权限及服务入口 | R:code:android/Main.java,code:build.ps1 | A:lan.codex.mobile | S:版本字段同时用于桌面发布检查
 AnswerState.java[DM6T]: F:裁决问题刷新时保留、恢复或退出回答状态 | R:code:android/Studio.java | A:refresh,restore | S:断线不能把回答变为普通消息
 ApprovalPanel.java[AI7S]: F:展示待审操作并提交绑定轮次和请求的决定 | R:code:desktop/server.mjs | A:update,submit | S:提交携带原请求键与轮次
 AttachMenu.java[AU4T]: F:在锚点展开附件选择入口 | R:code:android/Composer.java | A:show | S:-
@@ -30,7 +30,7 @@ Changes.java[DM5T]: F:计算耗时、任务状态转换和提醒条件 | R:code:
 ChatHeight.java[AU6S]: F:跟随输入法动画调整整个聊天视口和命中范围 | R:code:android/Main.java | A:install,keyboardVisible | S:列表和控件共用一次布局
 Clip.java[IP5S]: F:识别可内嵌视频，在视口附近加载封面并打开播放 | R:code:android/ClipPlayer.java | A:video,inline,loadWhenNear | S:-
 ClipPlayer.java[AU5M]: F:管理视频弹窗播放、单击控制和拖动定位 | R:code:android/Clip.java | A:open,position | S:-
-CommandGroup.java[AU5S]: F:按消息折叠命令组并响应分页和重试操作 | R:code:android/Timeline.java | A:setExpanded,markFailures | S:首次展开才发起加载
+CommandGroup.java[AU5S]: F:按消息展开命令组并按需分页加载执行步骤与详情 | R:code:android/Timeline.java,code:android/ReplyRow.java | A:setExpanded,markFailures | S:主动展开退出跟随，异步加载完成不回写旧滚动位置
 CompletionBanner.java[AM6S]: F:轮询任务完成事件并排队展示可点击和滑动关闭的前台横幅 | R:code:android/Changes.java | A:offer,poll,stop | S:锁定或窗口失焦时限制展示
 Composer.java[AU7M]: F:管理消息输入、语音、附件、引用暂存和发送状态 | R:code:android/Main.java,code:android/Dictation.java,code:android/AttachMenu.java | A:stash,restoreExtras,state | S:附件与引用只在当前活动内按会话保留，受限端禁止加入附件
 ConnectionPanel.java[AU6M]: F:管理电脑配对、跨电脑提醒开关及连接诊断页面 | R:code:android/CenterPanel.java,code:android/Workspace.java,code:android/Watch.java | A:open,navigate,request | S:仅接收当前页面代次和当前连接的回调
@@ -62,7 +62,7 @@ Main.java[EU9L]: F:管理移动端生命周期、页面装配、通用按钮、�
 Markdown.java[AU6M]: F:缓存语法树并分块渲染富文本，处理链接和代码阅读 | R:code:android/FormulaText.java,code:android/Figures.java | A:render,incremental,warm | S:代码展开入口共用动作，避免转发点击重复触发反馈
 Media.java[AU6M]: F:处理编辑器输入连接、媒体选择和附件点击预览 | R:code:android/Main.java,code:android/PhotoViewer.java | A:result,fetch,decode | S:-
 MenuWindow.java[AU6M]: F:管理三级菜单栈、平板列位置和触摸转场 | R:code:android/Studio.java,code:android/ContentPane.java | A:back,dismiss,wide | S:宽内容优先在已有列两侧找空间，返回复用原页面
-Mobile.java[AU6M]: F:布局会话侧栏与详情栏并响应会话摘要和快捷指令 | R:code:android/Main.java,code:android/Composer.java | A:attach,detach,commands | S:常规新会话须先选项目才能加载技能和插件
+Mobile.java[AU6M]: F:装配会话侧栏、执行详情栏和快捷指令，保存本机阅读位置 | R:code:android/Main.java,code:android/Timeline.java,code:android/Composer.java | A:attach,detach,applyLayout,remember,commands | S:分栏后由聊天视口统一校正位置；常规新会话须先选项目才能加载技能和插件
 ModelPanel.java[AU6S]: F:展示可展开的模型列表并调节推理档位 | R:code:android/EffortBar.java,code:android/Ui.java | A:open,show,strength | S:档位变化保留独立刻度反馈
 NetworkNotice.java[AU4T]: F:在主线程独立显示网络状态提示 | R:code:android/Main.java | A:start,connected,remove | S:-
 Panel.java[CU4T]: F:为列表和紧凑控件提供固定可拖动标题栏 | R:code:android/Main.java | A:showList,showBody | S:-
@@ -87,7 +87,7 @@ QuotaBadge.java[AU4T]: F:随焦点和挂载状态刷新用量圆环并打开明�
 QuotaPanel.java[AU5S]: F:显示用量时间窗口、比例和刷新操作 | R:code:android/Quota.java | A:open,load | S:-
 QuoteSwipe.java[AU5S]: F:处理滑动引用与回弹动画 | R:code:android/Timeline.java | A:handle,reset | S:反向滑动也保持指针归属至松手
 QuotedText.java[DM4T]: F:拆分引用前缀和消息正文并生成预览 | R:code:android/QuoteSwipe.java | A:plain,preview | S:-
-Reading.java[PD5T]: F:记录并恢复当前时间线阅读位置 | R:code:android/Timeline.java | A:restore,schedule,flush | S:位置使用消息内比例
+Reading.java[PD5T]: F:按会话同步阅读消息位置与底部跟随状态 | R:code:android/Timeline.java,code:android/Workspace.java | A:restore,schedule,flush | S:跨设备使用消息内比例，用户已移动则忽略迟到的远端位置
 ReceiptPolicy.java[DR7T]: F:裁决发送回执、轮询间隔与清稿时机 | R:code:android/SendRecovery.java | A:resolve,delay,clearDraft | S:送达还需非空轮次，活跃编辑器内容已变时保留草稿
 RefreshList.java[AU4T]: F:协调下拉刷新和横向置顶项目滑动 | R:code:android/Library.java | A:finish,dispatchTouchEvent | S:-
 ReplyFiles.java[DS6T]: F:解析消息文件链接并匹配可访问附件 | R:code:android/Markdown.java | A:path,add,resolve | S:仅绑定电脑为该消息授予的索引
@@ -104,14 +104,14 @@ SpaceHold.java[DH6S]: F:识别实体空格长按并协调输入法和录音 | R:
 SpaceRecorder.java[AU4T]: F:在编辑器内绘制快捷录音状态和采样 | R:code:android/SpaceHold.java | A:update,sample | S:-
 Studio.java[AU7M]: F:调度会话工具、执行详情和消息队列 | R:code:android/Main.java,code:android/MenuWindow.java,code:desktop/queue.mjs | A:execution,timeline,jobs | S:历史步骤在当前页面追加，接管最后一项后队列可能自动发送
 TabSwipe.java[CU5S]: F:协调标签条与列表翻页和垂直滚动 | R:code:android/SideList.java | A:advance,release | S:-
-Tablet.java[AH7M]: F:识别平板布局并处理键盘连接和会话切换 | R:code:android/Main.java,code:android/SideList.java | A:init,split,start,stop | S:触点键盘可能报告为内部设备，不能只筛选外接设备
+Tablet.java[AH7M]: F:识别平板布局并处理键盘连接、会话切换及末尾定位快捷键 | R:code:android/Main.java,code:android/SideList.java,code:android/Timeline.java | A:init,split,start,stop | S:触点键盘可能报告为内部设备，不能只筛选外接设备
 TaskCenter.java[AU5T]: F:在独立面板展示首页同源任务列表 | R:code:android/TaskFeed.java | A:open | S:局部结果不能覆盖首页缓存
 TaskFeed.java[DD5T]: F:统一任务时间单位并分类待处理和失败状态 | R:code:android/TaskScope.java,code:android/Board.java | A:end,failed,pending | S:-
 TaskScope.java[DD5T]: F:判别任务归档、完成和活动范围 | R:code:android/Batch.java | A:archived,completed,active | S:兼容归档字段和目录标记
 TextHead.java[ID4T]: F:识别支持文本预览的文件并解码开头 | R:code:android/TextPreview.java | A:supported,decode | S:-
 TextPreview.java[AU4T]: F:切换文本源码与渲染模式并控制换行缩放 | R:code:android/Markdown.java | A:render,scale | S:-
 ThreadPicker.java[AU5T]: F:筛选会话列表并打开用户选择的会话 | R:code:android/Workspace.java | A:show,filter,select | S:使用稳定快照避免后台刷新改变选中项
-Timeline.java[AU8L]: F:管理消息列表、引用操作、阅读锚点和最终回复可见性检查 | R:code:android/Reading.java,code:android/ReplyRow.java,code:android/Workspace.java | A:receive,sync,scheduleRead | S:历史分页不能覆盖最新回复位置，可选文本可能先消费按下事件
+Timeline.java[AU8L]: F:管理消息列表、布局时的可见行定位、流式跟随和最终回复可见性检查 | R:code:android/Reading.java,code:android/ReplyRow.java,code:android/Workspace.java | A:receive,sync,scheduleRead,trackViewport,latest,window | S:首个子视图是分页按钮。离屏占位保留高度，替换时移交阅读锚点；迟到的历史分页不能覆盖用户的新定位；轮次结束不取消可见行恢复
 TransferWire.java[IN7T]: F:执行附件分块续传和下载完整性校验 | R:code:android/Link.java,code:android/Transfers.java | A:upload,hash | S:下载期间版本改变或分块校验失败即中止
 Transfers.java[ID5T]: F:计算传输缓存标识并复制文件数据 | R:code:android/TransferWire.java | A:cacheKey,copy,hash | S:-
 Transit.java[AU4T]: F:控制当前上传的进度和继续操作 | R:code:android/Transfers.java | A:show,proceed,finish | S:下载使用独立对话框
@@ -121,7 +121,7 @@ VoiceControl.java[AU5S]: F:随编辑器宽度刷新听写模式和发送提示 |
 VoicePanel.java[AU5S]: F:控制语音浮层按压、取消和结束 | R:code:android/Dictation.java | A:press,finish,show | S:录音开始由按住手势触发
 Watch.java[RM7M]: F:管理后台通知服务、提醒优先级和更新恢复 | R:code:android/PeerAlerts.java,code:android/SettingsPanel.java | A:start,recover,stop | S:优先级异步响应只能在发起设置页仍打开时展示
 Welcome.java[AU5S]: F:组装扫码和手动配对入口及新会话建议 | R:code:android/Main.java | A:pair,refreshAccess,chat | S:-
-Workspace.java[AB9L]: F:组织设备偏好、同步开关、服务请求、会话导航及已读同步 | R:code:android/Main.java,code:android/Link.java,code:android/Timeline.java,code:android/Ui.java | A:api,open,processNotice,read,toggleRow | S:开关需监听异步确认后的持久偏好；锁定时延迟通知跳转，已读同步要求当前完成轮次的最终回复实际可见
+Workspace.java[AB9L]: F:组织设备偏好、服务请求、历史定位和已读同步 | R:code:android/Main.java,code:android/Link.java,code:android/Timeline.java,code:android/Ui.java | A:api,open,processNotice,read,toggleRow,locate | S:预绘制定位需核对导航代次；锁定期间延迟通知跳转，已读同步要求当前完成轮次的最终回复实际可见
 
 ===/<repository>/android/assets/===
 index.html[EU5T]: F:提供离线绘图页面和资源安全策略 | R:code:android/assets/render.js | A:- | S:禁止外部连接并只加载同源脚本

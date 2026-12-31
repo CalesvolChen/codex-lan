@@ -132,13 +132,6 @@ final class Mobile {
  }
  void applyLayout(){
    boolean left=a.sidebar!=null;
-   Timeline t=a.timeline;
-   View anchor=null;int offset=0;
-   if(t!=null&&!t.stick){
-    for(View row:t.rows.values())if(row.getBottom()>t.scroll.getScrollY()){
-     anchor=row;offset=t.scroll.getScrollY()-row.getTop();break;
-    }
-   }
    removeRail();
    if(left!=showLeft()){
     if(left){a.frame.removeView(a.sidebar);a.sidebar=null;}
@@ -151,17 +144,6 @@ final class Mobile {
    }
    addRail();update(a.studio.last);
    if(a.composer!=null)a.composer.layoutDock();
-   if(t==null)return;
-   View row=anchor;int delta=offset;
-   t.scroll.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
-    public boolean onPreDraw(){
-     t.scroll.getViewTreeObserver().removeOnPreDrawListener(this);
-     if(a.timeline!=t||t.dragging)return true;
-     if(row!=null&&row.isAttachedToWindow())t.scroll.scrollTo(0,row.getTop()+Math.min(delta,row.getHeight()-1));
-     else if(t.stick)t.scroll.scrollTo(0,t.body.getHeight());
-     return true;
-    }
-   });
  }
  void counts(LinearLayout line,JSONObject data){
   TextView add=a.txt("+"+data.optInt("plus"),13,a.GREEN,true),del=a.txt("−"+data.optInt("minus"),13,a.ui.danger,true);

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-31T10:46:19Z",
-  "updated_at": "2026-12-31T12:59:06Z",
+  "updated_at": "2026-12-31T14:16:38Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -41,9 +41,9 @@
     },
     "README.md": {
       "role": "index",
-      "sha256": "d38b50b5a756d008fb499f094b2d89bd5f7099531e26c5dad88e580b1bfc7fc2",
-      "size": 53576,
-      "normalized_sha256": "343bb165e330ec05ded666bd64f67820ce8dd82223420873644eef4368219fb3"
+      "sha256": "5a9e361c776f4898786b0e614c56368e7b41db14d4b369d533a8f0855b07fd22",
+      "size": 53994,
+      "normalized_sha256": "1b3e02ca5533fdd38d8478b5b1842ba31012060eb8136f46ba9326d65e3749a8"
     },
     "Start-LAN.ps1": {
       "role": "index",
@@ -65,9 +65,9 @@
     },
     "android/AndroidManifest.xml": {
       "role": "index",
-      "sha256": "c42ee23d04513b2ff29ce4ded75d31f6422f827590c7c134763dde4cc87a8a62",
+      "sha256": "e337b3aa03fb232cab1cd98ae5a70f89780a22f9d8abf4862e393a59a21437dc",
       "size": 2370,
-      "normalized_sha256": "82440bda9ee293568666ac8d36c445d6bee69325940d65cfb47536be29f93078"
+      "normalized_sha256": "77826ca3e68d69eadf77b422235a4809c7d42435b2f33c13d5ef13420e484974"
     },
     "android/AnswerState.java": {
       "role": "index",
@@ -137,9 +137,9 @@
     },
     "android/CommandGroup.java": {
       "role": "index",
-      "sha256": "51f6f7ecbeee5698762c728d5455799d22490fb4f3128d033917c6436b0cae9b",
-      "size": 5407,
-      "normalized_sha256": "357601d0b214ec1745e046490cfe287b0cf62811a233e6c3af8568c4e6f05d4c"
+      "sha256": "a9a13359ea226e59159206021b4755593842f02aa9ecce37bfd44148d9fa6228",
+      "size": 4974,
+      "normalized_sha256": "9710d7370a34151fd7e2cf8598313e0a8a0fb3b2c7ea07c87f2ebb1e6b03ded3"
     },
     "android/CompletionBanner.java": {
       "role": "index",
@@ -329,9 +329,9 @@
     },
     "android/Mobile.java": {
       "role": "index",
-      "sha256": "97f97662f28fa315ae8a9dfcbd31add8ea1d74500ea867a2d214a37d446c4080",
-      "size": 20515,
-      "normalized_sha256": "b365908e62ee5b226e14f46e40754ba91c1f28e33144e02e91ad6efa65b99178"
+      "sha256": "4c22a2743d1719239c3781661c0d7756fdbccf73d8e39147a0280a068f7d9d74",
+      "size": 19751,
+      "normalized_sha256": "19f569a94a6b09c970b559ca80babe62e95bada0232f592e1665b713a06e4d5e"
     },
     "android/ModelPanel.java": {
       "role": "index",
@@ -479,9 +479,9 @@
     },
     "android/Reading.java": {
       "role": "index",
-      "sha256": "751c704a4d1bd9c0a4f81c598c61a006ee8eb01997464898f921cd3bcaa1bbe1",
-      "size": 2099,
-      "normalized_sha256": "4d805dda7fe481185400980c26277645ae5fb00cde7dc3da76f45b134a4fccd0"
+      "sha256": "eb7d4adda39f6e5104f3ead76ebb4d6c71f58f1160672be326eef9f76bab3c7b",
+      "size": 2012,
+      "normalized_sha256": "6341ac4d4516c2918f076214d5bec1f8aeb220f5a2728add1e8f2be36aa6281e"
     },
     "android/ReceiptPolicy.java": {
       "role": "index",
@@ -581,9 +581,9 @@
     },
     "android/Tablet.java": {
       "role": "index",
-      "sha256": "807487c2dfe8c269c0dc999eb6685b9dbc272606d83b23fab6c7bcbd6f12b400",
-      "size": 11380,
-      "normalized_sha256": "067f8bf80ac7090f5be6dc24712c1327e400452829aeaf0ab07b8e749104f99e"
+      "sha256": "3b25f9a840169926c54374769742d4bf995e9a600582aeb28fea002bdeea0fae",
+      "size": 11389,
+      "normalized_sha256": "4dc6b958a352edcad860ad11d580c544ada26206056a1fef4a3909637e7f6bd1"
     },
     "android/TaskCenter.java": {
       "role": "index",
@@ -623,9 +623,9 @@
     },
     "android/Timeline.java": {
       "role": "index",
-      "sha256": "4300dc1191c2929d4c534751b2669d559a69b50ba2855cd35ac48f1f9fbe874e",
-      "size": 31059,
-      "normalized_sha256": "df8da20025e5e77e083d75f8bcaac322982e5b85e362ea27e5b5243190aea04d"
+      "sha256": "e734640262a2ac5a20f20993a3b47dcc13201dceef952e3de204134da48c3eff",
+      "size": 33273,
+      "normalized_sha256": "995a702eee3c9073a575a94c9049e1b5c3fe5c4b8586a5fb320dac680f599555"
     },
     "android/TransferWire.java": {
       "role": "index",
@@ -683,9 +683,9 @@
     },
     "android/Workspace.java": {
       "role": "index",
-      "sha256": "aa42dcc38b2acd9daed21076e9e962f8a504a73d8887b7e199cb6afe466fcd21",
-      "size": 26311,
-      "normalized_sha256": "aa11a9a587215799ef69114f0a59331032db1ac60a38c99285ab8aad15d38323"
+      "sha256": "25871106eb7892fadab986bd026ae27438127e9578c0526f152167f748feea6b",
+      "size": 26365,
+      "normalized_sha256": "096acc694c364d4fca1ee536fb81013f12402c01fab13c41477de1d50d5e8a56"
     },
     "android/assets/index.html": {
       "role": "index",
@@ -743,9 +743,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "e70749e451ce17cf8263330282a52bdb848ba165bb41ace9e120a1e8b1f51495",
-      "size": 35424,
-      "normalized_sha256": "e70749e451ce17cf8263330282a52bdb848ba165bb41ace9e120a1e8b1f51495"
+      "sha256": "f219164f76c2efe080d17af92d5e4e7153b3a72fb7d7b2972969b6da92e23e54",
+      "size": 35832,
+      "normalized_sha256": "f219164f76c2efe080d17af92d5e4e7153b3a72fb7d7b2972969b6da92e23e54"
     },
     "aoci.meta.txt": {
       "role": "index",

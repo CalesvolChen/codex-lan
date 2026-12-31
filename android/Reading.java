@@ -21,7 +21,7 @@ final class Reading {
   if(revision>0&&a.prefs.getBoolean("readSync",true)){initial=value.optLong("pos",-1);initialFraction=value.optInt("fraction");}
   if(revision==0||page.explicitJump||touched||moved||a.thread.equals(a.ws.notice)||!a.prefs.getBoolean("readSync",true))return;
   a.ws.target=value.optLong("pos",-1);a.ws.offset=0;fraction=value.optInt("fraction");
-  if(a.ws.target<0){page.stick=true;page.scroll.post(()->{if(!touched&&a.timeline==page)page.scroll.scrollTo(0,page.body.getHeight());});}
+  if(a.ws.target<0){page.stick=true;page.follow();}
  }
  void schedule(){
   page.a.h.removeCallbacks(later);page.a.h.postDelayed(later,900);

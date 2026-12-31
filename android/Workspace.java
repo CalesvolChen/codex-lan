@@ -355,11 +355,11 @@ final class Workspace {
   final int fraction=a.timeline.reading.fraction;a.timeline.reading.fraction=0;
   final View focus=v;highlight(focus,a.studio.needle);
   // A cached row can already be attached while its replacement still needs layout.
-  Timeline page=a.timeline;
+  Timeline page=a.timeline;int ticket=++page.navigation;
   sc.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
    public boolean onPreDraw(){
     sc.getViewTreeObserver().removeOnPreDrawListener(this);
-    if(page!=a.timeline||page.dragging||!focus.isAttachedToWindow())return true;
+    if(page!=a.timeline||ticket!=page.navigation||page.dragging||!focus.isAttachedToWindow())return true;
     page.stick=false;
     sc.scrollTo(0,focus.getTop()+delta+(int)(focus.getHeight()*(fraction/1000f)));
     if(!a.studio.needle.isEmpty())a.ui.intro(focus,0,3);

@@ -215,7 +215,7 @@ final class Tablet implements InputManager.InputDeviceListener {
      return true;
     case KEYCODE_MOVE_END:
      if(a.timeline==null||editing())return false;
-     if(fire)a.bottom();return true;
+     if(fire)a.timeline.latest();return true;
    }
   }
   if(chat&&k==KEYCODE_B&&e.hasModifiers(META_CTRL_ON|META_SHIFT_ON)){
