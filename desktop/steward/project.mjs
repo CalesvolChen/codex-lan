@@ -37,7 +37,7 @@ function overview(){
    result.push('');
   }catch{result.push('项目记录暂时不可用')}
  }
- console.log(result.length?result.join('\n'):'尚未登记项目。在项目会话中输入「使用 $codex-lan-steward 初始化当前项目」。');
+ console.log(result.length?result.join('\n'):'尚未登记项目。在项目会话中输入「使用 $cls 初始化当前项目」。');
 }
 const begin='<!-- codex-lan-steward:start -->',end='<!-- codex-lan-steward:end -->';
 const rules=[begin,'## Codex LAN 多会话协作','',
