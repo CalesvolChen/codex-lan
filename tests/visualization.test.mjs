@@ -29,3 +29,29 @@ test('visualizations require the original assistant line, thread and a bounded s
  await link(file,join(folder,'alias.html'));
  assert.equal(await read(text),undefined);
 });
+
+import {media} from '../desktop/workspace.mjs';
+
+test('only embedded, thread-owned visualization images are served', {skip:process.platform!=='win32'},async t=>{
+ const root=await mkdtemp(join(tmpdir(),'codex-lan-images-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const id='00000000-0000-0000-0000-000000000001';
+ const folder=join(root,'2026','01','02',id);
+ await mkdir(folder,{recursive:true});
+ const file=join(folder,'board 01.png');
+ const source='<'+file.replaceAll('\\','/')+'>';
+ const text='![board]('+source+')';
+ const read=(body=text,thread=id,type='agentMessage')=>media(
+  type==='agentMessage'?{type,text:body}:{type,content:[{type:'text',text:body}]},
+  {id:thread,cwd:join(root,'project')},join(root,'phone'),root);
+ await writeFile(file,'bad');
+ assert.deepEqual(read(),[]);
+ await writeFile(file,Buffer.from('89504e470d0a1a0a','hex'));
+ assert.deepEqual(read().map(f=>[f.name,f.source]),[['board 01.png',source]]);
+ assert.deepEqual(read(text.slice(1)),[]);
+ assert.deepEqual(read(text,id.replace('1','2')),[]);
+ assert.deepEqual(read(text,id,'userMessage'),[]);
+ assert.deepEqual(read(text.replace('board 01.png','sub/../board 01.png')),[]);
+ await link(file,join(folder,'alias.png'));
+ assert.deepEqual(read(),[]);
+});

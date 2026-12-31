@@ -158,7 +158,15 @@ function clipboardImage(file){
   return {name:path.basename(p),size:stat.size,path:p};
  }catch{return;}
 }
-export function media(m,t,root){
+// Only inline images in this thread's dated visualization directory.
+function threadImage(file,id,root){
+ if(!/^[a-f0-9-]{36}$/i.test(id)||!path.isAbsolute(file)||file.split(/[\\/]/).includes('..'))return false;
+ const parts=path.relative(root,file).split(path.sep);
+ if(parts.length!==5||!/^20\d\d\/\d\d\/\d\d$/.test(parts.slice(0,3).join('/'))||
+    parts[3]!==id||!/^[^:<>\\/?*|"]+\.(png|jpe?g|gif|webp)$/i.test(parts[4]))return false;
+ return fs.realpathSync.native(file)===path.join(fs.realpathSync.native(root),...parts);
+}
+export function media(m,t,root,visualRoot=path.join(homedir(),'.codex','visualizations')){
  const links=[];
  const cwd=t.cwd.startsWith('\\\\?\\')?t.cwd.slice(4):t.cwd;
  const dirs=[path.join(root,'attachments'),...(/^[a-z]:[\\/]/i.test(cwd)?[path.join(cwd,'outputs')]:[])];
@@ -199,14 +207,17 @@ export function media(m,t,root){
     if(!p.startsWith(path.resolve(cwd)+path.sep))continue;
    }
    if(!/^[a-z]:[\\/][^:*?"<>|]+$/i.test(p)||!/\.(png|jpe?g|webp|gif|txt|md|pdf|json|csv|java|py|js|ts|html|mp4|mov|m4v|webm|mp3|wav|m4a|kt|cs|rs|go|css|xml|7z|zip|docx|xlsx|pptx)$/i.test(p))continue;
+   const originalPath=p;
    p=path.resolve(p);
-   if(!projectImage&&!dirs.some(d=>p.startsWith(path.resolve(d)+path.sep)))continue;
+   const inlineImage=m.type==='agentMessage'&&embedded&&/\.(png|jpe?g|gif|webp)$/i.test(p);
+   if(!projectImage&&!dirs.some(d=>p.startsWith(path.resolve(d)+path.sep))&&
+      !(inlineImage&&threadImage(originalPath,t.id,visualRoot)))continue;
    if(fs.realpathSync.native(p).toLowerCase()!==p.toLowerCase())continue;
    const stat=fs.lstatSync(p);if(!stat.isFile()||stat.nlink!==1||stat.size>524288000)continue;
    const name=path.basename(p),original=name.replace(/^\d+-/,'');
    const fileName=m.type==='userMessage'&&v.includes('[附件 '+original+'](')&&p.startsWith(path.resolve(dirs[0])+path.sep)?original:undefined;
-   if(projectImage&&!imageHeader(p))continue;
-   links.push({name,size:stat.size,path:p,fileName,source:projectImage||m.type==="agentMessage"&&/\.(mp4|mov|m4v|webm)$/i.test(p)?source:undefined});
+   if((projectImage||inlineImage)&&!imageHeader(p))continue;
+   links.push({name,size:stat.size,path:p,fileName,source:projectImage||inlineImage||m.type==="agentMessage"&&/\.(mp4|mov|m4v|webm)$/i.test(p)?source:undefined});
   }catch{}
  }
  return links

@@ -16,7 +16,8 @@ final class ReplyFiles {
   boolean image=n instanceof Image;
   if(!image&&!(n instanceof org.commonmark.node.Link))return -1;
   String dest=path(image?((Image)n).getDestination():((org.commonmark.node.Link)n).getDestination());
-  if(dest.isEmpty()||dest.startsWith("//")||dest.matches("(?i)^[a-z][a-z0-9+.-]+:.*"))return -1;
+  boolean drive=dest.matches("^[a-zA-Z]:/.*");
+  if(dest.isEmpty()||dest.startsWith("//")||(!drive&&dest.matches("(?i)^[a-z][a-z0-9+.-]+:.*")))return -1;
   String leaf=dest.substring(dest.lastIndexOf('/')+1);
   int fallback=-1;
   for(int i=0;i<names.size();i++){
@@ -26,7 +27,7 @@ final class ReplyFiles {
    if(image&&!photo||name.toLowerCase(Locale.ROOT).matches(".*[.](mp4|mov|webm|m4v)"))continue;
    if(src.equals(dest))return i;
    // Older desktops sometimes send only a basename. Avoid ambiguous matches.
-   if(image&&src.isEmpty()&&leaf.equals(name))fallback=fallback==-1?i:-2;
+   if(image&&!drive&&src.isEmpty()&&leaf.equals(name))fallback=fallback==-1?i:-2;
   }
   return fallback<0?-1:fallback;
  }
