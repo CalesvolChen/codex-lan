@@ -261,7 +261,7 @@ public class Main extends Activity {
   long opened=SystemClock.elapsedRealtime();
   reset("chat");activity="";thread=o.optString("id");
   conversationProject=o.optString("projectKey","");
-  if(resumed){Watch.visible=thread;banners.poll();}Watch.manager(this).cancel(thread,2);if(sidebar!=null){if(thread.startsWith("new:"))sidebar.refreshOnOpen();else sidebar.update();}title=o.optString("title");turn="";phase="";header(title,true);
+  if(resumed){Watch.visible=thread;banners.poll();}Watch.clearNotice(Watch.manager(this),prefs,thread);if(sidebar!=null){if(thread.startsWith("new:"))sidebar.refreshOnOpen();else sidebar.update();}title=o.optString("title");turn="";phase="";header(title,true);
   if(!thread.startsWith("new:"))timeline=new Timeline(this);
   tablet.remember();mobile.attach(o);
   approvals=new ApprovalPanel(this);questions=new QuestionPanel(this);
@@ -575,7 +575,7 @@ public class Main extends Activity {
   if(screen.equals("chat")&&Workspace.current(this).equals(prefs)){save();b.putString("profile",link.pin);b.putString("last",thread);b.putString("title",title);b.putString("project",projectName);b.putString("projectKey",conversationProject);}
   if(media.cameraUri!=null){b.putString("camera",media.cameraUri.toString());b.putString("cameraThread",media.cameraThread);}super.onSaveInstanceState(b);
  }
- public void onResume(){super.onResume();resumed=true;delivery.scan();retryStep=0;tablet.start();studio.tickProgress();h.postDelayed(()->Watch.recover(this),750);Watch.front=this;if(ws.locked)ws.authenticate(false);Watch.visible=thread;if(!thread.isEmpty())Watch.manager(this).cancel(thread,2);tick.run();}
+ public void onResume(){super.onResume();resumed=true;delivery.scan();retryStep=0;tablet.start();studio.tickProgress();h.postDelayed(()->Watch.recover(this),750);Watch.front=this;if(ws.locked)ws.authenticate(false);Watch.visible=thread;if(!thread.isEmpty())Watch.clearNotice(Watch.manager(this),prefs,thread);tick.run();}
  public void onUserInteraction(){
   super.onUserInteraction();
   if(timeline!=null&&tablet.tablet)timeline.readingStarted();

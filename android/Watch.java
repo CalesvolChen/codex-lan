@@ -156,7 +156,7 @@ public final class Watch extends Service {
   try{
    JSONObject cached=new JSONObject(a.prefs.getString(SNAP,"{}")).getJSONObject(id);
    a.save();a.projectName=cached.getString("project");a.chat(cached);a.ws.notice=id;a.ws.expectedNotice=expected==null?cached.optString("state"):expected;
-   manager(a).cancel(id,2);manager(a).cancel(pin+id,3);
+   clearNotice(manager(a),a.prefs,id);manager(a).cancel(pin+id,3);
   }catch(Exception e){a.toast("会话已不在列表中");}
  }
  PendingIntent action(String id){return action(id,"");}
@@ -202,6 +202,33 @@ public final class Watch extends Service {
   }
   systemAlert(o,kind,label);
  }
+ static String replyTag(SharedPreferences p,String id,String turn){
+  return "reply:"+p.getString("pin","")+":"+id+":"+turn;
+ }
+ static void clearNotice(NotificationManager manager,SharedPreferences p,String id){
+  manager.cancel(id,2);
+  try{
+   JSONObject row=new JSONObject(p.getString(SNAP,"{}")).optJSONObject(id);
+   if(row!=null)manager.cancel(replyTag(p,id,row.optString("turn")),2);
+  }catch(JSONException ignored){}
+ }
+ static void replyStatus(SharedPreferences p,String id,String turn,boolean done){
+  // Android may keep an inline reply spinning after cancel alone.
+  NotificationManager m=manager(LanRoutes.app);
+  String tag=replyTag(p,id,turn);
+  try{
+   for(android.service.notification.StatusBarNotification s:m.getActiveNotifications()){
+    if(s.getId()!=2||!tag.equals(s.getTag()))continue;
+    Notification n=Notification.Builder.recoverBuilder(LanRoutes.app,s.getNotification())
+     .setOnlyAlertOnce(true).setRemoteInputHistory(new CharSequence[]{done?"已送达电脑":"正在发送…"})
+     .setActions(new Notification.Action[0]).setTimeoutAfter(done?800:30000).build();
+    m.notify(tag,2,n);
+    if(done)new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->m.cancel(tag,2),450);
+    return;
+   }
+  }catch(RuntimeException ignored){}
+  if(done)m.cancel(tag,2);
+ }
  void systemAlert(JSONObject o,String kind,String label){
   String id=o.optString("id");
   PendingIntent open=action(id,o.optString("state"));
@@ -221,7 +248,7 @@ public final class Watch extends Service {
    if(Build.VERSION.SDK_INT>=31)quick.setAuthenticationRequired(true);
    builder.addAction(quick.build());
   }
-  nm.notify(id,2,builder.build());
+  nm.notify(kind.equals("done")?replyTag(prefs,id,o.optString("turn")):id,2,builder.build());
  }
  void accept(JSONArray rows)throws Exception{
   String raw=prefs.getString(SNAP,null);
@@ -249,7 +276,11 @@ public final class Watch extends Service {
   if(current!=null&&current.prefs==prefs&&!clear.isEmpty())current.h.post(()->{
    if(front==current)for(String id:clear)current.banners.remove(id);
   });
-  for(String id:clear){nm.cancel(id,2);nm.cancel(prefs.getString("pin","")+id,3);}
+  for(String id:clear){
+   nm.cancel(id,2);nm.cancel(prefs.getString("pin","")+id,3);
+   JSONObject old=prev.optJSONObject(id);
+   if(old!=null)nm.cancel(replyTag(prefs,id,old.optString("turn")),2);
+  }
   for(String id:alerts.keySet())post(next.getJSONObject(id),alerts.get(id),false);
  }
  void reminders()throws Exception{

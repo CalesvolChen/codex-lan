@@ -20,7 +20,7 @@ export function recovery(store,history,visible){
   watch(request,thread,prompt){
    const pos=history(d=>d.prepare("SELECT max(rollout_ordinal) AS pos FROM thread_items WHERE thread_id=? AND item_type='userMessage'").get(thread).pos??-1);
    const digest=fingerprint(comparable(prompt.text),prompt.items.filter(i=>i.type==='localImage').map(i=>i.path));
-   store.prepare('INSERT INTO send_probe VALUES(?,?,?,?,?)').run(request,thread,pos,Date.now(),digest);
+   store.prepare('INSERT OR REPLACE INTO send_probe VALUES(?,?,?,?,?)').run(request,thread,pos,Date.now(),digest);
   },
   forget(request){drop.run(request)},
   resolve(request,status){

@@ -19,7 +19,9 @@ final class QuickRecovery {
    return false;
   }
   String ticket=Workspace.obj("body",body,"quick",text,"turn",turn,"request",request,"at",System.currentTimeMillis()).toString();
-  if(p.edit().putString(key,ticket).commit())return true;
+  if(p.edit().putString(key,ticket).commit()){
+   Watch.replyStatus(p,id,turn,false);return true;
+  }
   p.edit().remove(key).apply();draft(p,id,text);return false;
  }
  static synchronized void draft(SharedPreferences p,String id,String text){
@@ -50,8 +52,11 @@ final class QuickRecovery {
   SharedPreferences.Editor edit=p.edit().remove(key);
   if(delivered){
    edit.putString("quickDone:"+id,t.optString("turn")).apply();
-   Watch.manager(LanRoutes.app).cancel(id,2);
-  }else saveDraft(p,edit,id,t.optString("quick"));
+   Watch.replyStatus(p,id,t.optString("turn"),true);
+  }else{
+   saveDraft(p,edit,id,t.optString("quick"));
+   Watch.manager(LanRoutes.app).cancel(Watch.replyTag(p,id,t.optString("turn")),2);
+  }
   ui.post(()->{
    Main a=Watch.front;
    if(a!=null&&a.prefs==p&&id.equals(a.thread)){a.etag="";a.signal();}

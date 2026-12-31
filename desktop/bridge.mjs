@@ -4,6 +4,20 @@ import {assistantText} from './workspace.mjs';
 import {desktopReviews} from './reviews.mjs';
 import {readSidebar} from './sidebar.mjs';
 async function inside(id,previous,prompt,review,handle){
+ // No message text or credentials. The renderer can finish after the LAN process exits.
+ const ledger='codex-lan.completed.v1';
+ if(id?.lanReceiptQuery){
+  const entries=JSON.parse(localStorage.getItem(ledger)||'[]');
+  return entries.find(x=>x.key===id.lanReceiptQuery)||{};
+ }
+ function completed(value){
+  if(prompt?.lanReceiptKey&&value.turn)try{
+   const entries=JSON.parse(localStorage.getItem(ledger)||'[]');
+   entries.push({key:prompt.lanReceiptKey,id:value.id,turn:value.turn});
+   localStorage.setItem(ledger,JSON.stringify(entries.slice(-128)));
+  }catch{} // The normal response must still reach the LAN service.
+  return value;
+ }
  const scripts=Array.from(document.scripts).filter(s=>/^app:\/\/-\/assets\/[a-zA-Z0-9_-]+\.[a-z0-9]+\.js$/.test(s.src)&&s.type==='module'||/^app:\/\/-\/assets\/348410\.[a-z0-9]+\.js$/.test(s.src));
  scripts.sort((a,b)=>Number(b.src.includes('/348410.'))-Number(a.src.includes('/348410.')));
  let req;
@@ -224,7 +238,7 @@ async function inside(id,previous,prompt,review,handle){
    input:prompt.text?[{type:'text',text:prompt.text,text_elements:[]},...prompt.items]:prompt.items,
    ...(prompt.model?{model:prompt.model,reasoningEffort:prompt.reasoningEffort}:{}),useAppServerPermissionDefault:true,serviceTier:prompt.serviceTier??null
   },{});
-  return {id:result.conversationId,turn:result.firstTurn?.turnId,status:result.firstTurn?.status,error:result.firstTurn?.message?.slice(0,120)};
+  return completed({id:result.conversationId,turn:result.firstTurn?.turnId,status:result.firstTurn?.status,error:result.firstTurn?.message?.slice(0,120)});
  }
  if(typeof prompt?.archived==='boolean'){
   const result=await manager.sendRequest(prompt.archived?'thread/archive':'thread/unarchive',{threadId:id});
@@ -316,7 +330,7 @@ async function inside(id,previous,prompt,review,handle){
  if(prompt){
   if(!meta?.historyAttached||meta.latestTurnId!==previous)return {error:'target mismatch'};
   const turn=await manager.sendFollowUpMessage(id,{prompt:prompt.text??prompt,inputItems:prompt.items,...(prompt.model?{model:prompt.model,reasoningEffort:prompt.reasoningEffort}:{}),serviceTier:prompt.serviceTier??null});
-  return {turn};
+  return completed({turn});
  }
  return {found:!!meta,attached:meta?.historyAttached,last:meta?.latestTurnId,};
 }
@@ -327,12 +341,16 @@ async function socket(){
  const ws=new WebSocket(targets[0].webSocketDebuggerUrl);
  return ws;
 }
-export async function call(id,previous,prompt,review,connection){
+export async function call(id,previous,prompt,review,connection,dispatch){
  const ws=connection??await socket();
  try{
   return await new Promise((ok,fail)=>{
    const timer=setTimeout(()=>fail(Error('Timeout, do not retry')),prompt?.wav?65000:prompt?.followUpOwner||id?.create||id?.general?45000:Array.isArray(id)?2800:12000);timer.unref();
-   const send=()=>ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(prompt?.sidebar?readSidebar.toString():prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}}));
+   const send=()=>{try{
+    const packet=JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(prompt?.sidebar?readSidebar.toString():prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}});
+    dispatch?.();
+    ws.send(packet);
+   }catch(error){fail(error)}};
    if(ws.readyState===1)send();else ws.onopen=send;
    ws.onerror=()=>fail(Error('Connection failed'));
    ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id!==1)return;

@@ -39,15 +39,54 @@ export function unresolved(result){
 export function deliveries(db){
  db.exec('CREATE TABLE IF NOT EXISTS delivery_owner(request TEXT PRIMARY KEY,device TEXT,creating INTEGER)');
  db.exec('CREATE TABLE IF NOT EXISTS delivery_refusal(request TEXT PRIMARY KEY,reason TEXT)');
+ db.exec('CREATE TABLE IF NOT EXISTS delivery_dispatch(request TEXT PRIMARY KEY,token TEXT NOT NULL,pid INTEGER NOT NULL,started INTEGER NOT NULL DEFAULT 0)');
+ const stage=db.prepare('INSERT INTO delivery_dispatch(request,token,pid) VALUES(?,?,?)');
+ const launch=db.prepare('UPDATE delivery_dispatch SET started=1 WHERE request=? AND token=? AND started=0');
+ const release=db.prepare('DELETE FROM delivery_dispatch WHERE request=? AND token=? AND started=0');
+ const pending=db.prepare('SELECT token,creating FROM delivery_dispatch JOIN delivery_owner USING(request) JOIN sent ON id=request WHERE request=? AND device=? AND started=1 AND result IS NULL');
+ function abandon(request,token){
+  db.exec('BEGIN IMMEDIATE');
+  try{
+   if(release.run(request,token).changes){
+    if(!db.prepare('DELETE FROM sent WHERE id=? AND result IS NULL').run(request).changes)throw Error('Already settled');
+    db.prepare('DELETE FROM delivery_owner WHERE request=?').run(request);
+    db.prepare('DELETE FROM delivery_refusal WHERE request=?').run(request);
+   }
+   db.exec('COMMIT');
+  }catch(e){db.exec('ROLLBACK');throw e}
+ }
  const reason=db.prepare('SELECT reason FROM delivery_refusal WHERE request=?');
  const add=db.prepare('INSERT INTO sent VALUES (?,?,NULL)');
  const own=db.prepare('INSERT INTO delivery_owner VALUES(?,?,?)');
  const lookup=db.prepare('SELECT result,creating FROM sent JOIN delivery_owner ON request=id WHERE request=? AND device=?');
  return {
-  begin(request,stamp,device,create){
+  begin(request,stamp,device,create,token){
    db.exec('BEGIN IMMEDIATE');
-   try{add.run(request,stamp);own.run(request,device,Number(create));db.exec('COMMIT')}
+   try{add.run(request,stamp);own.run(request,device,Number(create));if(token)stage.run(request,token,process.pid);db.exec('COMMIT')}
    catch(e){db.exec('ROLLBACK');throw e}
+  },
+  dispatch(request,token){
+   if(!launch.run(request,token).changes)throw Error('Dispatch no longer owned');
+  },
+  abandon,
+  recover(){
+   // Only release work that could not have crossed the send boundary.
+   db.exec('DELETE FROM delivery_dispatch WHERE request IN (SELECT id FROM sent WHERE result IS NOT NULL)');
+   for(const row of db.prepare('SELECT * FROM delivery_dispatch WHERE started=0').all()){
+    try{process.kill(row.pid,0)}catch(e){if(e.code==='ESRCH')abandon(row.request,row.token)}
+   }
+  },
+  preparing(request){
+   return !!db.prepare('SELECT 1 FROM delivery_dispatch WHERE request=? AND started=0').get(request);
+  },
+  async reconcile(request,device,read){
+   const row=pending.get(request,device);
+   if(!row)return;
+   const result=await read(row.token);
+   if(typeof result?.turn!=='string'||!result.turn)return;
+   if(row.creating&&(typeof result.id!=='string'||!result.id))return;
+   const value=row.creating?JSON.stringify({id:result.id,turn:result.turn}):result.turn;
+   db.prepare('UPDATE sent SET result=? WHERE id=? AND result IS NULL').run(value,request);
   },
   // Empty result is a definitive refusal before dispatch. NULL stays indeterminate.
   notSent(request,device,why){

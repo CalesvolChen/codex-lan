@@ -67,9 +67,15 @@ record.exec('CREATE TABLE IF NOT EXISTS sent (id TEXT PRIMARY KEY,stamp TEXT,res
 const answers=answerReceipts(record);
 const delivery=deliveries(record);
 const probes=recovery(record,fn=>db('thread_history_1',fn),id=>threads().some(t=>t.id===id));
-function deliveryStatus(request,device){
+async function deliveryStatus(request,device){
  const status=delivery.status(request,device);
- try{return probes.resolve(request,status)}catch{return status}
+ if(status.state!=='pending'||delivery.preparing(request))return status;
+ try{
+  await delivery.reconcile(request,device,token=>call({lanReceiptQuery:token}));
+  const current=delivery.status(request,device);
+  if(current.state==='delivered')probes.forget(request);
+  return probes.resolve(request,current);
+ }catch{try{return probes.resolve(request,status)}catch{return status}}
 }
 const desk=workspace(record),seen=new Map();
 record.exec("CREATE TABLE IF NOT EXISTS branches(child TEXT PRIMARY KEY, source TEXT, target TEXT)");
@@ -184,9 +190,9 @@ async function markRead(rows){
 const watch=watcher(async()=>{if(!await identify())throw Error('offline');return sync.annotate(await withReadState(await overview(db,threads(),[],answers.done)))});
 // Only use a server-resolved workspace. Recheck account, access and turn
 // after hydration while the original per-thread claim is still held.
-function followUp(target,cur,prompt,device,response,request){
+function followUp(target,cur,prompt,device,response,request,dispatch){
  const id=target.id,previous=cur.turn;
- if(test)return call(id,previous,prompt);
+ if(test)return call(id,previous,prompt,null,null,dispatch);
  const owner={account:identity?.account,user:identity?.user,cwd:target.cwd};
  const valid=()=>{
   if(response?.destroyed||!devices.has(device)||!identity?.compatible||
@@ -201,7 +207,8 @@ function followUp(target,cur,prompt,device,response,request){
   return latestTurn.turn===previous&&latestTurn.status===cur.status;
  };
  let after;
- return guardedFollowUp({call,id,previous,owner,valid,prompt,
+ const send=(thread,prior,body)=>call(thread,prior,body,null,null,body.followUpOwner?dispatch:undefined);
+ return guardedFollowUp({call:send,id,previous,owner,valid,prompt,
   beforeSend:()=>{after=lastUser(id);if(request)probes.watch(request,id,prompt)}}).then(sent=>{
    if(sent?.turn)senders.record(id,sent.turn,device,prompt,after);
    return sent;
@@ -358,7 +365,7 @@ async function route(q,b,reply,r){
  if(!known)return reply(412);
  if(q.url==='/delivery'){
   if(typeof b.request!=='string'||!/^[-a-f0-9]{36}$/.test(b.request))return reply(400);
-  return reply(200,deliveryStatus(b.request,device.id));
+  return reply(200,await deliveryStatus(b.request,device.id));
  }
  if(!test&&q.url!=='/receipt'){
   if(!storage)return reply(412);
@@ -369,7 +376,7 @@ async function route(q,b,reply,r){
  }
  if(q.url==='/receipt'){
   if(typeof b.request!=='string'||!/^[-a-f0-9]{36}$/.test(b.request)||!validMessage(b))return reply(400);
-  return reply(200,receipt(b,device.id));
+  return reply(200,await receipt(b,device.id));
  }
  if(!test&&q.url==='/quota'){
   const {account,user}=identity;
@@ -467,8 +474,13 @@ async function route(q,b,reply,r){
   if(general)fs.mkdirSync(project.rootPaths[0],{recursive:true});
   const prompt={...settings(b.model?b:defaultModel()),...await pack(device,b,project.rootPaths[0])};
   if(!current()||guest&&access().level(device,b.project)!==2)return reply(403);
-  delivery.begin(b.request,stamp,device.id,true);
-  const result=await call({create:project.id,general,roots:project.rootPaths},null,prompt);
+  const token=secret();
+  delivery.begin(b.request,stamp,device.id,true,token);
+  let result;
+  try{
+   result=await call({create:project.id,general,roots:project.rootPaths},null,{...prompt,lanReceiptKey:token},null,null,
+    ()=>delivery.dispatch(b.request,token));
+  }catch(error){delivery.abandon(b.request,token);throw error}
   if(!result.id||!result.turn)return reply(412);
   const data={id:result.id,turn:result.turn,model:prompt.model,effort:prompt.reasoningEffort};
   senders.record(result.id,result.turn,device.id,prompt);
@@ -803,8 +815,12 @@ async function route(q,b,reply,r){
   const clear=!guest?sentDraft(sync,b.id,b.text,b.draftRevision):null;
   const prompt={...settings(b),...await pack(device,b,target.cwd)};
   if(!current()||!maySend(device.id,target))return reply(403);
-  delivery.begin(b.request,stamp,device.id,false);
-  const sent=await followUp(target,cur,prompt,device.id,r,b.request);
+  const token=secret();
+  delivery.begin(b.request,stamp,device.id,false,token);
+  let sent;
+  try{
+   sent=await followUp(target,cur,{...prompt,lanReceiptKey:token},device.id,r,b.request,()=>delivery.dispatch(b.request,token));
+  }catch(error){delivery.abandon(b.request,token);throw error}
   // bridge.mjs returns this only before it calls sendFollowUpMessage.
   if(sent.blocked||sent.error==='target mismatch'){
    probes.forget(b.request);
@@ -863,6 +879,7 @@ function startIroh(){
 }
 const server=listener(local);
 server.listen(port,addr,()=>{
+ delivery.recover();
  if(!test){
   try{
    const config=overlayConfig(addr,networkInterfaces(),process.env);
