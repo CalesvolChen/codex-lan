@@ -7,6 +7,7 @@ import {videoInfo,videoPoster,thumbnail} from './poster.mjs';
 import {changeArchive} from './archive.mjs';
 import {alerts,coordination,sentDraft,machine,historyDelta,trafficSample} from './coordination.mjs';
 import {applySidebar} from './sidebar.mjs';
+import {revocations,stopRevoked} from './revocations.mjs';
 import {queue} from './queue.mjs';
 import {review,transfer,assemble,part} from './library.mjs';
 import {dirname} from 'node:path';
@@ -207,14 +208,23 @@ function followUp(target,cur,prompt,device,response,request,dispatch){
   return latestTurn.turn===previous&&latestTurn.status===cur.status;
  };
  let after;
- const send=(thread,prior,body)=>call(thread,prior,body,null,null,body.followUpOwner?dispatch:undefined);
+ const send=(thread,prior,body)=>call(thread,prior,body,null,null,body.followUpOwner?()=>{
+  if(!valid())throw Error('Access changed');
+  dispatch?.();
+ }:undefined);
  return guardedFollowUp({call:send,id,previous,owner,valid,prompt,
   beforeSend:()=>{after=lastUser(id);if(request)probes.watch(request,id,prompt)}}).then(sent=>{
+   if(sent?.turn&&sent.turn!==previous)handover.started(id,sent.turn,device);
    if(sent?.turn)senders.record(id,sent.turn,device,prompt,after);
    return sent;
   });
 }
-const jobs=queue(record,{claimed,authorized:admin,
+function queueAllowed(owner,id,project){
+ if(!project)return admin(owner);
+ const t=threads().find(t=>t.id===id);
+ return !!t&&groups(db,true)(t).projectKey===project&&maySend(owner,t);
+}
+const jobs=queue(record,{claimed,authorized:queueAllowed,
  async state(id){
   if(!await identify()||!storage||!identity?.compatible)return null;
   const t=threads().find(t=>t.id===id);if(!t)return null;
@@ -224,13 +234,46 @@ const jobs=queue(record,{claimed,authorized:admin,
   return {...cur,activity:a}
  },
  async deliver(id,turn,item){
-  if(!await identify(true)||!storage||!identity?.compatible||!admin(item.owner))throw Error('device');
+  if(!await identify(true)||!storage||!identity?.compatible||!queueAllowed(item.owner,id,item.project))throw Error('device');
   const cur=db('thread_history_1',d=>latest(d,id));
   if(cur.turn!==turn||cur.status==='inProgress')throw Error('stale');
   const target=threads().find(x=>x.id===id);if(!target)throw Error('missing thread');
   if(item.text.includes("【技能·")||item.text.includes("【插件·"))throw Error('direct mentions only');
-  return followUp(target,cur,{text:item.text,items:[],...settings(item),queued:true},item.owner)
+  return followUp(target,cur,{text:item.text,items:[],...settings(item),queued:true},item.owner,null,null,()=>{
+   if(!jobs.valid(id,item.key)||!queueAllowed(item.owner,id,item.project))throw Error('Queue permission changed');
+  })
  }});
+const handover=revocations(record,jobs,devices);
+function reductions(scope,changes){
+ return changes.filter(c=>c&&scope.level(devices.byId(c.device),c.project)>c.level);
+}
+async function inspectLoss(changes,all=false){
+ let rows=[],unknown=false;
+ if(changes.length){
+  try{
+   if(!await identify()||!storage)throw Error('offline');
+   const list=threads(),group=groups(db,true);
+   const page=await overview(db,list,[],answers.done);
+   rows=page.threads.map((t,i)=>({...t,projectKey:group(list[i]).projectKey}));
+   unknown=!page.live;
+  }catch{unknown=true}
+ }
+ return handover.plan(changes,rows,all,unknown);
+}
+function interruptTurns(turns){
+ return stopRevoked(turns,{claimed,current:id=>db('thread_history_1',d=>latest(d,id)),
+  interrupt:(id,turn)=>call(id,turn,{control:'stop'})});
+}
+function disconnect(id){
+ feeds.get(id)?.end();streams.get(id)?.end();
+ for(const response of transfers.get(id)||[])response.destroy();
+}
+function revokeDevice(id,remove){
+ const plan=handover.plan([{device:id}],[],true);
+ if(remove)devices.remove(id);else devices.role(id,false);
+ plan.commit();disconnect(id);
+ try{prune(id)}catch{console.error('Upload cleanup failed')}
+}
 const sync=coordination(record),notices=alerts(record);
 const desktopFirst=!test&&fs.existsSync(file('desktop-draft-sync.enabled'));
 const mirror=composerSync({
@@ -252,14 +295,15 @@ async function pack(device,b,cwd){
  return packed
 }
 const feeds=new Map();
-function prune(){
+const transfers=new Map();
+function prune(revoked){
  const base=file('chunks');if(!fs.existsSync(base))return;
  for(const device of fs.readdirSync(base)){
   if(!/^[a-f0-9-]{36}$/.test(device))continue;
   const dir=join(base,device);if(!fs.lstatSync(dir).isDirectory())continue;
   for(const name of fs.readdirSync(dir))if(/^[a-f0-9]{64}$/.test(name)){
    const f=join(dir,name),s=fs.lstatSync(f);
-   if(s.isFile()&&s.mtimeMs<Date.now()-86400000)fs.unlinkSync(f);
+   if(s.isFile()&&(device===revoked||s.mtimeMs<Date.now()-86400000))fs.unlinkSync(f);
   }
  }
 }
@@ -297,24 +341,40 @@ async function route(q,b,reply,r){
   seen.set(device.id,Date.now());
   try{fs.writeFileSync(file('last-'+device.id),new Date().toISOString())}catch{}
  }
- const canReview=()=>devices.find(auth)?.review===true;
- if(q.url==='/unpair'){devices.remove(device.id);return reply(200,{removed:true})}
+ const canReview=()=>devices.byId(device.id)===device&&device.review===true;
+ if(q.url==='/unpair'){revokeDevice(device.id,true);return reply(200,{removed:true})}
  if(typeof b!=='object'||!b)return reply(400);
  const current=()=>devices.byId(device.id)===device;
+ const guard=()=>{if(!current())throw Error('Permission changed')};
+ if(['/chunk','/media','/files','/attachments','/review','/text'].includes(q.url)){
+  if(!transfers.has(device.id))transfers.set(device.id,new Set());
+  const set=transfers.get(device.id);set.add(r);
+  r.once('close',()=>{set.delete(r);if(!set.size)transfers.delete(device.id)});
+ }
  const guest=device.role!=='admin';
  const respond=reply;
  reply=(status,data)=>current()?respond(status,data):respond(403);
  if(q.url==='/access'){
   if(guest)return reply(403);
   const scope=access();
-  if(b.action==='save'){
-   const status=scope.update(b);
-   if(status===200)for(const {device:id} of b.changes){feeds.get(id)?.end();streams.get(id)?.end()}
-   return reply(status,{});
-  }
-  if(b.action==='remove'){
-   if(b.revision!==scope.summary().revision||devices.byId(b.device)?.role!=='guest')return reply(409);
-   devices.remove(b.device);feeds.get(b.device)?.end();streams.get(b.device)?.end();return reply(200,{removed:true});
+  if(['save','remove','preview'].includes(b.action)){
+   const remove=b.action==='remove'||b.action==='preview'&&b.remove===true;
+   if(b.revision!==scope.summary().revision||remove&&devices.byId(b.device)?.role!=='guest')return reply(409);
+   if(!remove&&!Array.isArray(b.changes))return reply(400);
+   const changes=remove?[{device:b.device}]:reductions(scope,b.changes);
+   const plan=await inspectLoss(changes,remove);
+   if(!current()||b.revision!==access().summary().revision)return reply(409);
+   if(b.action==='preview')return reply(200,plan.impact);
+   if((b.stop||b.confirm)&&b.confirm!==plan.impact.token)return reply(409);
+   if(remove)devices.remove(b.device);
+   else{
+    const status=scope.update(b);
+    if(status!==200)return reply(status);
+   }
+   const turns=plan.commit(b.stop===true);
+   for(const {device:id} of remove?changes:b.changes)disconnect(id);
+   const result=await interruptTurns(turns);
+   return reply(200,{removed:remove,...result,uncertain:plan.impact.uncertain});
   }
   if(b.action==='invite'){
    if(code)return reply(409);
@@ -479,10 +539,12 @@ async function route(q,b,reply,r){
   let result;
   try{
    result=await call({create:project.id,general,roots:project.rootPaths},null,{...prompt,lanReceiptKey:token},null,null,
-    ()=>delivery.dispatch(b.request,token));
+    ()=>{if(!current()||guest&&access().level(device,b.project)!==2)throw Error('Access changed');
+     delivery.dispatch(b.request,token)});
   }catch(error){delivery.abandon(b.request,token);throw error}
   if(!result.id||!result.turn)return reply(412);
   const data={id:result.id,turn:result.turn,model:prompt.model,effort:prompt.reasoningEffort};
+  handover.started(result.id,result.turn,device.id);
   senders.record(result.id,result.turn,device.id,prompt);
   record.prepare('UPDATE sent SET result=? WHERE id=?').run(JSON.stringify(data),b.request);
   return reply(200,data);
@@ -517,7 +579,8 @@ async function route(q,b,reply,r){
   sync.annotate(data);
   const paused=jobs.issues();
   for(const t of data.threads){
-   if(paused.has(t.id))t.queueIssue=paused.get(t.id);
+   if(!guest&&paused.has(t.id)){t.queueIssue=paused.get(t.id);t.held=jobs.action(t.id,{}).held}
+   if(!guest&&['running','approval','input','unknown'].includes(t.activity))t.takeover=handover.label(t);
    t.pin=!t.archived&&order.has(t.id);
    if(t.pin)t.threadPinOrder??=100000+order.get(t.id);
    else delete t.threadPinOrder;
@@ -614,7 +677,11 @@ async function route(q,b,reply,r){
  if(!test&&q.url==='/queue'){
   if(b.op==='add')settings(b);
   if(['add','edit'].includes(b.op)&&/【(?:技能|插件)·/.test(b.text))return reply(422);
-  const data=jobs.action(b.id,b,device.id,db('thread_history_1',d=>latest(d,b.id)));
+  if(!current())return reply(403);
+  if(guest&&!b.op)return reply(200,jobs.mine(b.id,device.id));
+  const data=jobs.action(b.id,b,device.id,db('thread_history_1',d=>latest(d,b.id)),guest?group(target).projectKey:b.op==='take'?groups(db,true)(target).projectKey:undefined);
+  if(data?.held&&!guest)for(const item of data.items)if(item.held)item.sender=item.sourceName||'已撤权设备';
+  if(guest&&data)return reply(200,jobs.mine(b.id,device.id));
   return reply(data?200:409,data||{})
  }
  if(!test&&(q.url==='/review'||q.url==='/media'&&b.projectPath!=null)){
@@ -693,7 +760,7 @@ async function route(q,b,reply,r){
   if(b.action==='stop'?cur.status!=='inProgress':b.action!=='rename'||typeof b.title!=='string'||!b.title.trim()||b.title.length>100)return reply(400);
   claimed.add(b.id);
   try{
-   const result=await call(b.id,b.turn,{control:b.action,title:b.title});
+   const result=await call(b.id,b.turn,{control:b.action,title:b.title},null,null,guard);
    return reply(result.ok?200:412)
   }finally{claimed.delete(b.id)}
  }
@@ -727,12 +794,12 @@ async function route(q,b,reply,r){
    const {q:pending,request}=await currentQuestion(b.id);
    const status=validate(pending,b);
    if(status!==200)return reply(status);
-   if(!devices.find(auth))return reply(401);
+   if(!current()||!admin(device.id))return reply(403);
    if(answers.done(pending.key))return reply(409);
    const fresh=db('thread_history_1',d=>latest(d,b.id));
    if(fresh.turn!==pending.turn||(!request&&db('thread_history_1',d=>question(d,{...fresh,id:b.id}))?.key!==pending.key))return reply(409);
    const after=lastUser(b.id);
-   const result=await call(b.id,pending.turn,{question:pending.kind,source:pending.source,rows:pending.questions,answers:b.answers,request});
+   const result=await call(b.id,pending.turn,{question:pending.kind,source:pending.source,rows:pending.questions,answers:b.answers,request},null,null,guard);
    if(!result.resolved)return reply(result.error==='stale'?409:412);
    answers.save(pending.key,device.id);
    if(result.turn&&result.sentText)senders.record(b.id,result.turn,device.id,{text:result.sentText},after);
@@ -744,7 +811,7 @@ async function route(q,b,reply,r){
   if(claimed.has(b.id))return reply(409);
   claimed.add(b.id);
   try{
-   const status=await resolveReview(call,b.id,b.turn,b.key,b.choice,canReview);
+   const status=await resolveReview((id,turn,prompt,review)=>call(id,turn,prompt,review,null,guard),b.id,b.turn,b.key,b.choice,canReview);
    return reply(status,{resolved:status===200});
   }finally{claimed.delete(b.id)}
  }
@@ -768,7 +835,7 @@ async function route(q,b,reply,r){
   page.model=target.model||"";page.effort=target.reasoning_effort||"";
   const handoff=sync.exchange(b.id,{});
   page.syncWarning=mirror.warning(b.id);
-  const qstate=jobs.action(b.id,{});page.handoff=handoff.rev;page.queued=qstate.items.length;page.paused=qstate.paused;
+  const qstate=guest?jobs.mine(b.id,device.id):jobs.action(b.id,{});page.handoff=handoff.rev;page.queued=qstate.items.length;page.paused=qstate.paused;
   page.step=db('thread_history_1',d=>d.prepare("SELECT item_type AS type,created_at_ms AS time FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type IN ('commandExecution','fileChange','plan','collabAgentToolCall','mcpToolCall','webSearch') ORDER BY rollout_ordinal DESC LIMIT 1").get(b.id,page.turn));
   const live=page.archived||identity?.compatible===false?null:await liveState(available.map(t=>t.id));
   page.activity=activity({...page,id:b.id},live);
@@ -787,7 +854,7 @@ async function route(q,b,reply,r){
    page.reviews=(result.pending||[]).map(describe);
    if(page.reviews.length)page.activity='approval';
   }
-  if(page.activity==='input'&&page.live&&identity?.features.includes('answer')){
+  if(!guest&&page.activity==='input'&&page.live&&identity?.features.includes('answer')){
    const {q:pending}=await currentQuestion(b.id);
    if(pending&&pending.turn===page.turn&&!answers.done(pending.key)){
     page.form={key:pending.key,turn:pending.turn,questions:pending.questions};
@@ -904,12 +971,42 @@ server.listen(port,addr,()=>{
  if(managed){
   clearCode();
   const control=createInterface({input:process.stdin,terminal:false});
-  control.on('line',line=>{
+  control.on('line',async line=>{
    if(line==='stop')return control.close();
    const [action,id]=line.split(' ');
    if(action==='rename'){
     try{devices.rename(id,Buffer.from(line.split(' ')[2]||'','base64').toString('utf8'),true)}
     catch{console.error('Device rename failed')}
+   }
+   if(action==='impact'||action==='apply'){
+    const [,,mode,rev,levels,ticket,token,option]=line.split(' ');
+    if(!/^[a-f0-9]{32}$/.test(ticket)||!['grant','disable','remove'].includes(mode))return;
+    const dest=file('access-'+ticket);
+    const respond=value=>{
+     fs.writeFileSync(dest+'.tmp',value);fs.renameSync(dest+'.tmp',dest);
+     setTimeout(()=>{try{fs.rmSync(dest,{force:true})}catch{}},30000).unref();
+    };
+    try{
+     const scope=access(),data=scope.summary(),d=devices.byId(id);
+     const all=mode!=='grant';
+     if(!d||!all&&(rev!==data.revision||d.role!=='guest'||levels.length!==data.projects.length))return respond('409');
+     const edits=all?[{device:id}]:data.projects.map((p,i)=>({device:id,project:p.id,level:Number(levels[i])}));
+     const plan=await inspectLoss(all?edits:reductions(scope,edits),all);
+     if(data.revision!==access().summary().revision)return respond('409');
+     const info=plan.impact;
+     const key=hash(JSON.stringify([info.token,mode,data.revision,levels]));
+     if(action==='impact')return respond([key,info.running,info.queued,info.approval,info.input,+info.uncertain].join(' '));
+     if(token!==key)return respond('409');
+     if(mode==='remove')devices.remove(id);
+     else if(mode==='disable')devices.role(id,false);
+     else if(scope.update({revision:rev,changes:edits})!==200)return respond('409');
+     const turns=plan.commit(option==='stop');
+     disconnect(id);
+     if(all)try{prune(id)}catch{console.error('Upload cleanup failed')}
+     const result=await interruptTurns(turns);
+     respond(result.unconfirmed||info.uncertain?'202':'200');
+    }catch{try{respond('409')}catch{console.error('Access acknowledgement failed')}}
+    return;
    }
    if(action==='catalog'||action==='grant'){
     const [, ,rev,levels,ack]=line.split(' '),ticket=action==='catalog'?rev:ack;
@@ -918,15 +1015,18 @@ server.listen(port,addr,()=>{
      const scope=access(),data=scope.summary(),d=devices.byId(id);
      const value=action==='catalog'?[data.revision,...data.projects.map(p=>p.name.replace(/[\t\r\n]/g,' ')+'\t'+scope.level(d,p.id))].join('\n'):
       String(scope.update({revision:rev,changes:data.projects.map((p,i)=>({device:id,project:p.id,level:Number(levels[i])}))}));
-     if(action==='grant'&&value==='200'){feeds.get(id)?.end();streams.get(id)?.end()}
+     if(action==='grant'&&value==='200'){
+      const losses=data.projects.flatMap((p,i)=>scope.level(d,p.id)>Number(levels[i])?[{device:id,project:p.id}]:[]);
+      handover.plan(losses,[]).commit();disconnect(id);
+     }
      const dest=file('access-'+ticket);
      fs.writeFileSync(dest+'.tmp',value);fs.renameSync(dest+'.tmp',dest);
      setTimeout(()=>{try{fs.rmSync(dest,{force:true})}catch{}},15000).unref();
     }catch{console.error('Project access unavailable')}
    }
    if(['enable','disable','remove'].includes(action)){feeds.get(id)?.end();streams.get(id)?.end()}
-   if(action==='remove')devices.remove(id);
-   if(action==='enable'||action==='disable')devices.role(id,action==='enable');
+   if(action==='remove'||action==='disable')revokeDevice(id,action==='remove');
+   if(action==='enable')devices.role(id,true);
    if(action==='cancel')clearCode();
    if(line==='pair'||line==='review'){
     try{pair(line==='review')}catch{clearCode();console.log('QR failed')}

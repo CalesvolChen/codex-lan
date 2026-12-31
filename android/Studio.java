@@ -210,17 +210,45 @@ final class Studio {
   final String request=UUID.randomUUID().toString();
   Composer composer=a.composer;composer.queueing=true;composer.state();
   Runnable done=()->{composer.queueing=false;composer.state();};
-  w.api("/queue",obj("id",id),d->w.api("/queue",obj("id",id,"turn",turn,"op","add","request",request,"revision",d.optInt("revision"),"text",s,"model",w.get("model"+id),"fast","1".equals(w.get("fast"+id)),"effort",w.get("effort"+id)),r->{
+  w.api("/queue",obj("id",id,"mine",a.restricted),d->w.api("/queue",obj("id",id,"turn",turn,"op","add","request",request,"revision",d.optInt("revision"),"text",s,"model",w.get("model"+id),"fast","1".equals(w.get("fast"+id)),"effort",w.get("effort"+id)),r->{
    done.run();if(queue!=null&&queue.live())jobs(queue,r);if(draft.equals(a.editor.getText().toString())){a.editor.setText("");quote("");a.save();}ack("电脑已接收 · 排队 "+r.optJSONArray("items").length()+" 项");a.refresh();
   },done),done);
  }
  void jobs(){
   ContentPane pane=new ContentPane(a,"电脑队列");
-  w.api("/queue",obj("id",a.thread),r->jobs(pane,r),pane::failed);
+  w.api("/queue",obj("id",a.thread,"mine",a.restricted),r->jobs(pane,r),pane::failed);
  }
  void jobs(ContentPane pane,JSONObject data){
   if(!pane.live())return;
   JSONArray arr=data.optJSONArray("items");boolean paused=data.optBoolean("paused");
+  if(a.restricted||data.optBoolean("held")){
+   ArrayList<String> labels=new ArrayList<>();
+   ArrayList<JSONObject> items=new ArrayList<>();
+   for(int i=0;i<arr.length();i++){
+    JSONObject item=arr.optJSONObject(i);
+    if(!a.restricted&&!item.optBoolean("held"))continue;
+    items.add(item);
+    labels.add((a.restricted?"本机排队消息":item.optString("sender","已撤权设备")+" · 等待接管")+"\n"+item.optString("text"));
+   }
+   if(items.isEmpty())labels.add("暂无本机排队消息");
+   pane.rows(a.restricted?"我的排队消息":"等待接管 · "+items.size()+" 条",labels.toArray(new String[0]),false,i->{
+    if(a.restricted||i>=items.size())return;
+    JSONObject item=items.get(i);
+    pane.options(i,new String[]{"接管并继续","取消这条消息"},j->{
+     if(j<0||j>1)return;
+     Panel verify=new Panel(a,j==0?"接管这条消息？":"取消这条消息？");
+     LinearLayout details=a.box(true);
+     a.add(details,a.txt(item.optString("text"),15,a.INK,false),-1,-2);a.gap(details,14);
+     a.add(details,a.txt(j==0?"以管理员身份继续。全部接管后队列将恢复，空闲时会自动发送。":"其他消息仍保留。",14,a.GREY,false),-1,-2);
+     a.add(details,a.button(j==0?"接管并继续":"确认取消消息",0,j==0?a.BLUE:a.ui.danger,()->{
+      verify.dismiss();if(pane.live())job(pane,data,j==0?"take":"drop",item.optString("key"),0,"");
+     }),-1,48);
+     a.add(details,a.button("返回",0,a.GREY,verify::dismiss),-1,48);
+     verify.showBody(details,true);
+    });
+   });
+   return;
+  }
   ArrayList<String> names=new ArrayList<>();names.add(paused?"核对记录并恢复队列":"暂停队列");names.add("将输入框文字加入队列");names.add("本机草稿箱");
   for(int i=0;i<arr.length();i++)names.add("排队消息 "+(i+1)+"\n"+arr.optJSONObject(i).optString("text"));
   pane.rows("电脑队列 · "+arr.length()+" 项  "+(arr.length()>1?"长按拖动排序 ":"")+data.optString("reason"),names.toArray(new String[0]),false,i->{

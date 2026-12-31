@@ -43,7 +43,7 @@ final class ProjectAccess extends CenterPanel {
   if(apply==null)return;
   boolean changed=dirty();
   apply.setEnabled(changed&&!saving);apply.setAlpha(changed&&!saving?1f:.45f);
-  apply.setText(saving?"正在保存…":changed?"保存权限":"权限未变化");
+  apply.setText(saving?"正在处理…":changed?"保存权限":"权限未变化");
   boolean any=false;
   for(int i=0;i<count();i++)if(levels[i]!=0)any=true;
   clear.setVisibility(any?View.VISIBLE:View.GONE);
@@ -155,12 +155,53 @@ final class ProjectAccess extends CenterPanel {
   for(int j=0;j<count();j++)if(levels[j]!=level(j))changes.put(obj("project",project(page==0?selected:j),
    "device",devices.optJSONObject(page==0?j:selected).optString("id"),"level",levels[j]));
   if(changes.length()==0){a.toast("权限未变化");return;}
-  submit("save","",changes);
+  boolean reducing=false;
+  for(int j=0;j<count();j++)if(levels[j]<level(j))reducing=true;
+  if(reducing)submit("save","",changes);else applyChanges("save","",changes,"",false);
  }
  void submit(String action,String id,JSONArray changes){
   if(saving||!isShowing())return;saving=true;refreshActions();
-  w.api("/access",obj("action",action,"device",id,"revision",data.optString("revision"),"changes",changes),r->{
-   dismiss();a.toast(changes==null?"已移除设备":"权限已保存");a.etag=a.sideTag="";a.refresh();
+  w.api("/access",obj("action","preview","remove",changes==null,"device",id,"revision",data.optString("revision"),"changes",changes),r->{
+   saving=false;refreshActions();
+   if(!isShowing())return;
+   String token=r.optString("token");
+   if(token.isEmpty()){a.toast("请先更新电脑服务，或在托盘撤权");return;}
+   int queued=r.optInt("queued"),running=r.optInt("running"),input=r.optInt("input"),approval=r.optInt("approval");
+   boolean uncertain=r.optBoolean("uncertain");
+   if(queued+running+input+approval==0&&!uncertain){applyChanges(action,id,changes,token,false);return;}
+   Panel panel=new Panel(a,changes==null?"移除设备并交接任务":"调整权限并交接任务");
+   LinearLayout body=a.box(true);
+   String target=label(page==1,selected);
+   if(page==0&&changes!=null){
+    java.util.ArrayList<String> losing=new java.util.ArrayList<>();
+    for(int j=0;j<count();j++)if(levels[j]<level(j))losing.add(label(true,j));
+    target+=" · "+String.join("、",losing);
+   }
+   note(body,target);
+   if(running>0)note(body,"执行中 "+running+" 个");
+   if(queued>0)note(body,"排队消息 "+queued+" 条");
+   if(approval+input>0)note(body,"待审批 "+approval+" 个 · 待回答 "+input+" 个");
+   if(uncertain)note(body,"部分任务状态或送达结果未确认，请核对电脑端。");
+   note(body,"默认保留执行中的任务，暂停相关排队消息。管理员可在「任务」中接管。");
+   a.add(body,a.button(changes==null?"移除并保留任务":"仅调整权限",INK,WHITE,()->{
+    panel.dismiss();applyChanges(action,id,changes,token,false);
+   }),-1,48);
+   note(body,"停止会取消受影响的未发送消息，尝试中断对应轮次，不回滚代码。");
+   a.add(body,a.button(changes==null?"移除并尝试停止任务":"调整权限并尝试停止任务",0,a.ui.danger,()->{
+    panel.dismiss();applyChanges(action,id,changes,token,true);
+   }),-1,48);
+   a.add(body,a.button("取消",0,GREY,panel::dismiss),-1,48);
+   panel.showBody(body,true);
+  },()->{saving=false;refreshActions();});
+ }
+ void applyChanges(String action,String id,JSONArray changes,String token,boolean stop){
+  if(saving||!isShowing())return;saving=true;refreshActions();
+  w.api("/access",obj("action",action,"device",id,"revision",data.optString("revision"),"changes",changes,"confirm",token,"stop",stop),r->{
+   dismiss();
+   String result=changes==null?"已移除设备":"权限已保存";
+   if(r.optInt("unconfirmed")>0||r.optBoolean("uncertain"))result+=" · 部分任务请在电脑核对";
+   else if(stop)result+=" · 已处理队列，已请求停止 "+r.optInt("requested")+" 个任务";
+   a.toast(result);a.etag=a.sideTag="";a.refresh();
    if(a.sidebar!=null)a.sidebar.refreshOnOpen();
   },()->{saving=false;refreshActions();});
  }

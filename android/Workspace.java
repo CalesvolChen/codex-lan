@@ -288,6 +288,7 @@ final class Workspace {
   });
  }
  void stop(){
+  if(a.restricted){a.toast("仅管理员可停止任务");return;}
   String id=a.thread,turn=a.turn;
   new Prompt(a).setTitle("")
    .setPositiveButton("停止当前轮次",(d,i)->api("/control",obj("id",id,"turn",turn,"action","stop"),r->a.refresh()))

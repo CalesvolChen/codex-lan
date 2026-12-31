@@ -37,7 +37,7 @@ final class Handoff {
  boolean composing(){return android.view.inputmethod.BaseInputConnection.getComposingSpanStart(a.editor.getText())>=0;}
  int busy=-1;
  final Runnable saveLater=()->persist(true);
- boolean enabled(){return a.prefs.getBoolean("draftSync",false)&&!a.thread.startsWith("new:");}
+ boolean enabled(){return !a.restricted&&a.prefs.getBoolean("draftSync",false)&&!a.thread.startsWith("new:");}
  boolean ready(){return a.editor!=null&&!a.thread.isEmpty()&&!a.ws.locked&&(a.questions==null||a.questions.draft==null);}
  void changed(){
   if(applying||!ready())return;

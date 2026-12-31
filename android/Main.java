@@ -525,7 +525,7 @@ public class Main extends Activity {
       if(readPosition)timeline.reading.restore(data.optJSONObject("reading"));
       if(before==0)handoff.check(expectedRev);
       boolean live="running".equals(activity);
-      String hint="approval".equals(activity)?"待审批 · 请查看请求":"input".equals(activity)?(questions.form!=null?"待回复 · 请回答问题":"待回复 · 请在电脑查看"):live?"执行中 · "+(ws.followUp()==Workspace.FollowUp.QUEUE?"新消息将排队":ws.followUp()==Workspace.FollowUp.ASK?"发送前询问":"可追加指令"):!liveKnown?"实时状态暂不可用":turn.isEmpty()?"尚无可用轮次":"已连接";
+      String hint=restricted&&("input".equals(activity)||"approval".equals(activity))?"等待管理员处理":"approval".equals(activity)?"待审批 · 请查看请求":"input".equals(activity)?(questions.form!=null?"待回复 · 请回答问题":"待回复 · 请在电脑查看"):live?"执行中 · "+(ws.followUp()==Workspace.FollowUp.QUEUE?"新消息将排队":ws.followUp()==Workspace.FollowUp.ASK?"发送前询问":"可追加指令"):!liveKnown?"实时状态暂不可用":turn.isEmpty()?"尚无可用轮次":"已连接";
       if(!sending){
        boolean idle=liveKnown&&"idle".equals(activity)&&!turn.isEmpty();
        status.setOnClickListener(null);status.setClickable(false);
@@ -541,10 +541,10 @@ public class Main extends Activity {
     if("HTTP403".equals(e.getMessage())||"HTTP401".equals(e.getMessage())){
      accessState(Workspace.obj("admin",false));list=new JSONArray();projectRows=null;hasSnapshot=false;signature=sideTag=etag="";
      if(!id.isEmpty()){
-      save();prefs.edit().remove("tablet.last").apply();
+      boolean hasDraft=editor!=null&&editor.length()>0;save();prefs.edit().remove("tablet.last").apply();
       if(tablet.split()){projectName="";chat(Workspace.obj("id","new:","title","新会话"));}
       else home();
-      toast("会话访问权限已变更");return;
+      toast("HTTP401".equals(e.getMessage())?"配对已失效":"管理员已取消访问权限"+(hasDraft?"，草稿保留在本机":""));return;
      }
      renderList();
     }

@@ -6,21 +6,47 @@ export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Dat
  const store=db.prepare('INSERT OR REPLACE INTO queues VALUES(?,?)');
  const load=id=>JSON.parse(read.get(id)?.doc||'null')||{revision:0,items:[],paused:false,reason:''};
  const save=(id,d)=>{d.revision++;store.run(id,JSON.stringify(d));return expose(d)};
- const expose=d=>({...d,items:d.items.map(({owner,...rest})=>rest)});
+ const expose=d=>({...d,held:held(d),items:d.items.map(({owner,...rest})=>rest)});
+ const held=d=>d.items.some(i=>i.held);
+ const lock=d=>{d.paused=true;d.reason='等待管理员接管 · 设备权限已撤销'};
+ function affected(match,cancel=false,commit=false,names=new Map()){
+  const found=[];
+  for(const {thread,doc} of db.prepare('SELECT thread,doc FROM queues').all()){
+   let d;try{d=JSON.parse(doc);if(!Array.isArray(d.items))continue}catch{continue}
+   d.items=d.items.filter((item,index)=>{
+    if(item.held||!match(item.owner,thread,item.project))return true;
+    found.push({thread,key:item.key,owner:item.owner,busy:!!d.busy&&index===0});
+    if(cancel&&!(d.busy&&index===0))return false;
+    item.held=true;item.sourceName=names.get(item.owner);
+    return true;
+   });
+   if(commit&&found.at(-1)?.thread===thread){
+    if(held(d))lock(d);
+    else if(!d.items.length){d.paused=false;d.reason=''}
+    save(thread,d);
+   }
+  }
+  return found;
+ }
  const pause=(id,d,reason)=>{d.paused=true;d.reason=reason;return save(id,d)};
- function action(id,b,owner,cur){
+ function action(id,b,owner,cur,project){
   const d=load(id),op=b.op;
   if(!op)return expose(d);
+  if(held(d)&&!['take','drop'].includes(op))return null;
   if(d.busy||claimed.has(id)||d.revision!==b.revision)return null;
   let i=d.items.findIndex(x=>x.key===b.key);
+  if(op==='take'&&i>=0&&d.items[i].project&&d.items[i].project!==project)return null;
   if(op==='add'||op==='edit'){
    if(typeof b.text!=='string'||!b.text.trim()||b.text.length>32000)return null;
    if(op==='add'){
     if(!cur.turn||cur.turn!==b.turn||d.items.length>=30||!/^[-a-f0-9]{36}$/.test(b.request))return null;
     if(!db.prepare('INSERT OR IGNORE INTO queuedKeys VALUES(?)').run(b.request).changes)return null;
     if(!d.items.length){d.anchor=b.turn;d.paused=false;d.reason=''}
-    d.items.push({key:randomUUID(),owner,text:b.text,model:b.model||'',fast:b.fast===true,effort:b.effort||'',at:Date.now()});
+    d.items.push({key:randomUUID(),owner,project,text:b.text,model:b.model||'',fast:b.fast===true,effort:b.effort||'',at:Date.now()});
    }else if(i>=0){d.items[i].text=b.text;d.items[i].owner=owner}else return null;
+  }else if(op==='take'&&i>=0&&d.items[i].held&&cur.turn&&cur.turn===b.turn){
+   const item=d.items[i];delete item.held;delete item.project;item.owner=owner;
+   if(!held(d)){d.anchor=cur.turn;d.paused=false;d.reason='';d.recovered=true}
   }else if(op==='pause')return pause(id,d,'手动暂停');
   else if(op==='resume'){
    if(!cur.turn||b.turn!==cur.turn)return null;
@@ -28,14 +54,16 @@ export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Dat
   }else if(i>=0&&op==='drop')d.items.splice(i,1);
   else if(i>=0&&op==='move'&&Number.isInteger(b.index)&&b.index>=0&&b.index<d.items.length)d.items.splice(b.index,0,...d.items.splice(i,1));
   else return null;
+  if(op==='drop'&&!held(d)&&d.paused&&d.items.length)d.reason='请核对剩余队列后恢复';
   if(!d.items.length){d.paused=false;d.reason='';d.recovered=false}
   return save(id,d);
  }
  async function run(id){
   if(claimed.has(id))return;
   let d=load(id);
-  if(d.paused||!d.items.length)return;
-  if(d.busy){d.busy=false;return pause(id,d,'电脑服务重启，先核对是否已送达')}
+  if(d.busy&&!claimed.has(id)){d.busy=false;return pause(id,d,'电脑服务重启，先核对是否已送达')}
+  if(d.paused||held(d)||!d.items.length)return;
+
   const head=d.items[0];
   const last=failures.get(id);
   if(last?.revision===d.revision&&last.next>now())return;
@@ -59,15 +87,18 @@ export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Dat
   if(['approval','input'].includes(s.activity))return pause(id,d,'等待审批或回复');
   if(s.status==='inProgress'||s.activity!=='idle')return;
   if(s.status!=='completed'&&!(d.recovered&&['interrupted','failed'].includes(s.status)))return pause(id,d,'上一轮未成功完成');
-  if(!authorized(head.owner))return pause(id,d,'发送设备已移除');
+  if(!authorized(head.owner,id,head.project))return pause(id,d,'发送设备已移除');
   claimed.add(id);
   try{
    d.busy=true;save(id,d);
    const sent=await deliver(id,d.anchor,head);
    if(!sent?.turn||typeof sent.turn!=='string'||sent.turn===d.anchor)throw Error('uncertain');
-   d.items.shift();d.anchor=sent.turn;d.last={at:Date.now(),turn:sent.turn,key:head.key};d.busy=false;d.recovered=false;
+   d=load(id); // Revocation may have held or removed later items during delivery.
+   d.items.shift();
+   if(!d.items.length){d.paused=false;d.reason=''}
+   d.anchor=sent.turn;d.last={at:Date.now(),turn:sent.turn,key:head.key};d.busy=false;d.recovered=false;
    save(id,d);
-  }catch{d.busy=false;pause(id,d,'送达未确认，请核对记录后再继续')}
+  }catch{d=load(id);d.busy=false;pause(id,d,'送达未确认，请核对记录后再继续')}
   finally{claimed.delete(id)}
  }
  async function tick(){
@@ -86,5 +117,9 @@ export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Dat
   }
   return result;
  }
- return {action,tick,issues};
+ db.exec("UPDATE queues SET doc=json_set(doc,'$.busy',0,'$.paused',1,'$.reason','电脑服务重启，先核对是否已送达') WHERE json_valid(doc) AND json_extract(doc,'$.busy')=1");
+ return {action,tick,issues,affected,
+  mine(id,owner){const d=load(id);return {revision:d.revision,paused:d.paused,items:d.items.filter(i=>i.owner===owner&&!i.held).map(({text,key})=>({text,key}))}},
+  valid(id,key){return load(id).items.some(i=>i.key===key&&!i.held)}
+ };
 }

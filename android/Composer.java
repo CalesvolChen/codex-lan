@@ -146,7 +146,7 @@ final class Composer {
   if(voice!=null)voice.refreshMode();
   boolean running="running".equals(a.activity);
   boolean pending="input".equals(a.activity)||"approval".equals(a.activity);
-  boolean stop=running&&a.editor.length()==0&&files.isEmpty();
+  boolean stop=!a.restricted&&running&&a.editor.length()==0&&files.isEmpty();
   boolean predicted=phonePrediction();
   boolean enabled=!queueing&&!a.mobile.readonly&&!a.sending&&(stop||pending||predicted||!a.editor.getText().toString().trim().isEmpty()||!files.isEmpty());
   if(answering)enabled=!a.questions.offline&&!a.questions.posting&&!a.mobile.readonly&&!a.editor.getText().toString().trim().isEmpty();

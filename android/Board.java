@@ -98,7 +98,9 @@ final class Board {
    });
   }
   if((running||attention)&&t.optInt("queued")>0)body.addView(a.txt("排队 "+t.optInt("queued")+" 条",12,GREY,false));
-  if(t.has("queueIssue"))body.addView(a.txt(t.optString("queueIssue"),12,a.AMBER,false));
+  if(t.has("takeover"))body.addView(a.txt("权限调整前由 "+t.optString("takeover")+" 发起",12,a.AMBER,false));
+  if(t.optBoolean("held"))a.add(body,a.button("处理待接管消息",0,a.BLUE,()->{open(t);a.studio.jobs();}),-1,44);
+  else if(t.has("queueIssue"))body.addView(a.txt(t.optString("queueIssue"),12,a.AMBER,false));
   Runnable actions=()->{
    boolean mute=a.prefs.getBoolean("mute:"+t.optString("projectKey"),false);
    Studio.Menu menu=a.ws.section(name);

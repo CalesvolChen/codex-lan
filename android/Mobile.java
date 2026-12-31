@@ -211,6 +211,9 @@ final class Mobile {
    JSONObject row=w.row(a.thread);
    if(row.optBoolean("archived")!=archived)row.put("archived",archived).put("folder",archived?"archive":"");
   }catch(JSONException ignored){}
+  if(!viewOnly&&r.optBoolean("viewOnly")){
+   a.save();a.studio.close();if(a.editor!=null&&a.editor.length()>0)a.toast("项目权限为仅查看，草稿保留在本机");else a.toast("项目权限为仅查看");
+  }
   viewOnly=r.optBoolean("viewOnly");readonly=r.optBoolean("readonly");
   if(newChat!=null)newChat.setVisibility(viewOnly?View.GONE:View.VISIBLE);
   if(viewOnly){
