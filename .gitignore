@@ -34,3 +34,4 @@ Thumbs.db
 /iroh/target/
 /relay/target/
 /.codex/config.toml
+/.serena/

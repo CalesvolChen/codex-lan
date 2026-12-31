@@ -2,12 +2,12 @@
 
 ===/<repository>/===
 .gitattributes[FC4T]: F:约定脚本、渲染资源与认知资产的检出行尾 | R:code:.gitignore | A:- | S:两个前端库禁止文本转换
-.gitignore[FS5T]: F:排除设备验收、本机配置、签名和编译输出 | R:code:build.ps1 | A:- | S:-
-AGENTS.md[SG7S]: F:规定安装、协作占用、认知维护和验收后发布流程 | R:code:README.md | A:- | S:仅安装或检查不触发自动发布
+.gitignore[FS5T]: F:排除设备验收、本机签名、编译输出与开发工具私有状态 | R:code:tools/agent/setup.ps1,code:build.ps1 | A:- | S:-
+AGENTS.md[SG7S]: F:规定安装、开发工具使用、协作占用、认知维护和验收后发布流程 | R:code:README.md,code:tools/agent/kit.py | A:- | S:仅安装或检查不触发自动发布，摘要不能替代提交前完整审查
 Install-LAN.ps1[OV6T]: F:检查桌面运行依赖并注册托盘登录启动 | R:code:desktop/Tray.cs | A:VerifyOnly,Rollback | S:仅验证时在注册前返回
 Install.cmd[EV4T]: F:转发参数到安装脚本并在失败时暂停 | R:code:Install-LAN.ps1 | A:- | S:-
 LICENSE[SG4T]: F:授予项目代码的 MIT 使用许可并声明免责 | R:code:README.md | A:- | S:-
-README.md[SG6L]: F:介绍双端功能、连接条件、构建部署与交接实验 | R:code:AGENTS.md,code:使用说明.md | A:- | S:第三方组件各自保留许可
+README.md[SG6L]: F:介绍双端连接、构建部署、权限交接与开发工具使用 | R:code:AGENTS.md,code:使用说明.md,code:tools/agent/setup.ps1 | A:- | S:开发辅助依赖与客户端安装分离
 Start-LAN.ps1[OV5T]: F:启动托盘或执行隔离生命周期检查 | R:code:desktop/Tray.cs | A:SandboxCheck | S:-
 build-iroh.ps1[OV5T]: F:按锁定依赖编译安卓原生库与电脑隧道进程 | R:code:iroh/Cargo.toml,code:build.ps1 | A:Offline | S:安卓目标为 arm64
 build-tray.ps1[OV5T]: F:编译托盘和设备窗体为桌面程序 | R:code:desktop/Tray.cs,code:desktop/DeviceWindow.cs | A:Output | S:-
@@ -18,13 +18,13 @@ build.ps1[OV8T]: F:编译安卓资源、打包可选隧道组件并签名应用 
 ===/<repository>/android/===
 ActionSheet.java[AU6S]: F:定位操作菜单并处理嵌套面板和触摸 | R:code:android/Studio.java | A:open,present | S:嵌套时保持上层菜单
 Album.java[AU6M]: F:按会话分页浏览媒体并处理多选保存及消息定位 | R:code:android/Media.java,code:android/ContentPane.java | A:locate,load | S:图片和影片写入不同媒体目录
-AndroidManifest.xml[FC7T]: F:声明移动端包、系统权限和组件入口 | R:code:android/Main.java,code:build.ps1 | A:lan.codex.mobile | S:-
+AndroidManifest.xml[FC7T]: F:声明移动端发布版本、系统权限和组件入口 | R:code:android/Main.java,code:build.ps1 | A:lan.codex.mobile | S:版本字段同时用于桌面发布检查
 AnswerState.java[DM6T]: F:裁决问题刷新时保留、恢复或退出回答状态 | R:code:android/Studio.java | A:refresh,restore | S:断线不能把回答变为普通消息
 ApprovalPanel.java[AI7S]: F:展示待审操作并提交绑定轮次和请求的决定 | R:code:desktop/server.mjs | A:update,submit | S:提交携带原请求键与轮次
 AttachMenu.java[AU4T]: F:在锚点展开附件选择入口 | R:code:android/Composer.java | A:show | S:-
 Batch.java[AU5S]: F:筛选任务并执行批量操作 | R:code:android/ContentPane.java | A:choose,execute | S:-
 Bench.java[TQ3T]: F:在消息时间线分批注入测试负载 | R:code:android/Timeline.java | A:run | S:-
-Board.java[AU6S]: F:按状态分组渲染任务行及离线提示 | R:code:android/Main.java | A:render | S:离线时显示上次任务
+Board.java[AU6S]: F:按状态分组渲染任务、离线提示和待接管入口 | R:code:android/Main.java,code:android/Studio.java | A:render | S:待接管操作优先于普通队列错误提示
 CenterPanel.java[AU5T]: F:管理分类面板、返回键及关闭后的窗口状态 | R:code:android/Studio.java | A:render,onKeyDown | S:-
 Changes.java[DM5T]: F:计算耗时、任务状态转换和提醒条件 | R:code:android/CompletionBanner.java | A:elapsed,state,reminder,event | S:起止时间兼容秒与毫秒
 ChatHeight.java[AU6S]: F:跟随输入法动画调整整个聊天视口和命中范围 | R:code:android/Main.java | A:install,keyboardVisible | S:列表和控件共用一次布局
@@ -32,7 +32,7 @@ Clip.java[IP5S]: F:识别可内嵌的视频并在接近视口时加载缓存预�
 ClipPlayer.java[AU5M]: F:控制视频弹窗播放、拖动定位及时间刷新 | R:code:android/Clip.java | A:open,position | S:-
 CommandGroup.java[AU5S]: F:折叠单条消息的命令组并按需加载执行详情 | R:code:android/Timeline.java | A:setExpanded,markFailures | S:首次展开才发起加载
 CompletionBanner.java[AM6S]: F:轮询任务完成事件并排队展示可关闭的前台横幅 | R:code:android/Changes.java | A:offer,poll,stop | S:锁定或窗口失焦时限制展示
-Composer.java[AU7M]: F:组合编辑器、语音入口、附件及输入预测 | R:code:android/Dictation.java,code:android/AttachMenu.java | A:discard,voiceStatus | S:语音直发由键盘语音偏好决定
+Composer.java[AU7M]: F:组合消息编辑、语音、附件、预测与停止操作 | R:code:android/Dictation.java,code:android/AttachMenu.java | A:discard,voiceStatus | S:停止入口要求非受限设备、运行中且无编辑内容和附件
 ConnectionPanel.java[AU6S]: F:组织连接设备设置与配对页面的宽窄屏导航 | R:code:android/Workspace.java | A:open,render | S:窄屏非配对子页返回首页
 ContentPane.java[AU6S]: F:复用菜单窗口展示可浏览内容和加载失败状态 | R:code:android/Studio.java,code:android/Album.java | A:live,failed,metadata | S:异步回调须校验面板仍有效
 Continuity.java[AM7S]: F:展示长会话用量提示并预览交接草稿 | R:code:desktop/continuity.mjs | A:update,preview | S:预览请求显式传入 preview 标志
@@ -48,7 +48,7 @@ FileBrowser.java[AU5T]: F:分页浏览或搜索项目目录并打开文件 | R:c
 FileDesk.java[AU5T]: F:展示文档差异并接收分享内容 | R:code:android/Main.java | A:document,incoming,applyShare | S:-
 FileFilter.java[DU4T]: F:按扩展名分类和筛选文件 | R:code:android/Album.java | A:kind,matches | S:-
 FormulaText.java[DU4T]: F:解析行内公式边界并保存占位内容 | R:code:android/Markdown.java | A:parse,get | S:-
-Handoff.java[AD7S]: F:同步跨端编辑草稿和修订状态并处理归档 | R:code:android/Workspace.java,code:desktop/server.mjs | A:changed,persist,archive | S:修订提示独立于历史刷新立即消费
+Handoff.java[AD7S]: F:管理跨端草稿同步、修订状态和归档 | R:code:android/Workspace.java,code:desktop/server.mjs | A:changed,persist,archive | S:受限设备和未创建的会话禁用草稿同步
 HandoffText.java[DM4T]: F:将截断的交接片段转为可读纯文本 | R:code:android/Handoff.java | A:plain | S:-
 Handover.java[RN7T]: F:在网络切换时等待可用路由并限制重试 | R:code:android/LanRoutes.java,code:android/Link.java | A:read,awaitRoute | S:发送与创建只允许派发前等待，禁止重放可能已接受的写操作
 HomePager.java[AU5S]: F:管理首页列表翻页手势与动画 | R:code:android/Library.java | A:select,settle | S:浮动新建按钮不跟随列表移动
@@ -58,7 +58,7 @@ LanRoutes.java[RN7S]: F:监听网络代次并为失败连接提供无线网络�
 Library.java[AU7L]: F:组装项目与会话首页并处理搜索输入及列表交互 | R:code:android/HomePager.java,code:android/Workspace.java | A:attach,detach | S:-
 Link.java[IN9S]: F:发现电脑、校验证书指纹并选择直连或远程传输 | R:code:android/LanRoutes.java,code:android/Iroh.java,code:desktop/server.mjs | A:post,discover | S:选路阶段不发送请求体，建立隧道时复查网络代次与 VPN 状态
 LocalFiles.java[IS6T]: F:通过内容提供器向外部应用开放本地临时文件 | R:code:android/AndroidManifest.xml | A:make,getType | S:文件名限定为标识符和短扩展名
-Main.java[EU9L]: F:管理移动端活动生命周期、界面装配和结果分发 | R:code:android/Workspace.java,code:android/Media.java,code:android/Mobile.java | A:onActivityResult | S:媒体请求码由媒体模块接管
+Main.java[EU9L]: F:管理移动端生命周期、界面装配和会话操作提示 | R:code:android/Workspace.java,code:android/Media.java,code:android/Mobile.java | A:onActivityResult | S:受限端等待审批和问题回答时提示管理员处理
 Markdown.java[AU6M]: F:缓存语法树并分块增量渲染富文本 | R:code:android/FormulaText.java,code:android/Figures.java | A:render,incremental,warm | S:-
 Media.java[AU6M]: F:处理编辑器输入连接、媒体选择和附件预览 | R:code:android/Main.java,code:android/PhotoViewer.java | A:result,fetch,decode | S:-
 MenuWindow.java[AU6M]: F:在单个模态窗口管理菜单页面栈和转场 | R:code:android/Studio.java | A:back,dismiss,wide | S:返回时复用之前的滚动视图
@@ -75,7 +75,7 @@ PopupAnchor.java[CU5T]: F:跟踪弹窗触发控件的屏幕位置 | R:code:andro
 PopupBounds.java[KU4T]: F:在扣除系统栏和输入法的区域内限制弹窗坐标 | R:code:android/PopupAnchor.java | A:clamp | S:-
 PopupDialog.java[CU5T]: F:统一弹窗展开中心、淡入和关闭动画 | R:code:android/PopupAnchor.java | A:reveal,closing | S:程序关闭保持同步
 PredictionKeys.java[CU4T]: F:绘制同一行的预测快捷键并保留朗读文本 | R:code:android/Composer.java | A:label,pair | S:-
-ProjectAccess.java[AI7S]: F:展示项目授权并检查创建权限和未保存编辑 | R:code:android/Main.java,code:android/Workspace.java | A:canCreate,dirty,leave | S:受限设备缺少权限标记时按只读处理
+ProjectAccess.java[AI7M]: F:编辑项目授权并预览撤权影响和交接选项 | R:code:android/Main.java,code:desktop/revocations.mjs | A:canCreate,dirty,leave,applyChanges | S:缺失影响核对令牌时不能继续应用
 ProjectFold.java[AU4T]: F:按自然高度测量项目行并动画折叠 | R:code:android/Library.java | A:toggle,apply | S:-
 Prompt.java[CU4T]: F:提供可配置标题与正文的提示框构造接口 | R:code:android/Main.java | A:setTitle,setMessage | S:-
 QuestionIndex.java[AU5S]: F:在当前时间线上定位问题并恢复阅读位置 | R:code:android/Timeline.java | A:jump,restore,previous | S:跳转保留编辑器、引用与待发文件
@@ -102,7 +102,7 @@ SkillPicker.java[AE5M]: F:读取会话技能清单并展示输入候选 | R:code
 SkillQuery.java[KE4T]: F:定位技能检索词并为候选排序 | R:code:android/SkillPicker.java | A:label,start,rank | S:兼容仅返回标识符的旧服务
 SpaceHold.java[DH6S]: F:识别实体空格长按并协调输入法和录音 | R:code:android/SpaceRecorder.java,code:android/Dictation.java | A:beforeIme,imeSpace,handle | S:同一次按键的自动重复统一消费至松开
 SpaceRecorder.java[AU4T]: F:在编辑器内绘制快捷录音状态和采样 | R:code:android/SpaceHold.java | A:update,sample | S:-
-Studio.java[AU7M]: F:调度会话工具菜单、检索命中和命令详情 | R:code:android/Main.java,code:android/MenuWindow.java | A:init,menu,hit,close | S:-
+Studio.java[AU7M]: F:调度会话工具、命令详情与待接管队列操作 | R:code:android/Main.java,code:android/MenuWindow.java,code:desktop/queue.mjs | A:init,menu,hit,jobs | S:管理员完成全部接管后队列可能自动发送
 TabSwipe.java[CU5S]: F:协调标签条与列表翻页和垂直滚动 | R:code:android/SideList.java | A:advance,release | S:-
 Tablet.java[AH7M]: F:识别平板布局并监听键盘连接和会话切换 | R:code:android/Main.java,code:android/SideList.java | A:init,split,start,stop | S:触点键盘可能报告为内部设备，不能只筛选外接设备
 TaskCenter.java[AU5T]: F:在独立面板展示首页同源任务列表 | R:code:android/TaskFeed.java | A:open | S:局部结果不能覆盖首页缓存
@@ -139,8 +139,8 @@ styles.xml[FU4T]: F:指定无系统操作栏的应用主题 | R:code:android/And
 ===/<repository>/desktop/===
 DeviceWindow.cs[AU5S]: F:绘制设备管理窗口和交互控件 | R:code:desktop/Tray.cs | A:Present,Dispose | S:连接与配对生命周期归托盘管理
 Pair.java[IU4T]: F:生成桌面配对用二维码图像 | R:code:desktop/server.mjs | A:main | S:-
-Tray.cs[ER8L]: F:跟踪桌面进程并管理服务启停和设备窗口 | R:code:desktop/server.mjs,code:desktop/DeviceWindow.cs | A:Start,Stop,Tick | S:检查模式使用测试参数启动子进程
-access.mjs[DI8T]: F:计算项目授权级别和访客可调用路由 | R:code:desktop/devices.mjs,code:desktop/server.mjs | A:permissions,guestAllowed | S:授权绑定原项目根，写权限仍受路由限制
+Tray.cs[ER8L]: F:跟踪桌面进程、管理服务启停和设备授权变更 | R:code:desktop/server.mjs,code:desktop/DeviceWindow.cs | A:Start,Stop,Tick,ChangeAccess | S:检查模式使用测试参数启动子进程
+access.mjs[DI8T]: F:计算项目授权级别和访客可调用路由 | R:code:desktop/devices.mjs,code:desktop/server.mjs | A:permissions,guestAllowed | S:协作者队列只允许有写权限时新增或查看自己的项目
 answer-receipts.mjs[PD6T]: F:串行化同会话回答并保存核对回执 | R:code:desktop/answers.mjs | A:answerOnce,answerReceipts | S:只保存来源指纹，不保存回答正文
 answers.mjs[DM7T]: F:提取问题批次、校验回答并构造问题流 | R:code:desktop/answer-receipts.mjs | A:batch,question,validate,questionStream | S:缺来源或轮次以及超过三十问的批次无效
 archive.mjs[AD6T]: F:协调桌面归档操作和本地恢复 | R:code:desktop/server.mjs | A:changeArchive | S:归档状态以桌面为准，旧目录仅作恢复标记
@@ -160,17 +160,19 @@ mobile.mjs[AE6T]: F:组织技能库存、活动卡片和引用展开 | R:code:an
 overlay.mjs[FN6T]: F:校验组网地址并生成额外监听配置 | R:code:desktop/server.mjs | A:overlayIp,overlayConfig | S:仅接受限定范围的 IPv4 地址
 overview.mjs[AD7S]: F:整合项目分组、最近会话和实时活动 | R:code:desktop/server.mjs,code:desktop/sidebar.mjs | A:groups,activity,liveState,overview | S:-
 poster.mjs[IP5T]: F:读取视频容器信息并缓存封面和缩略图 | R:code:desktop/server.mjs | A:videoInfo,videoPoster,thumbnail | S:-
-queue.mjs[DW8T]: F:按会话修订与轮次调度排队消息 | R:code:desktop/server.mjs | A:queue | S:重启时遗留忙标记需暂停核对，等待审批或回答也暂停
+queue.mjs[DW8S]: F:按项目、会话修订和轮次调度消息并隔离待接管项 | R:code:desktop/server.mjs,code:desktop/revocations.mjs | A:queue | S:在途结果不确定时保留人工核对，存在待接管项时限制其他编辑
 reviews.mjs[DI8T]: F:读取桌面审批、描述可选动作并提交决定 | R:code:android/ApprovalPanel.java,code:desktop/bridge.mjs | A:desktopReviews,describe,resolveReview | S:提交前重验权限，详情不完整时禁用允许操作
 send-recovery.mjs[DR7T]: F:通过提示指纹和可见历史核对待确认发送 | R:code:desktop/server.mjs,code:android/SendRecovery.java | A:recovery | S:不能仅凭子串命中认定送达
 senders.mjs[PI6T]: F:按消息内容和图片路径签名记录发送设备 | R:code:desktop/devices.mjs | A:senderLog | S:-
-server.mjs[EN9L]: F:装配桌面服务、设备配对、会话 API 和各网络监听 | R:code:desktop/Tray.cs,code:desktop/access.mjs,code:desktop/bridge.mjs,code:desktop/queue.mjs,code:desktop/overlay.mjs | A:/pair,/history,/send,/create,/delivery,/review | S:组网监听禁止配对，恢复会话后仍须在持锁时复查身份权限与轮次
+server.mjs[EN9L]: F:装配服务监听、设备权限交接、配对和会话请求 | R:code:desktop/Tray.cs,code:desktop/access.mjs,code:desktop/bridge.mjs,code:desktop/queue.mjs,code:desktop/overlay.mjs,code:desktop/revocations.mjs | A:/pair,/history,/send,/create,/delivery,/queue | S:组网监听禁止配对，恢复会话后仍须在持锁时复查身份权限与轮次
 sidebar.mjs[IU5T]: F:读取桌面已挂载项目行并应用侧栏信息 | R:code:desktop/overview.mjs | A:readSidebar,applySidebar | S:-
 task-previews.mjs[ID5T]: F:读取最近轮次的最终答复作为任务预览 | R:code:desktop/workspace.mjs | A:taskPreviews | S:不调用模型
 turn-flow.mjs[DM6T]: F:组织轮次过程、命令分组和失败摘要 | R:code:android/CommandGroup.java | A:turnFlow,commandGroup,failureSummary | S:跨页保持原消息位置
 visualization.mjs[IU5T]: F:校验助手消息标记并提供可视化内容 | R:code:android/Visualization.java | A:visualization | S:-
 watch.mjs[IM6T]: F:为移动设备共享状态快照并唤醒等待请求 | R:code:android/Watch.java | A:watcher | S:快照不包含历史和提示词
 workspace.mjs[AD7M]: F:汇总模型设置、任务搜索和会话媒体 | R:code:desktop/server.mjs,code:android/Workspace.java | A:models,settings,workspace,find,tasks,media | S:-
+jsconfig.json[FC4T]: F:指定桌面模块的语言服务检索范围和模块解析方式 | R:code:tools/agent/setup.ps1 | A:- | S:不输出编译产物
+revocations.mjs[DI8T]: F:评估撤权影响、交接队列并按轮次停止失权任务 | R:code:desktop/queue.mjs,code:desktop/server.mjs | A:revocations,stopRevoked | S:仅停止确认时匹配的轮次，禁止误停后续任务
 
 ===/<repository>/desktop/steward/===
 board.mjs[PW7S]: F:维护项目任务、路径占用与写入检查 | R:code:desktop/steward/mcp.mjs,code:desktop/steward/host.mjs | A:board | S:在 Windows 上按大小写不敏感路径比较
@@ -220,3 +222,8 @@ openai.yaml[FC3T]: F:声明项目管家技能在宿主的名称和用途 | R:cod
 
 ===/<repository>/skills/cls/scripts/===
 steward.mjs[XW5T]: F:定位实际仓库并转交管家管理命令 | R:code:desktop/steward/manage.mjs,code:desktop/steward/install-skill.mjs | A:- | S:-
+
+===/<repository>/tools/agent/===
+kit.py[XQ6M]: F:按变更调度回归、查询符号与经验、统计会话用量和检查前台控件 | R:code:tools/agent/lessons.md,code:tools/agent/setup.ps1 | A:test,refs,tokens,ui,learn,git | S:用量按会话累计值统计，阶段仅为估计。界面检查必须指定已授权测试机的传输编号
+lessons.md[SQ4T]: F:记录开发故障的适用条件、处理方式和复验依据 | R:code:tools/agent/kit.py | A:- | S:-
+setup.ps1[OV5T]: F:校验安装项目级命令摘要工具并配置只读符号服务 | R:code:desktop/jsconfig.json,code:tools/agent/kit.py | A:- | S:已有同名服务配置不覆盖

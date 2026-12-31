@@ -1,0 +1,12 @@
+# 开发经验
+
+按「症状 / 原因 / 处理 / 验证依据」追加已复现的问题。保留适用条件，失效后修订。禁止粘贴聊天、设备标识、凭据和原始日志。
+
+- Java 引用漏报 / 本仓用 javac 直接编译，Serena 能看到 ReceiptPolicy 枚举但 resolve 引用曾返回空 / 用 refs ReceiptPolicy 交叉检查，核对 android/QuickRecovery.java 和 android/SendRecovery.java，不能据空列表删除代码。
+- Java 编译卡住 / Windows 的 javapath 转发器曾在子进程中挂起 / 将 JAVA_HOME 指向 JDK，测试入口优先使用其 bin，运行 test android/AnswerState.java 复核。
+- JavaScript 引用为空 / 缺少覆盖 .mjs 的项目范围 / 保留 desktop/jsconfig.json，查 desktop/queue.mjs 的 queue 应能定位 desktop/server.mjs。
+- UI 前台误判 / 部分系统的 dumpsys window windows 缺少焦点字段 / 使用 dumpsys window 检查当前窗口，前台不匹配就停止，见 kit.py 的 ui。
+- 投递重复 / 断网时远端可能已经接收 / 核对回执和轮次后再决定补发，见 android/DeliveryRetry.java 和 tests/send-recovery.test.mjs。
+- 权限撤销 / 旧队列和在途消息需要分别处理 / 核对项目、设备和轮次，运行 test tests/revocations.test.mjs，不能中断无关轮次。
+- 平板键盘 / 触点键盘可能被标为内部设备 / 核对 android/Tablet.java，横屏下分别验证键盘接入与断开。
+- Token 输出 / 成功日志逐项回传会占用上下文 / 保留完整本地日志，成功只回传摘要，失败按需定位。工具输出字符数与计费用量不能换算。

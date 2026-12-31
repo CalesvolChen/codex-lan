@@ -57,6 +57,12 @@ if ($LASTEXITCODE) { throw 'APK install failed' }
 
 告知用户源码路径、提交号、构建结果、桌面监听、移动端版本和未验证事项。引导用户在托盘选择「添加设备」和设备身份，手机扫码后核对设备名称和商品名。协作者默认无项目权限，需在「已配对设备与权限」分配项目后打开会话核对。旧设备首次升级项目授权版需由用户在托盘重新授权，不自动提升为管理员。不要代发测试消息或代批操作。没有实际确认时标注「待配对」。
 
+## 开发工具使用
+
+- 开发定位时先按症状用 `python tools/agent/kit.py learn 关键词` 查已验证经验。结合 AOCI 定位文件，优先使用可用的 Serena 查询符号。跨文件修改尤其是 Java 用 `python tools/agent/kit.py refs 标识符` 和源码复核。遇到可复用的新问题，验证后脱敏更新 tools/agent/lessons.md。
+- 已安装 RTK 时，日常状态和差异摘要用 `python tools/agent/kit.py git status` 或 `git diff` 子命令。精确审查、提交和脚本解析用原生 Git。排查上下文开销时运行 `python tools/agent/kit.py tokens`，不贴原始会话内容。
+- 开发改动后运行 `python tools/agent/kit.py test`，并行工作区可显式传本轮相对路径。共享逻辑或发布前运行 `test --all` 并补齐适用专项测试。UI 任务按既定设备顺序使用 `ui --transport N` 检查前台页面，交互仍需实测。工具缺失时用原有命令完成对应检查并说明限制。
+
 ## 本地开发
 
 在维护者工作区进行开发或真机更新前，若根目录存在未纳入版本控制的 `AGENTS.local.md`，先读取并遵循其中的设备顺序及验收要求。

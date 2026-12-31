@@ -444,6 +444,21 @@ work/kite-eval/venv/Scripts/python.exe experiments/kite/test_demand.py work/kite
 
 输出 base、demand、decisions 和 stored 分别表示基础交接、补充后的交接、各题检索决策和写入条数。calls 统计实际调用 KITE recall 的次数，同批相同查询复用结果。跳过和排序均采用启发式规则，仍可能漏掉历史信息或选错相似记录。此入口仅做本地回放，不改变正式客户端。
 
+## Agent 开发工具
+
+在 Windows x64 仓库根运行 `pwsh -File tools/agent/setup.ps1`，需 uv、Node/npm、JDK 21 和网络。脚本在本项目安装 RTK OSS 1.4.0 与 Serena 2.1.0，已有同名安装或配置会保留。新开受信任的项目会话加载 MCP，首次启动可能下载语言服务。Serena 只开放符号概览、查找和引用三项工具。安装路径随工作区绑定，搬迁后核对本机配置。移动端和托盘无需这些工具。
+
+以下命令使用 Python 3.10+，前缀为 `python tools/agent/kit.py`。
+
+| 参数 | 用途 |
+| --- | --- |
+| `git status`、`git diff`、`git log` | 显式调用本地 RTK 查看摘要。完整审查用原生 Git |
+| `refs ReceiptPolicy` | 查标识符所在文件和行号，包含同名项与注释。Java 引用可能漏报，需交叉核对 |
+| `test --plan`、`test`、`test --all` | 默认按未提交变更选测，也可传仓库相对路径。未知或无变更时运行全部 Node 测试和 12 个可独立运行的 Java 测试类。设置 JAVA_HOME，日志在 work/agent-kit。单独的 JSON、设备、Rust、KITE 验收仍按改动执行 |
+| `ui --transport N --expect "设置"` | N 来自 adb devices -l 的 transport_id。测试手机或平板须已在应用前台。UI Automator 只读检查应用节点，可省略精确文案断言。仅输出计数和旋转，不保存页面，不证明交互流程正确 |
+| `learn 投递` | 检索[已验证经验](tools/agent/lessons.md) |
+| `tokens --limit 3` | 仅读本机 sessions 中本仓最近有记录的会话，按累计事件显示输入、缓存输入、输出和总量。缓存与推理是子项。工具仅统计输出字符，阶段按事件间的输出片段粗分，无法精确分摊，不能作账单。日志格式变化或缺失会影响统计 |
+
 ## AOCI-CODE 代码索引
 
 从 [aoci.txt](aoci.txt) 进入，[代码卷](aoci.code.txt) 按目录列出文件职责、关联、接口和约束，[元数据卷](aoci.meta.txt) 解释标签。修改前核对源码，提交前按 [AGENTS.md](AGENTS.md) 更新受影响条目并运行 `aoci check`。
