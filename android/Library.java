@@ -316,14 +316,42 @@ final class Library {
   LinearLayout group=a.box(false),toggle=a.box(false);
   a.fill(group,toggle);toggle.setMinimumHeight(a.dp(48));toggle.setBackground(a.ui.touch(0,13));
   ImageView arrow=a.ui.glyph("right",GREY,15);a.add(toggle,arrow,24,32);
-  a.add(toggle,a.ui.folder(id,compact?18:21),24,32);a.space(toggle,8);
+  FrameLayout icon=new FrameLayout(a);
+  icon.addView(a.ui.folder(id,compact?18:21),-1,-1);
+  a.add(toggle,icon,24,32);a.space(toggle,8);
   TextView title=a.ui.heading(name,compact?15:17);a.one(title);a.fill(toggle,title);
   View badge=null;
-  if(count>0&&a.priority(a.state(head))<3){
-   badge=a.badge(a.state(head));toggle.addView(badge);a.space(toggle,8);
+  String state=count>0?a.state(head):"idle";
+  String description=name+"，"+count+" 个对话";
+  if(a.priority(state)<3){
+   boolean running="running".equals(state);
+   TextView mark=a.txt(running?"":"approval".equals(state)?"!":"?",10,WHITE,true);
+   mark.setGravity(Gravity.CENTER);mark.setIncludeFontPadding(false);
+   mark.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,10);
+   android.graphics.drawable.GradientDrawable circle=a.bg(a.color(state),10);
+   circle.setStroke(a.dp(1),WHITE);mark.setBackground(circle);
+   int size=a.dp(running?10:14);
+   FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(size,size,Gravity.BOTTOM|Gravity.END);
+   pos.bottomMargin=a.dp(2);FrameLayout corner=new FrameLayout(a);corner.addView(mark,-1,-1);icon.addView(corner,pos);
+   if(running){
+    android.animation.ObjectAnimator pulse=android.animation.ObjectAnimator.ofFloat(mark,"alpha",1f,.55f);
+    pulse.setDuration(1050);pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+    pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+    mark.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+     public void onViewAttachedToWindow(View v){pulse.start();}
+     public void onViewDetachedFromWindow(View v){pulse.cancel();}
+    });
+   }
+   badge=corner;
+   description+="，"+a.caption(state);
   }
-  toggle.addView(a.txt(String.valueOf(count),13,GREY,false));a.space(toggle,8);
-  ProjectFold content=new ProjectFold(a,id,arrow,toggle,badge,name+"，"+count+" 个对话",box->{
+  if(count>0){
+   a.space(toggle,6);
+   TextView total=a.txt(String.valueOf(count),12,GREY,false);
+   total.setAlpha(.9f);toggle.addView(total);
+  }
+  a.space(toggle,8);
+  ProjectFold content=new ProjectFold(a,id,arrow,toggle,badge,description,box->{
    if(count>0){populate.accept(box);return;}
    TextView empty=a.txt("暂无对话",13,GREY,false);empty.setGravity(Gravity.CENTER_VERTICAL);
    a.pad(empty,compact?34:42,0);a.add(box,empty,-1,36);
@@ -335,7 +363,7 @@ final class Library {
    content.showRows(expand,true);changed.run();
   });
   if(!id.isEmpty()&&!id.equals("none")){
-   if(head.optBoolean("admin"))a.add(group,a.ui.action("more","管理 "+name+" 的共享权限",20,GREY,
+   if(head.optBoolean("admin"))a.add(group,a.ui.action("more","管理 "+name+" 的共享权限",18,GREY,
     ()->a.ws.menu(name,new String[]{head.optBoolean("shared")?"管理共享权限":"设为共享项目","按设备管理权限"},k->ProjectAccess.open(a,k==0?id:":devices"))),44,48);
    if(head.optBoolean("viewOnly")){
     a.add(group,a.ui.center("只读",12,GREY),46,48);
