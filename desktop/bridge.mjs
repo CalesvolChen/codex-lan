@@ -136,7 +136,7 @@ async function inside(id,previous,prompt,review,handle){
  if(prompt?.prepareHistory||prompt?.followUpOwner){
   const auth=req('tIwb'),owner=prompt.prepareHistory??prompt.followUpOwner;
   const authorized=()=>!!owner.account&&!!owner.user&&ctx.scope.get(auth.chatGptAuthenticatedAccountId$)===owner.account&&ctx.scope.get(auth.o)===owner.user;
-  if(prompt.selection)return authorized()?handle(manager,id,prompt.change,authorized):{error:'access'};
+  if(prompt.selection)return authorized()?handle(manager,id,prompt.change,authorized,prompt.requireLive===true):{error:'access'};
   if(prompt.prepareHistory)return handle(manager,id,previous,owner.cwd,authorized);
   if(!authorized())return {error:'target mismatch'};
  }
@@ -253,12 +253,8 @@ async function inside(id,previous,prompt,review,handle){
  }
  async function liveSettings(){
   const auth=req('tIwb'),owner=prompt.followUpOwner;
-  const live=await handle(manager,id,null,()=>ctx.scope.get(auth.chatGptAuthenticatedAccountId$)===owner.account&&ctx.scope.get(auth.o)===owner.user);
-  if(live.error==='unsupported'||live.error==='unavailable'){
-   if(!owner.account||!owner.user||ctx.scope.get(auth.chatGptAuthenticatedAccountId$)!==owner.account||ctx.scope.get(auth.o)!==owner.user)return null;
-   return {serviceTier:null};
-  }
-  if(live.error)return null;
+  const live=await handle(manager,id,null,()=>ctx.scope.get(auth.chatGptAuthenticatedAccountId$)===owner.account&&ctx.scope.get(auth.o)===owner.user,true);
+  if(live.error||!live.model||!live.effort)return null;
   return {model:live.model,reasoningEffort:live.effort,serviceTier:live.fast?'priority':'default'};
  }
  const live=prompt?.followUpOwner&&prompt.question!=='tool'?await liveSettings():{serviceTier:null};

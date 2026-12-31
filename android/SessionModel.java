@@ -9,7 +9,7 @@ final class SessionModel {
  final Main a;
  final String id;
  final TextView view;
- JSONObject confirmed,desired,inFlight;
+ JSONObject confirmed,desired,inFlight,lastKnown;
  ModelPanel panel;
  boolean writing,reading;
  int generation,failures;
@@ -18,7 +18,31 @@ final class SessionModel {
  JSONObject display(){return desired!=null?desired:inFlight!=null?inFlight:confirmed;}
  SessionModel(Main a,TextView view){
   this.a=a;this.view=view;id=a.thread;
-  if(!id.startsWith("new:"))view.post(this::poll);
+  if(!id.startsWith("new:")){
+   view.setOnLongClickListener(v->{history();return true;});
+   view.post(this::poll);
+  }
+ }
+ String label(JSONObject o){
+  return ModelPanel.title(o.optString("model"))+" · "+ModelPanel.strength(o.optString("effort"))+(o.optBoolean("fast")?" · 快速":"");
+ }
+ void history(){
+  if(!current()||a.ws.locked)return;
+  a.ws.api("/selection",obj("id",id,"history",true),data->{
+   if(!current())return;
+   org.json.JSONArray rows=data.optJSONArray("events");
+   if(rows==null){a.toast("请更新电脑端，或使用管理员设备查看");return;}
+   StringBuilder text=new StringBuilder();
+   java.text.DateFormat fmt=new java.text.SimpleDateFormat("MM-dd HH:mm:ss",java.util.Locale.getDefault());
+   for(int i=0;i<rows.length();i++){
+    JSONObject e=rows.optJSONObject(i);
+    if(e==null||e.optJSONObject("before")==null||e.optJSONObject("after")==null)continue;
+    if(text.length()>0)text.append("\n\n");
+    text.append(fmt.format(new java.util.Date(e.optLong("at")))).append("  ").append(e.optString("source"))
+      .append("\n").append(label(e.optJSONObject("before"))).append("\n→ ").append(label(e.optJSONObject("after")));
+   }
+   new Prompt(a).setTitle("模型变更记录").setMessage(text.length()==0?"还没有观察到变更":text.toString()).setPositiveButton("关闭",null).show();
+  });
  }
  boolean current(){return a.studio.model==view&&id.equals(a.thread)&&!a.isDestroyed();}
  void poll(){
@@ -46,10 +70,11 @@ final class SessionModel {
  void apply(JSONObject data){
   confirmed=data;
   if(data==null){
+   if(lastKnown!=null)status="未同步 · 上次 "+label(lastKnown);
    failures=Math.min(5,failures+1);
    retryAt=android.os.SystemClock.elapsedRealtime()+(1500L<<failures);
    if(panel!=null&&panel.panel.isShowing())panel.panel.dismiss();
-  }else{failures=0;retryAt=0;}
+  }else{lastKnown=data;failures=0;retryAt=0;}
   a.studio.updateModel(data);
   if(panel!=null&&!panel.panel.isShowing())panel=null;
   if(data!=null&&panel!=null)panel.receive(data);

@@ -86,3 +86,35 @@ test('failed resume, new turn or revocation never dispatches a model write',asyn
   assert.equal(calls,1);
  }
 });
+
+import {DatabaseSync} from 'node:sqlite';
+import {selectionHistory} from '../desktop/selection.mjs';
+test('sending requires complete live settings, never merge partial values or use a saved default',async()=>{
+ const manager={getConversationActionSettings:()=>({latestThreadSettings:{model:'two'}}),
+  getThreadListSummary:()=>({savedModelSettings:{model:'one',reasoningEffort:'low'}})};
+ assert.equal((await selection(manager,'a',null,()=>true)).error,'unavailable');
+ manager.getConversationActionSettings=()=>({});
+ assert.equal((await selection(manager,'a',null,()=>true,true)).error,'unavailable');
+ manager.getConversationActionSettings=()=>({latestThreadSettings:next});
+ assert.equal((await selection(manager,'a',null,()=>true,true)).model,'two');
+});
+test('only confirmed changes attributed to a device; stale reads, failed writes and restarts',async()=>{
+ const db=new DatabaseSync(':memory:'),log=selectionHistory(db),device={name:'Pad',id:'123456789'};
+ const observe=(value,change=null)=>log.observe('a',device,change,async()=>value);
+ await observe(base);
+ let done;
+ const stale=log.observe('a',device,null,()=>new Promise(resolve=>{done=resolve}));
+ await observe({...next,conflict:false},{...next,base});
+ done(base);await stale;
+ await observe({error:'unavailable'});
+ await observe(next);
+ assert.equal(log.list('a').length,1);
+ assert.equal(log.list('a')[0].source,'Pad · 12345');
+ await observe({...base,conflict:true},{...next,base});
+ const records=selectionHistory(db).list('a');
+ assert.equal(records.length,2);
+ assert.match(records[0].source,/来源未确认/);
+ assert.deepEqual(records[0].before,next);
+ assert.deepEqual(log.list('b'),[]);
+ db.close();
+});

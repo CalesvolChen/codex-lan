@@ -36,7 +36,7 @@ import {describe,resolveReview} from './reviews.mjs';
 import {composerSync} from './composer-sync.mjs';
 import {recovery} from './send-recovery.mjs';
 import {call,follow} from './bridge.mjs';
-import {guardedSelection} from './selection.mjs';
+import {guardedSelection,selectionHistory} from './selection.mjs';
 import {guardedFollowUp,historyGate} from './follow-up.mjs';
 import {createInterface} from 'node:readline';
 import {release,verifiedApk,schema,missing,deliveries,unresolved} from './health.mjs';
@@ -66,6 +66,7 @@ const key=fs.readFileSync(pem);
 const pin=hash(new X509Certificate(key).raw);
 const record=new DatabaseSync(file('receipts.sqlite'));
 record.exec('CREATE TABLE IF NOT EXISTS sent (id TEXT PRIMARY KEY,stamp TEXT,result TEXT)');
+const modelLog=selectionHistory(record);
 const answers=answerReceipts(record);
 const delivery=deliveries(record);
 const probes=recovery(record,fn=>db('thread_history_1',fn),id=>threads().some(t=>t.id===id));
@@ -609,6 +610,7 @@ async function route(q,b,reply,r){
  }
  if(q.url==='/selection'){
   if(test||!identity?.compatible||target.archived)return reply(403);
+  if(b.history===true)return guest?reply(403):reply(200,{events:modelLog.list(b.id)});
   const write=Object.hasOwn(b,'base');
   if(write){
    if(!b.model||typeof b.fast!=='boolean')return reply(400);
@@ -619,8 +621,12 @@ async function route(q,b,reply,r){
   try{
    const change=write?{model:b.model,effort:b.effort,fast:b.fast,base:b.base}:null;
    const owner={account:identity.account,user:identity.user,cwd:target.cwd};
-   const result=await guardedSelection({call,id:b.id,owner,change,guard,
-    latest:()=>db('thread_history_1',d=>latest(d,b.id).turn)});
+   const result=await modelLog.observe(b.id,device,change,async()=>{
+    const result=await guardedSelection({call,id:b.id,owner,change,guard,
+     latest:()=>db('thread_history_1',d=>latest(d,b.id).turn)});
+    guard();
+    return result;
+   });
    if(result.error==='changed')return reply(409);
    if(!current())return reply(403);
    return result.model?reply(200,result):reply(412);
@@ -691,7 +697,7 @@ async function route(q,b,reply,r){
    if(!await identify(true)||!storage||!identity?.compatible||!canReview())return reply(412);
    if(!await ready(b.turn,'completed'))return;
    if(['plan','default'].includes(b.action)){
-    const settings=await call(b.id,null,{selection:true,followUpOwner:{account:identity.account,user:identity.user}});
+    const settings=await call(b.id,null,{selection:true,requireLive:true,followUpOwner:{account:identity.account,user:identity.user}});
     if(!settings.model)return reply(412);
     data.model=settings.model;data.effort=settings.effort;
    }
