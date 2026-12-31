@@ -1,20 +1,14 @@
 package lan.codex.mobile;
 
-import android.graphics.drawable.ColorDrawable;
 import android.view.*;
 import android.widget.*;
 import java.util.function.IntConsumer;
 import static lan.codex.mobile.Main.*;
 
-final class SettingsPanel extends PopupDialog {
+final class SettingsPanel extends CenterPanel {
  static final int HOME=-1,LOOK=0,INPUT=1,SYNC=2,NOTICES=3,PRIVACY=4,STORAGE=5,KEYS=6;
  static final String[] titles={"外观","交互","消息与同步","通知","隐私与安全","存储","键盘快捷键"};
  static final String[] icons={"image","keyboard","chat","bell","lock","file"};
- final Main a;
- final Workspace w;
- final boolean wide;
- final LinearLayout box;
- int page;
  TextView status;
 
  static void open(Main a,int start){
@@ -25,22 +19,7 @@ final class SettingsPanel extends PopupDialog {
   p.render(start);
   p.reveal(p.box,null);
  }
- SettingsPanel(Main a){
-  super(a);this.a=a;w=a.ws;
-  int width=a.getResources().getConfiguration().screenWidthDp;
-  wide=a.tablet.tablet&&width>=700;
-  requestWindowFeature(Window.FEATURE_NO_TITLE);
-  box=a.box(false);box.setBackground(a.bg(WHITE,18));box.setClipToOutline(true);
-  setContentView(box);
-  Window win=getWindow();
-  win.setBackgroundDrawable(new ColorDrawable(0));
-  win.setGravity(Gravity.CENTER);win.setDimAmount(.22f);win.setWindowAnimations(0);
-  win.setLayout(a.dp(Math.min(wide?780:440,width-28)),
-    a.dp(Math.min(wide?510:480,a.getResources().getConfiguration().screenHeightDp-56)));
-  if(!w.get("lock").isEmpty())win.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-  setCanceledOnTouchOutside(true);
-  setOnDismissListener(d->{releaseStatus();if(a.studio.sheet==this)a.studio.sheet=null;});
- }
+ SettingsPanel(Main a){super(a);}
  void releaseStatus(){
   if(status!=null&&a.tablet.connection==status)a.tablet.connection=null;
   status=null;
@@ -51,52 +30,24 @@ final class SettingsPanel extends PopupDialog {
   else cancel();
  }
  @Override public boolean onKeyDown(int key,KeyEvent e){
-  if(key==KeyEvent.KEYCODE_ESCAPE){if(e.getRepeatCount()==0)onBackPressed();return true;}
   if(a.tablet.tablet&&key==KeyEvent.KEYCODE_SLASH&&e.hasModifiers(KeyEvent.META_CTRL_ON)){
    if(e.getRepeatCount()==0)render(page==KEYS?INPUT:KEYS);
    return true;
   }
   return super.onKeyDown(key,e);
  }
- LinearLayout pane(String title,boolean nav){
-  LinearLayout col=a.box(true);
-  if(wide&&nav)col.setBackgroundColor(a.ui.soft);
-  a.pad(col,wide&&!nav?22:14,14);
-  box.addView(col,new LinearLayout.LayoutParams(wide&&nav?a.dp(202):0,-1,wide&&nav?0:1));
-  LinearLayout bar=a.box(false);
-  if(!nav&&(page==KEYS||!wide))a.add(bar,a.ui.action("back","返回",19,INK,this::onBackPressed),44,44);
-  else a.space(bar,10);
-  a.fill(bar,a.ui.heading(title,19));
-  if(!nav||!wide)a.add(bar,a.ui.action("clear","关闭",20,INK,this::cancel),44,44);
-  a.add(col,bar,-1,48);a.gap(col,10);
-  ScrollView sc=new ScrollView(a);a.fill(col,sc);
-  LinearLayout rows=a.box(true);sc.addView(rows);
-  if(nav){
-   TextView version=a.txt("Codex LAN   v"+w.buildName(),12,GREY,false);
-   a.pad(version,10,6);col.addView(version);
-  }
-  return rows;
- }
  void render(int next){
   releaseStatus();box.removeAllViews();
   page=wide&&next==HOME?LOOK:next;
   if(wide||page==HOME){
-   LinearLayout nav=pane("设置",true);
+   LinearLayout nav=pane("设置",true,false);
    for(int i=0;i<icons.length;i++){
     if(i==INPUT&&!a.tablet.tablet)continue;
-    int id=i;
-    boolean selected=page==i||page==KEYS&&i==INPUT;
-    TextView t=a.txt(titles[i],15,INK,selected);
-    a.ui.lead(t,icons[i],selected?INK:GREY,18,11);
-    if(!wide)t.setCompoundDrawablesRelativeWithIntrinsicBounds(t.getCompoundDrawablesRelative()[0],null,a.ui.icon("right",GREY,15),null);
-    if(i==NOTICES&&Watch.warning(a))t.setText("通知 · 需要检查");
-    t.setSelected(selected);t.setFocusable(true);t.setGravity(Gravity.CENTER_VERTICAL);a.pad(t,11,8);
-    t.setBackground(a.ui.touch(selected?a.ui.mix(WHITE,INK,.09f):0,10));
-    t.setOnClickListener(v->render(id));t.setMinHeight(a.dp(wide?46:54));a.add(nav,t,-1,-2);
+    category(nav,i,i==NOTICES&&Watch.warning(a)?"通知 · 需要检查":titles[i],icons[i],page==i||page==KEYS&&i==INPUT);
    }
    if(page==HOME)return;
   }
-  LinearLayout rows=pane(titles[page],false);
+  LinearLayout rows=pane(titles[page],false,page==KEYS||!wide);
   switch(page){
    case LOOK:appearance(rows);break;
    case INPUT:

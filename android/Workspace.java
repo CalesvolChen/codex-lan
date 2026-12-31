@@ -125,6 +125,7 @@ final class Workspace {
    boolean layout=a.tablet.split()&&a.mobile.fitsRail();
    Studio.Menu items=section(a.title).add("tasks>","任务详情与文件变更",a.studio::execution)
     .add("search>","搜索本会话",()->search(a.thread)).add("edit>","管理会话",this::currentManagement);
+   if(a.timeline!=null&&a.studio.last!=null)items.add("tasks","会话用量与连接能力",a.mobile::diagnostics);
    if(layout)items.add("columns>","本轮详情栏",a.mobile::layout);
    if(a.tablet.split()&&a.sidebar!=null)items.show();else commonOptions(items);
    return;
@@ -148,7 +149,7 @@ final class Workspace {
   commonOptions(items);
  }
  void commonOptions(Studio.Menu items){
-  items.add(items.labels.isEmpty()?"monitor":"|monitor","电脑与连接",()->{a.studio.close();connection();});
+  items.add(items.labels.isEmpty()?"monitor":"|monitor","电脑与连接",this::connection);
   if(a.tablet.tablet)items.add("keyboard","快捷键",a.tablet::show);
   items.add("|tools","设置",this::settings).show();
  }
@@ -157,12 +158,7 @@ final class Workspace {
   else{folder=kind;a.home();}
  }
  Studio.Menu section(String title){return new Studio.Menu(a.studio,title);}
- void connection(){
-  Studio.Menu m=section("电脑与连接").add("monitor>","切换或添加电脑",this::computers)
-   .add("monitor","电脑状态",a.board::machine);
-  if(a.timeline!=null&&a.studio.last!=null)m.add("tasks","会话用量与连接能力",a.mobile::diagnostics);
-  m.add("|edit","异地组网地址",this::overlay).add("refresh","连接诊断与 APK 更新",this::info).show();
- }
+ void connection(){ConnectionPanel.open(a,ConnectionPanel.HOME);}
  enum FollowUp {
   APPEND("追加到当前轮次","追加指令","send"),
   QUEUE("排队发送","排队发送","queue"),
@@ -399,38 +395,11 @@ final class Workspace {
    });
   });
  }
- void overlay(){
-  EditText field=a.input("例如 100.90.10.2:18773");field.setSingleLine();field.setText(get("overlay"));
-  new Prompt(a).setTitle("异地组网地址").setMessage("仅在系统 VPN 生效时使用这台电脑的虚拟 IPv4 和端口。留空时沿用原地址。")
-   .setView(field).setPositiveButton("保存",(d,i)->{
-    String value=field.getText().toString().trim();
-    if(!value.isEmpty()&&!RoutePolicy.valid(value,true)){a.toast("请输入私网或 100.64–100.127 地址及端口");return;}
-    put("overlay",value);LanRoutes.changed();a.toast(value.isEmpty()?"已恢复原地址":"已保存异地组网地址");
-   }).setNegativeButton("取消",null).show();
- }
  void recover(String id){
   if(id.equals(a.thread)&&a.status!=null)a.status.setText("正在自动确认发送结果…");
   a.delivery.scan();
  }
- void info(){
-  java.util.function.BooleanSupplier target=a.studio.dialogTarget();
-  long start=SystemClock.elapsedRealtime();
-  api("/info",obj(),r->{
-   if(!target.getAsBoolean())return;
-   JSONArray issues=r.optJSONArray("issues");
-   String report="手机 "+buildName()+" · 服务 "+r.optString("version")+" · 协议 "+r.optInt("protocol",1)
-    +"\nCodex "+r.optString("desktop","未知")+" · "+(r.optBoolean("connected")?"已连接":"不可用")
-    +"\n"+(r.optBoolean("readonly")?"只读":"可读写")+" · "+(r.optBoolean("review")?"有审批权限":"仅会话");
-   if(issues!=null)for(int i=0;i<issues.length();i++)report+="\n"+issues.optString(i);
-   final String copy=report;
-   Prompt box=new Prompt(a).setTitle("连接诊断").setMessage(a.link.route+"\n证书已核对 · "+(SystemClock.elapsedRealtime()-start)+" ms\n"+report+(r.optInt("code")>buildCode()?"\n有新版本":""))
-    .setPositiveButton("关闭",null).setNegativeButton("复制脱敏报告",(d,i)->{
-     a.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Codex LAN",copy));a.toast("已复制诊断报告");
-    });
-   if(r.optInt("code")>=buildCode())box.setNeutralButton("下载 APK",(d,i)->a.media.fetch("/apk",obj(),"Codex-LAN.apk",false));
-   box.show();
-  });
- }
+ void info(){ConnectionPanel.open(a,ConnectionPanel.DIAG);}
  SharedPreferences profiles(){return a.getSharedPreferences("computers",0);}
  void remember(Link l){
   
@@ -447,20 +416,7 @@ final class Workspace {
   profiles().edit().putString("active",pin).apply();
   a.setIntent(new Intent(a,Main.class));a.recreate();
  }
- void computers(){
-  if(a.link!=null)remember(a.link);ArrayList<String> pins=new ArrayList<>(profiles().getAll().keySet());pins.remove("active");
-  String[] names=new String[pins.size()+1];names[0]="＋ 扫码添加电脑";
-  for(int i=0;i<pins.size();i++)try{names[i+1]=new JSONObject(profiles().getString(pins.get(i),"")).getString("host")+(a.link!=null&&pins.get(i).equals(a.link.pin)?" · 当前":"");}catch(Exception ignored){}
-  names=java.util.Arrays.copyOf(names,names.length+1);
-  names[names.length-1]="同时监听其他已开启通知的电脑 · "+(Watch.allHosts(a,a.prefs)?"开":"关");
-  menu("已配对电脑",names,i->{
-   if(i==pins.size()+1){
-    boolean all=!Watch.allHosts(a,a.prefs);a.getSharedPreferences("alerts-global",0).edit().putBoolean("allHosts",all).apply();
-    a.stopService(new Intent(a,Watch.class));if(a.link!=null)Watch.launch(a);a.toast(all?"已开启多电脑提醒，请确保各电脑分别开启通知":"只接收当前电脑提醒");return;
-   }
-   if(i==0){a.save();a.pair();}else if(a.link==null||!pins.get(i-1).equals(a.link.pin))switchTo(pins.get(i-1));
-  });
- }
+ void computers(){ConnectionPanel.open(a,ConnectionPanel.PAIRS);}
  void activate(Link l){
   remember(l);SharedPreferences p=l.pin.equals(a.getSharedPreferences("private",0).getString("pin",""))?a.getSharedPreferences("private",0):a.getSharedPreferences("peer-"+l.pin,0);
   p.edit().putString("host",l.base).putString("pin",l.pin).putString("key",l.token).apply();

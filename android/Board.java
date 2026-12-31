@@ -1,7 +1,6 @@
 package lan.codex.mobile;
 import android.view.*;
 import android.widget.*;
-import android.os.SystemClock;
 import org.json.*;
 import java.util.*;
 import static lan.codex.mobile.Main.*;
@@ -112,23 +111,5 @@ final class Board {
   a.tablet.row(card,t);card.setOnContextClickListener(v->{a.ui.from(v,actions);return true;});
   card.setOnClickListener(v->open(t));card.setOnLongClickListener(v->{a.ui.from(v,actions);return true;});
   a.add(root,card,-1,-2);
- }
- String size(long n){return android.text.format.Formatter.formatShortFileSize(a,n);}
- void machine(){
-  java.util.function.BooleanSupplier target=a.studio.dialogTarget();
-  long start=SystemClock.elapsedRealtime();
-  a.ws.api("/machine",obj(),r->{
-   if(!target.getAsBoolean())return;
-   JSONArray gpu=r.optJSONArray("gpu");
-   String report="服务 "+r.optString("version")+" · "+(r.optBoolean("connected")?"Codex 已接入":"Codex 不可用")
-     +"\n"+a.link.route+" · "+(SystemClock.elapsedRealtime()-start)+" ms\n运行 "+r.optLong("uptime")/60+" 分钟"
-     +"\n服务接收 "+size(r.optLong("rx"))+"/s · 发送 "+size(r.optLong("tx"))+"/s"
-     +"\nCPU  "+(r.isNull("cpu")?"采样中":r.optInt("cpu")+"%")+"\n内存  "+size(r.optLong("total")-r.optLong("available"))+" / "+size(r.optLong("total"))
-     +"\n用户目录磁盘可用  "+(r.isNull("free")?"未知":size(r.optLong("free")))
-     +"\nGPU  "+(gpu==null?"采样中或不支持":gpu.optInt(0)+"% · 显存 "+gpu.optInt(1)+" / "+gpu.optInt(2)+" MiB")
-     +"\n最近断线  "+a.prefs.getString("lastDisconnect","无记录");
-   new Prompt(a).setTitle("电脑状态").setMessage(report).setPositiveButton("刷新",(d,i)->machine())
-    .setNegativeButton("关闭",null).show();
-  },()->{if(target.getAsBoolean()&&a.resumed&&!a.ws.locked)new Prompt(a).setTitle("电脑暂不可达").setMessage("最近断线  "+a.prefs.getString("lastDisconnect","无记录")).setPositiveButton("重新连接",(d,i)->{a.lastList=0;a.refresh();machine();}).show();});
  }
 }
