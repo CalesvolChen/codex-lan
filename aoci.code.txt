@@ -3,11 +3,11 @@
 ===/<repository>/===
 .gitattributes[FC4T]: F:约定脚本、渲染资源与认知资产的检出行尾 | R:code:.gitignore | A:- | S:两个前端库禁止文本转换
 .gitignore[FS5T]: F:排除设备验收、本机签名、编译输出与开发工具私有状态 | R:code:tools/agent/setup.ps1,code:build.ps1 | A:- | S:-
-AGENTS.md[SG7S]: F:规定安装、开发工具使用、协作占用、认知维护和验收后发布流程 | R:code:README.md,code:tools/agent/kit.py | A:- | S:仅安装或检查不触发自动发布，摘要不能替代提交前完整审查
+AGENTS.md[SG7S]: F:约定安装、符号检索、影响分析、协作占用和验收发布流程 | R:code:README.md,code:tools/agent/kit.py | A:- | S:仅安装检查不触发自动发布，空引用不能作为删除依据
 Install-LAN.ps1[OV6T]: F:检查桌面运行依赖并注册托盘登录启动 | R:code:desktop/Tray.cs | A:VerifyOnly,Rollback | S:仅验证时在注册前返回
 Install.cmd[EV4T]: F:转发参数到安装脚本并在失败时暂停 | R:code:Install-LAN.ps1 | A:- | S:-
 LICENSE[SG4T]: F:授予项目代码的 MIT 使用许可并声明免责 | R:code:README.md | A:- | S:-
-README.md[SG6L]: F:说明双端安装、会话操作、主题控件、触感及开发工具 | R:code:AGENTS.md,code:使用说明.md,code:tools/agent/setup.ps1 | A:- | S:开发辅助依赖与客户端安装分离
+README.md[SG6L]: F:说明双端连接、构建部署、权限交接与项目级开发工具验收 | R:code:AGENTS.md,code:使用说明.md,code:tools/agent/setup.ps1 | A:- | S:项目 Hook 需单独审阅信任，开发辅助依赖与客户端安装分离
 Start-LAN.ps1[OV5T]: F:启动托盘或执行隔离生命周期检查 | R:code:desktop/Tray.cs | A:SandboxCheck | S:-
 build-iroh.ps1[OV5T]: F:按锁定依赖编译安卓原生库与电脑隧道进程 | R:code:iroh/Cargo.toml,code:build.ps1 | A:Offline | S:安卓目标为 arm64
 build-tray.ps1[OV5T]: F:编译托盘和设备窗体为桌面程序 | R:code:desktop/Tray.cs,code:desktop/DeviceWindow.cs | A:Output | S:-
@@ -224,6 +224,11 @@ openai.yaml[FC3T]: F:声明项目管家技能在宿主的名称和用途 | R:cod
 steward.mjs[XW5T]: F:定位实际仓库并转交管家管理命令 | R:code:desktop/steward/manage.mjs,code:desktop/steward/install-skill.mjs | A:- | S:-
 
 ===/<repository>/tools/agent/===
-kit.py[XQ6M]: F:按变更调度回归、查询符号与经验、统计会话用量和检查前台控件 | R:code:tools/agent/lessons.md,code:tools/agent/setup.ps1 | A:test,refs,tokens,ui,learn,git | S:用量按会话累计值统计，阶段仅为估计。界面检查必须指定已授权测试机的传输编号
-lessons.md[SQ4T]: F:记录开发故障的适用条件、处理方式和复验依据 | R:code:tools/agent/kit.py | A:- | S:-
-setup.ps1[OV5T]: F:校验安装项目级命令摘要工具并配置只读符号服务 | R:code:desktop/jsconfig.json,code:tools/agent/kit.py | A:- | S:已有同名服务配置不覆盖
+kit.py[XQ6M]: F:调度回归、真机页面检查、经验查询、调用影响分析和用量对照 | R:code:tools/agent/symbols.py,code:tools/agent/serena_bridge.py,code:tools/agent/output.py,code:tools/agent/lessons.md | A:test,ui,impact,doctor,compare,tokens | S:会话阶段分摊为估计，页面检查只对指定测试设备执行
+lessons.md[SQ4T]: F:记录符号漏报、编译、投递与真机问题的处理及复验依据 | R:code:tools/agent/kit.py | A:- | S:-
+setup.ps1[OV5T]: F:安装项目独立命令摘要工具和语言服务环境并调用配置迁移 | R:code:tools/agent/configure.py,code:tools/agent/kit.py | A:- | S:不安装用户级钩子
+AndroidIndex.java[XQ6S]: F:通过编译器分析 Android 声明、调用引用、类型实现及方法重写 | R:code:tools/agent/symbols.py,code:build.ps1 | A:main | S:禁用注解处理和代码生成，解析报错时不输出部分索引
+configure.py[OC5T]: F:迁移本仓 Serena 工具清单、启动命令及 Git 摘要钩子 | R:code:tools/agent/serena_bridge.py,code:tools/agent/output.py | A:configure | S:仅接受已识别的本仓只读配置
+output.py[XP5T]: F:限制项目 Git 自动摘要范围并比较命令输出和调用定位的文本开销 | R:code:tools/agent/symbols.py,code:tools/agent/configure.py | A:rewrite,compare | S:只匹配仓库根的两条完整命令，差异审查保留原始输出
+serena_bridge.py[IQ6S]: F:代理只读符号查询、切换安卓编译器引用并验证桌面端索引和调用方 | R:code:tools/agent/symbols.py,code:tools/agent/kit.py,code:desktop/queue.mjs | A:serve,doctor,desktop_impact | S:Java 引用和实现返回从一开始的行列，其他查询仍来自语言服务
+symbols.py[XQ6S]: F:按源码与依赖指纹缓存安卓绑定并按重载提取引用和测试建议 | R:code:tools/agent/AndroidIndex.java,code:android/ReceiptPolicy.java | A:index,lookup,java_health,references,impact | S:编译中源码变化或恢复流程样本缺失时停止，静态范围不含反射和测试

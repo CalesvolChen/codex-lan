@@ -19,7 +19,7 @@ if (!(Test-Path $serena)) {
         uv venv --python 3.12 "$base/venv"
         if ($LASTEXITCODE) {throw 'uv venv failed'}
     }
-    uv pip install --python "$base/venv/Scripts/python.exe" 'serena-agent==2.1.0'
+    uv pip install --python "$base/venv/Scripts/python.exe" 'serena-agent==2.1.0' 'mcp==2.2.0' 'tiktoken==0.12.0'
     if ($LASTEXITCODE) {throw 'Serena install failed'}
 }
 if (!(Test-Path "$root/.serena/project.yml")) {
@@ -33,21 +33,8 @@ ignored_paths: ["work/**", "acceptance/**", ".local/**", "dist/**", "android/ass
 fixed_tools: [initial_instructions, find_symbol, find_referencing_symbols, get_symbols_overview]
 '@ | Set-Content -Encoding utf8 "$root/.serena/project.yml"
 }
-$cfg = Join-Path $root '.codex/config.toml'
-if (!(Test-Path $cfg) -or !(Select-String -LiteralPath $cfg -Pattern '^\s*\[mcp_servers\.serena\]' -Quiet)) {
-    $path = $root.Replace('\','/')
-    $exe = $serena.Replace('\','/')
-    @"
-
-[mcp_servers.serena]
-command = "$exe"
-args = ["start-mcp-server", "--context", "codex", "--project", "$path", "--enable-web-dashboard", "false", "--open-web-dashboard", "false", "--enable-gui-log-window", "false"]
-env = { SERENA_HOME = "$path/.local/agent-kit/home", PYTHONUTF8 = "1" }
-enabled_tools = ["initial_instructions", "find_symbol", "find_referencing_symbols", "get_symbols_overview"]
-startup_timeout_sec = 180
-tool_timeout_sec = 120
-"@ | Add-Content -Encoding utf8 -LiteralPath $cfg
-}
+& "$base/venv/Scripts/python.exe" -B "$PSScriptRoot/configure.py"
+if ($LASTEXITCODE) {throw 'Project configuration failed'}
 & $rtk --version
 if ($LASTEXITCODE) { throw 'RTK unavailable' }
 & $serena --version

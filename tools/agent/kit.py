@@ -198,6 +198,35 @@ def refs(args):
         print(name, ",".join(map(str, hits[name][:12])), "..." if len(hits[name]) > 12 else "")
 
 
+def assist(args):
+    import symbols
+    try:
+        if args.action == "impact" and ":" not in args.symbol:
+            symbols.impact(args.symbol, plan)
+            return
+        py = symbols.BASE / "venv/Scripts/python.exe"
+        if not py.is_file():
+            raise SystemExit("Run tools/agent/setup.ps1 first")
+        if args.action == "impact":
+            cmd = [HERE / "serena_bridge.py", "--impact", *args.symbol.split(":", 1)]
+        elif args.action == "doctor":
+            data, state = symbols.index(refresh=args.refresh)
+            symbols.java_health(data)
+            print("PASS Android SDK 36, Java index:", state, flush=True)
+            cmd = [HERE / "serena_bridge.py", "--doctor"]
+        else:
+            cmd = [HERE / "output.py"]
+        OUT.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=OUT, suffix=".log", delete=False) as log:
+            result = sp.run([py, "-B", *cmd], cwd=ROOT, stderr=log,
+                            env={**os.environ, "PYTHONUTF8": "1"}, timeout=240)
+        if result.returncode:
+            raise SystemExit("FAILED | " + log.name)
+        Path(log.name).unlink(missing_ok=True)
+    except (OSError, sp.SubprocessError, symbols.Unavailable) as exc:
+        raise SystemExit(f"Unverified: {exc}. Use refs and confirm against source.") from exc
+
+
 def main():
     if not sys.stdout.isatty():
         sys.stdout.reconfigure(encoding="utf-8")
@@ -227,6 +256,13 @@ def main():
     x = sub.add_parser("refs")
     x.add_argument("symbol")
     x.set_defaults(run=refs)
+    for action in ("impact", "doctor", "compare"):
+        cmd = sub.add_parser(action)
+        cmd.set_defaults(run=assist, action=action)
+        if action == "impact":
+            cmd.add_argument("symbol", help="Android Class.method, Class or desktop/file.mjs:symbol")
+        if action == "doctor":
+            cmd.add_argument("--refresh", action="store_true")
     args = parser.parse_args()
     args.run(args)
 

@@ -1,4 +1,6 @@
 import json
+import os
+from unittest.mock import patch
 from pathlib import Path
 import sys
 import tempfile
@@ -6,9 +8,64 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/agent"))
 import kit
+import symbols
+import output
 
 
 class KitTest(unittest.TestCase):
+    def test_hook_scope(self):
+        event = dict(tool_name="Bash", hook_event_name="PreToolUse", cwd=str(kit.ROOT))
+        with patch.object(output, "RTK", Path(__file__)):
+            for command in ["git status", "git log -10"]:
+                event["tool_input"] = dict(command=command)
+                rewritten = output.rewrite(event)["hookSpecificOutput"]["updatedInput"]["command"]
+                self.assertEqual(rewritten, "./.local/agent-kit/rtk.exe " + command)
+                self.assertFalse(output.rewrite(dict(event, cwd=str(kit.ROOT.parent))))
+                self.assertFalse(output.rewrite(dict(event, tool_name="apply_patch")))
+                event["tool_input"]["sandbox_permissions"] = "require_escalated"
+                self.assertFalse(output.rewrite(event))
+            for command in ["git diff", "git status; git push", "git status | more", "git status --porcelain",
+                            "git log -10 >file", "git commit", "git status\n", "git status && exit"]:
+                self.assertFalse(output.rewrite(dict(event, tool_input=dict(command=command))))
+
+    def test_java_ambiguity(self):
+        data = "D\tA.run\trun(int)\tandroid/A.java\t2\t1\tMETHOD\n"
+        with self.assertRaises(symbols.Unavailable):
+            symbols.lookup(data, "B/run")
+        with self.assertRaises(symbols.Unavailable):
+            symbols.java_health(data)
+
+    def test_compiler_and_cache(self):
+        sdk = os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
+        hint = kit.ROOT / ".local/android-sdk.txt"
+        if not sdk and hint.exists():
+            sdk = hint.read_text(encoding="utf-8-sig").strip()
+        if not sdk or not (Path(sdk) / "platforms/android-36/android.jar").is_file():
+            self.skipTest("requires Android SDK 36")
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"ANDROID_HOME": sdk}):
+            root = Path(d)
+            (root / "android").mkdir()
+            f = root / "android/A.java"
+            f.write_text("""package lan.codex.mobile;
+                interface Base {void run(int i);}
+                class A implements Base {
+                    public void run(int i) {}
+                    void run(String s) {}
+                    void test(){run(2);run("run(0)");new B().run(2);}
+                }
+                class B {void run(int i){}}
+                """, encoding="utf8")
+            data, state = symbols.index(root)
+            self.assertEqual(state, "rebuilt")
+            self.assertEqual(symbols.index(root)[1], "hit")
+            matches = symbols.lookup(data, "A/run")
+            self.assertEqual(set(matches), {"run(int)", "run(java.lang.String)"})
+            self.assertEqual([len(x["uses"]) for x in matches.values()], [1, 1])
+            self.assertEqual(symbols.lookup(data, "Base.run", relation="I")["run(int)"]["uses"][0][-1], "A.run")
+            f.write_text("class A { void bad(){ missing(); } }", encoding="utf8")
+            with self.assertRaises(symbols.Unavailable):
+                symbols.index(root)
+
     def test_select(self):
         n, j = kit.plan(["desktop/queue.mjs", "android/EnterGate.java"])
         self.assertIn("revocations", n)

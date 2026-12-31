@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-31T10:46:19Z",
-  "updated_at": "2026-12-31T12:45:02Z",
+  "updated_at": "2026-12-31T12:59:06Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -17,9 +17,9 @@
     },
     "AGENTS.md": {
       "role": "index",
-      "sha256": "3b6ad19432632b859f7db9c8f7821f43298fd809a683c0bd970eb91e320d7702",
-      "size": 22572,
-      "normalized_sha256": "ddf91bf68d5eff5deee61ed4e466c80335a93564d2e65838bdc286ed3a879d47"
+      "sha256": "f89177e1a5a2d8d4a47fff8f88960f04cc88930f310ca09560ca8a14d2828e64",
+      "size": 22942,
+      "normalized_sha256": "189993505a6516142571f23f9a8af878c3e944b773c0d54614b692d1f97784c2"
     },
     "Install-LAN.ps1": {
       "role": "index",
@@ -41,9 +41,9 @@
     },
     "README.md": {
       "role": "index",
-      "sha256": "5e16fec3a9959b29bab172e4d8a340df49e15f5b886085c1238b1949ecfb2d7b",
-      "size": 51843,
-      "normalized_sha256": "78e70e7ea627d571ed1388770dd2fc52330bdd00265f0e2203c7478c5584dbfd"
+      "sha256": "d38b50b5a756d008fb499f094b2d89bd5f7099531e26c5dad88e580b1bfc7fc2",
+      "size": 53576,
+      "normalized_sha256": "343bb165e330ec05ded666bd64f67820ce8dd82223420873644eef4368219fb3"
     },
     "Start-LAN.ps1": {
       "role": "index",
@@ -743,9 +743,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "d9cae70b5985ad8d516463ff6d57bebce5b37d03e5b6ff14a51a49ae51cd92ee",
-      "size": 34001,
-      "normalized_sha256": "d9cae70b5985ad8d516463ff6d57bebce5b37d03e5b6ff14a51a49ae51cd92ee"
+      "sha256": "e70749e451ce17cf8263330282a52bdb848ba165bb41ace9e120a1e8b1f51495",
+      "size": 35424,
+      "normalized_sha256": "e70749e451ce17cf8263330282a52bdb848ba165bb41ace9e120a1e8b1f51495"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1303,9 +1303,9 @@
     },
     "tests/agent_kit_test.py": {
       "role": "observe",
-      "sha256": "c208229631934ba7fa4beaae74516a3dc25cab252dadd9847064f5c8c0e5dcd9",
-      "size": 2137,
-      "normalized_sha256": "cb8aa3622ee6980379e33b7f66c7c83270332c7a84aa3969f8ab923144e4b5ad"
+      "sha256": "6e3c9f61ef836a8c3663d58d7bb3611c679aa5715542ded886ef431450ee2472",
+      "size": 5216,
+      "normalized_sha256": "6e3c9f61ef836a8c3663d58d7bb3611c679aa5715542ded886ef431450ee2472"
     },
     "tests/answer-receipts.test.mjs": {
       "role": "observe",
@@ -1463,23 +1463,53 @@
       "size": 1190,
       "normalized_sha256": "e71513a61f296eecd1a96c2e240a940d52681ea9b02a65ddca1f79fc4372ec6e"
     },
+    "tools/agent/AndroidIndex.java": {
+      "role": "index",
+      "sha256": "ddb4f1a4bf4ba701f167f551b6051e0ba043fc5456e85fd7a81905fb0af5cfd1",
+      "size": 6699,
+      "normalized_sha256": "ddb4f1a4bf4ba701f167f551b6051e0ba043fc5456e85fd7a81905fb0af5cfd1"
+    },
+    "tools/agent/configure.py": {
+      "role": "index",
+      "sha256": "4f764b72acc6d9e67a715da998f9f4217ec74ded1774bdaf8d98e695d1de8ea1",
+      "size": 3501,
+      "normalized_sha256": "4f764b72acc6d9e67a715da998f9f4217ec74ded1774bdaf8d98e695d1de8ea1"
+    },
     "tools/agent/kit.py": {
       "role": "index",
-      "sha256": "8cd5dc2c7a87e458aa5065aa1616f229711cb87688363cc88b0650b5d10a395b",
-      "size": 10552,
-      "normalized_sha256": "54503c2a1b8c0f56bc10560d40ab86bd4b97fa5d07381bbaef76d28ba1ef01cb"
+      "sha256": "8d3ea34ddc4f7f0fc9ca3fa6985f28419416d44b21355089aa705e9436212b16",
+      "size": 12262,
+      "normalized_sha256": "81e57be53b020d107c37a1ee63a0edc4bafaf4b51a31ad9d28ce6b88f518099b"
     },
     "tools/agent/lessons.md": {
       "role": "index",
-      "sha256": "8c4261e791fb9c48bcca4f7397213f0cc431018f3eff0bb7401aacca65190149",
-      "size": 1619,
-      "normalized_sha256": "8c4261e791fb9c48bcca4f7397213f0cc431018f3eff0bb7401aacca65190149"
+      "sha256": "93a3ad7486ee53442c1ed03001b73a9213908d321989f940b73ed9fc01304326",
+      "size": 1844,
+      "normalized_sha256": "93a3ad7486ee53442c1ed03001b73a9213908d321989f940b73ed9fc01304326"
+    },
+    "tools/agent/output.py": {
+      "role": "index",
+      "sha256": "22bdfe8b9c257fb7cf437219c2d3ec9a9da524d070731d41019ade4befc06d13",
+      "size": 2547,
+      "normalized_sha256": "22bdfe8b9c257fb7cf437219c2d3ec9a9da524d070731d41019ade4befc06d13"
+    },
+    "tools/agent/serena_bridge.py": {
+      "role": "index",
+      "sha256": "9418013c7c76cb6ba9492db50526fa3a6c1f0bb7f70e96dfab09b06964204195",
+      "size": 7324,
+      "normalized_sha256": "9418013c7c76cb6ba9492db50526fa3a6c1f0bb7f70e96dfab09b06964204195"
     },
     "tools/agent/setup.ps1": {
       "role": "index",
-      "sha256": "f3c606e13aea24792288fc80c62a7a3969967b7b20af879214604267279e5606",
-      "size": 2458,
-      "normalized_sha256": "f3c606e13aea24792288fc80c62a7a3969967b7b20af879214604267279e5606"
+      "sha256": "a68d2fa5ef86a2e7c6da4e418cf034255a4c6f5358b2a1997576a3e8038aaecf",
+      "size": 1886,
+      "normalized_sha256": "a68d2fa5ef86a2e7c6da4e418cf034255a4c6f5358b2a1997576a3e8038aaecf"
+    },
+    "tools/agent/symbols.py": {
+      "role": "index",
+      "sha256": "55dde224c573741a04ff5b99f400aa1ad9ac7a0b9011e7b6a3864095718a3c9c",
+      "size": 4861,
+      "normalized_sha256": "55dde224c573741a04ff5b99f400aa1ad9ac7a0b9011e7b6a3864095718a3c9c"
     },
     "使用说明.md": {
       "role": "index",

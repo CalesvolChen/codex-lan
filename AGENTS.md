@@ -59,8 +59,9 @@ if ($LASTEXITCODE) { throw 'APK install failed' }
 
 ## 开发工具使用
 
-- 开发定位时先按症状用 `python tools/agent/kit.py learn 关键词` 查已验证经验。结合 AOCI 定位文件，优先使用可用的 Serena 查询符号。跨文件修改尤其是 Java 用 `python tools/agent/kit.py refs 标识符` 和源码复核。遇到可复用的新问题，验证后脱敏更新 tools/agent/lessons.md。
-- 已安装 RTK 时，日常状态和差异摘要用 `python tools/agent/kit.py git status` 或 `git diff` 子命令。精确审查、提交和脚本解析用原生 Git。排查上下文开销时运行 `python tools/agent/kit.py tokens`，不贴原始会话内容。
+- 开发定位先用 `python tools/agent/kit.py learn 关键词` 查经验，结合 AOCI 选择文件。文案、常量和路由用 rg，结构与定义优先用 Serena 概览和符号查询。变更方法、接口或队列前先用引用、实现或 `impact 类名.方法`、`impact desktop/文件.mjs:符号` 核对调用方及建议测试，涉及协议时另查两端。后续子命令均沿用以上 Python 前缀。
+- 新装或查询异常时运行 `doctor`，无需每轮重建。Android 引用与实现应看到 javac 结果。旧会话、编译失败、空结果和动态引用用 `refs 标识符` 与源码核对，不能凭空列表删代码。已复现的新经验脱敏更新 tools/agent/lessons.md。
+- 日常 Git 摘要用本项目 RTK。Hook 未启用时用 `git status`、`git diff` 等 kit.py 子命令。审查、提交和脚本解析保留原生命令及完整输出。评估优化用 `compare`，查看会话用量用 `tokens`，不贴原始会话内容。
 - 开发改动后运行 `python tools/agent/kit.py test`，并行工作区可显式传本轮相对路径。共享逻辑或发布前运行 `test --all` 并补齐适用专项测试。UI 任务按既定设备顺序使用 `ui --transport N` 检查前台页面，交互仍需实测。工具缺失时用原有命令完成对应检查并说明限制。
 
 ## 本地开发

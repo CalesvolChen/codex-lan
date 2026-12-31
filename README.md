@@ -464,14 +464,22 @@ work/kite-eval/venv/Scripts/python.exe experiments/kite/test_demand.py work/kite
 
 ## Agent 开发工具
 
-在 Windows x64 仓库根运行 `pwsh -File tools/agent/setup.ps1`，需 uv、Node/npm、JDK 21 和网络。脚本在本项目安装 RTK OSS 1.4.0 与 Serena 2.1.0，已有同名安装或配置会保留。新开受信任的项目会话加载 MCP，首次启动可能下载语言服务。Serena 只开放符号概览、查找和引用三项工具。安装路径随工作区绑定，搬迁后核对本机配置。移动端和托盘无需这些工具。
+在 Windows x64 仓库根运行 `pwsh -File tools/agent/setup.ps1`，需 uv、Python 3.10+、Node/npm、JDK 21 和网络。仅本仓安装 RTK OSS 1.4.0 和 Serena 2.1.0。脚本识别旧版工具配置并升级，遇到自定义设置应先核对。路径随工作区绑定，搬迁后需核对。移动端与托盘无需这些依赖。
 
-以下命令使用 Python 3.10+，前缀为 `python tools/agent/kit.py`。
+在受信任项目新开会话加载 MCP。Serena 提供使用说明、符号概览、定义、引用、声明、实现和诊断七个只读入口。首次运行可能下载语言服务。Android 生产源码的引用与实现查询由项目适配器使用 JDK 编译器分析，按构建参数加载 Android 36 与 lib 下的 JAR。优先从 ANDROID_HOME、ANDROID_SDK_ROOT 或本地 SDK 路径文件定位平台。分析禁用注解处理，不打包。Java 其他语言服务结果仅作线索，尤其是平铺目录的诊断。
+
+项目 Hook 仅在仓库根匹配单独的 `git status` 和 `git log -10`，不改写 diff、管道、组合命令及写入。通过 Codex 的 `/hooks` 检查并信任本仓 Hook 后才会启用。未启用时使用下面的显式入口。保留原始输出可用 `git --no-pager status` 等原生命令。不要用摘要执行精确审查。
+
+以下命令使用 `python tools/agent/kit.py` 前缀。
 
 | 参数 | 用途 |
 | --- | --- |
+| `doctor`、`doctor --refresh` | 预热并通过独立 MCP 进程验证七个工具、SDK、恢复消息的两个调用方、网络接口实现和桌面队列与权限。刷新会重建 Java 索引。样本重构后同步更新检查 |
+| `impact ReceiptPolicy.resolve` | 按重载列出直接引用的文件、行、列、调用方和建议测试。位置从 1 开始。只覆盖 android 下正式 Java 源码，不包含反射、测试和动态分派。编译失败或样本缺失时停止，禁止把失败当作无调用 |
+| `impact desktop/queue.mjs:queue` | 查询桌面端引用并推荐测试。跨端协议仍需核对路由和 Android 请求。推荐项不替代发布回归 |
+| `compare` | 使用 o200k_base 对比 Git 命令原始输出和 RTK 输出，包含错误流，并列出读取调用文件与仅查询位置的大小。首次使用需联网获取词表，缓存限于本项目。只输出计数，属于样本对照，不能推算完整会话账单 |
 | `git status`、`git diff`、`git log` | 显式调用本地 RTK 查看摘要。完整审查用原生 Git |
-| `refs ReceiptPolicy` | 查标识符所在文件和行号，包含同名项与注释。Java 引用可能漏报，需交叉核对 |
+| `refs ReceiptPolicy` | 查标识符所在文件和行号，包含同名项与注释。Java 编译失败或查找测试时交叉核对 |
 | `test --plan`、`test`、`test --all` | 默认按未提交变更选测，也可传仓库相对路径。未知或无变更时运行全部 Node 测试和 12 个可独立运行的 Java 测试类。设置 JAVA_HOME，日志在 work/agent-kit。单独的 JSON、设备、Rust、KITE 验收仍按改动执行 |
 | `ui --transport N --expect "设置"` | N 来自 adb devices -l 的 transport_id。测试手机或平板须已在应用前台。UI Automator 只读检查应用节点，可省略精确文案断言。仅输出计数和旋转，不保存页面，不证明交互流程正确 |
 | `learn 投递` | 检索[已验证经验](tools/agent/lessons.md) |

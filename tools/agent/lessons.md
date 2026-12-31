@@ -2,7 +2,8 @@
 
 按「症状 / 原因 / 处理 / 验证依据」追加已复现的问题。保留适用条件，失效后修订。禁止粘贴聊天、设备标识、凭据和原始日志。
 
-- Java 引用漏报 / 本仓用 javac 直接编译，Serena 能看到 ReceiptPolicy 枚举但 resolve 引用曾返回空 / 用 refs ReceiptPolicy 交叉检查，核对 android/QuickRecovery.java 和 android/SendRecovery.java，不能据空列表删除代码。
+- Java 引用漏报或混入枚举其他成员 / 原生语言服务曾遗漏两处调用，打开文件后仍有重复 / 运行 doctor 和 impact ReceiptPolicy.resolve，核对 QuickRecovery.poll 与 SendRecovery.settle。返回值没有 javac 来源时按旧会话处理。不要凭空结果删除代码。
+- 接口实现为空 / Handover.Network 有匿名实现 / 用 find_implementations 查 Handover/Network，核对 android/LanRoutes.java，接口实现和调用点分开查询。
 - Java 编译卡住 / Windows 的 javapath 转发器曾在子进程中挂起 / 将 JAVA_HOME 指向 JDK，测试入口优先使用其 bin，运行 test android/AnswerState.java 复核。
 - JavaScript 引用为空 / 缺少覆盖 .mjs 的项目范围 / 保留 desktop/jsconfig.json，查 desktop/queue.mjs 的 queue 应能定位 desktop/server.mjs。
 - UI 前台误判 / 部分系统的 dumpsys window windows 缺少焦点字段 / 使用 dumpsys window 检查当前窗口，前台不匹配就停止，见 kit.py 的 ui。
