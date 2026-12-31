@@ -270,6 +270,11 @@ async function route(q,b,reply,r){
  const auth=q.headers.authorization||'';
  const device=devices.find(auth);
  if(!device)return reply(401);
+ if(q.url==='/device-name'){
+  if(!b||('name' in b&&typeof b.name!=='string'))return reply(400);
+  return reply(200,devices.profile(device.id,b.model,b.name));
+ }
+ if(['/info','/list','/events'].includes(q.url)&&b?.model)devices.profile(device.id,b.model);
  if(['/info','/list','/events'].includes(q.url)&&b?.deviceName)devices.rename(device.id,b.deviceName);
  if(Date.now()-(seen.get(device.id)||0)>12000){
   seen.set(device.id,Date.now());

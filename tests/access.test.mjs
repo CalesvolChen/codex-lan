@@ -29,6 +29,17 @@ test('system name, alias and reset survive reconnect without replacing authoriza
  restored.add('sample','model',true,'My phone');
  assert.equal(restored.find('sample').name,'My phone');
 });
+test('mobile names belong to one pairing, with model and desktop override',t=>{
+ const file=setup(t),reg=registry(file);
+ reg.rename('old','Tablet');
+ assert.equal(reg.profile('old','T1','Office').display,'Office · T1');
+ reg.rename('old','Desktop',true);
+ assert.equal(reg.guests()[0].name,'Desktop · T1');
+ reg.rename('old','',true);
+ assert.equal(registry(file).profile('old').display,'Office · T1');
+ assert.equal(reg.profile('old','T1','').display,'Tablet · T1');
+ assert.equal(reg.profile('old','Tablet').display,'Tablet');
+});
 test('legacy approvals do not migrate to admin and no secret appears in the catalog',t=>{
  const reg=registry(setup(t));
  assert.equal(reg.byId('old').review,false);

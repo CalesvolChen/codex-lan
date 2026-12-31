@@ -2,6 +2,10 @@ import {randomUUID,createHash} from 'node:crypto';
 import fs from 'node:fs';
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const label=value=>typeof value==='string'?Array.from(value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,' ').replace(/\s+/gu,' ').trim()).slice(0,40).join(''):'';
+function display(e){
+ const name=e.alias||e.mobileName||e.systemName||e.name;
+ return e.model&&name!==e.model?name+' · '+e.model:name;
+}
 export function registry(file){
  const path=file('device');
  const old=fs.existsSync(path)?fs.readFileSync(path,'utf8').trim():'';
@@ -16,13 +20,21 @@ export function registry(file){
    fs.renameSync(path+'.new',path);
   }else fs.rmSync(path,{force:true});
   entries=next;
-  fs.writeFileSync(file('devices.tsv'),entries.map(e=>[e.id,e.name,e.role==='admin'?'1':'0',e.systemName||e.name,e.alias||''].join('\t')).join('\n'));
+  fs.writeFileSync(file('devices.tsv'),entries.map(e=>[e.id,display(e),e.role==='admin'?'1':'0',e.mobileName||e.systemName||e.name,e.alias||''].join('\t')).join('\n'));
  }
  if(old)save(entries);
  return {
   get revision(){return revision},
   byId(id){return entries.find(e=>e.id===id)},
-  guests(){return entries.filter(e=>e.role==='guest').map(({id,name,grants})=>({id,name,grants}))},
+  guests(){return entries.filter(e=>e.role==='guest').map(e=>({id:e.id,name:display(e),grants:e.grants}))},
+  profile(id,model,mobileName){
+   const e=entries.find(x=>x.id===id);
+   const next=label(model)||e.model||'',custom=mobileName===undefined?e.mobileName||'':label(mobileName);
+   if(next!==e.model||custom!==e.mobileName){
+    Object.assign(e,{model:next,mobileName:custom});save(entries);
+   }
+   return {mobileName:custom,model:next,systemName:e.systemName||e.name,alias:e.alias||'',display:display(e)};
+  },
   assign(changes){
    save(entries.map(e=>changes.has(e.id)&&e.role==='guest'?{...e,grants:changes.get(e.id)}:e));
   },
@@ -40,7 +52,7 @@ export function registry(file){
   },
   add(token,model,review,deviceName){
    const name=label(deviceName)||label(model)||'Android';
-   save([...entries,{id:randomUUID(),hash:digest(token),name,review,role:review?'admin':'guest',grants:[]}]);
+   save([...entries,{id:randomUUID(),hash:digest(token),name,systemName:name,model:label(model),review,role:review?'admin':'guest',grants:[]}]);
   },
   remove(id){save(entries.filter(e=>e.id!==id))},
   role(id,review){save(entries.map(e=>e.id===id?{...e,review,role:review?'admin':'guest',grants:[]}:e))}

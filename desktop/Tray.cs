@@ -260,7 +260,7 @@ sealed class Tray : ApplicationContext {
             var save=new Button{Text="保存",Bounds=new Rectangle(272,133,106,38),DialogResult=DialogResult.OK};
             dialog.Controls.AddRange(new Control[]{input,
                 new Label{Text=systemName+" · "+id.Substring(0,5),UseMnemonic=false,AutoEllipsis=true,Bounds=new Rectangle(22,18,356,30)},
-                new Label{Text="留空跟随安卓系统名称，备注仅用于这台电脑的配对。",ForeColor=Color.DimGray,Bounds=new Rectangle(22,91,356,40)},cancel,save});
+                new Label{Text="留空跟随移动端名称，备注仅用于这台电脑的配对。",ForeColor=Color.DimGray,Bounds=new Rectangle(22,91,356,40)},cancel,save});
             dialog.AcceptButton=save;dialog.CancelButton=cancel;
             if(dialog.ShowDialog(form)==DialogResult.OK)
                 Send("rename "+id+" "+Convert.ToBase64String(Encoding.UTF8.GetBytes(input.Text.Trim())));

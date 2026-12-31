@@ -11,8 +11,8 @@ import static lan.codex.mobile.Workspace.obj;
 
 final class ConnectionPanel extends CenterPanel {
  static final int HOME=-1,PAIRS=0,STATUS=1,NETWORK=2,DIAG=3,UPDATE=4;
- static final String[] titles={"切换或添加电脑","电脑状态","异地组网","连接诊断","检查更新"};
- static final String[] icons={"monitor","tasks","edit","tools","refresh"};
+ static final String[] titles={"切换或添加电脑","电脑状态","异地组网","连接诊断","检查更新","本机名称"};
+ static final String[] icons={"monitor","tasks","edit","tools","refresh","edit"};
  final boolean pairing;
  int generation;
  ConnectionPanel(Main a){super(a);pairing=a.link==null||"pair".equals(a.screen);}
@@ -33,15 +33,52 @@ final class ConnectionPanel extends CenterPanel {
   if(wide||page==HOME){
    LinearLayout nav=pane("电脑与连接",true,false);
    if(!wide&&!pairing)summary(nav);
-   for(int i=0;i<(pairing?1:titles.length);i++)category(nav,i,titles[i],icons[i],page==i);
+   if(!pairing)category(nav,5,titles[5],icons[5],page==5);
+   for(int i=0;i<(pairing?1:5);i++)category(nav,i,titles[i],icons[i],page==i);
    if(page==HOME)return;
   }
   LinearLayout body=pane(titles[page],false,!wide&&!pairing);
   switch(page){
    case PAIRS:paired(body);break;
    case NETWORK:network(body);break;
+   case 5:deviceName(body);break;
    default:report(body);
   }
+ }
+ void deviceName(LinearLayout body){
+  TextView info=text(body,"正在读取设备名称…",GREY);
+  request("/device-name",(r,ms)->{
+   if(r==null||!r.has("mobileName")){
+    info.setText("无法读取，请确认电脑端已更新并在线。");
+    action(body,"重试","refresh",()->render(5));return;
+   }
+   String system=r.optString("systemName"),alias=r.optString("alias"),model=r.optString("model");
+   info.setText("设备型号  ·  "+model);
+   EditText field=a.input(system);field.setSingleLine();field.setText(r.optString("mobileName"));
+   field.setContentDescription("本机名称");field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
+   field.setBackground(a.bg(a.ui.soft,10));a.pad(field,12,10);a.add(body,field,-1,50);
+   TextView preview=text(body,"",INK);
+   Runnable update=()->{
+    String name=field.getText().toString().trim();
+    if(name.isEmpty())name=system;
+    if(!alias.isEmpty())name=alias;
+    preview.setText("列表显示  ·  "+name+(name.equals(model)?"":" · "+model));
+   };
+   field.addTextChangedListener(new android.text.TextWatcher(){
+    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+    public void onTextChanged(CharSequence s,int start,int before,int count){update.run();}
+    public void afterTextChanged(android.text.Editable s){}
+   });update.run();
+   text(body,"仅用于当前电脑，留空恢复系统名称。"+(alias.isEmpty()?"":"电脑端已设置备注，清空备注后才会显示本机名称。"),GREY);
+   TextView save=a.button("保存名称",INK,WHITE,()->{});a.add(body,save,-1,48);
+   save.setOnClickListener(v->{
+    save.setEnabled(false);a.hide();
+    w.api("/device-name",obj("name",field.getText().toString().trim()),result->{
+     a.toast("已保存 · "+result.optString("display"));
+     if(isShowing()&&page==5)render(5);
+    },()->save.setEnabled(true));
+   });
+  });
  }
  TextView text(LinearLayout body,String value,int color){
   TextView t=a.txt(value,14,color,false);a.pad(t,10,7);t.setLineSpacing(a.dp(5),1.08f);
