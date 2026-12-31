@@ -100,9 +100,7 @@ final class Workspace {
   infoModel=infoRow(facts,"tools","模型");
   infoState=infoRow(facts,"running","状态");
   body.addView(facts);a.gap(body,8);
-  String id=a.thread;
   if(a.mobile.continuity!=null)a.add(body,a.button("轻量交接",0,a.BLUE,()->{sheet.dismiss();a.mobile.continuity.preview();}),-1,46);
-  a.add(body,a.button("复制会话 ID",0,a.BLUE,()->a.copyText(id)),-1,46);
   sheet.setOnDismissListener(d->{if(infoPanel==sheet){infoPanel=null;infoState=infoModel=null;}});
   refreshInfo();sheet.showBody(body,true);
  }
@@ -212,19 +210,21 @@ final class Workspace {
   if(!a.restricted)manage(t,true);
  }
  void manage(JSONObject t){manage(t,false);}
- void manage(JSONObject t,boolean batch){
+ void manage(JSONObject t,boolean fromLongPress){
   if(a.restricted)return;
   String id=t.optString("id");
   boolean pin=t.optBoolean("pin"),archived=t.optBoolean("archived"),legacy=!t.optString("legacyFolder").isEmpty();
+  Studio.Menu m=section(t.optString("title"));
+  if(fromLongPress&&!id.isEmpty())m.add("copy","复制会话 ID",()->a.copyText(id));
   if(archived||legacy||!t.optString("folder").isEmpty()){
-   Studio.Menu m=section(t.optString("title")).add("archive",archived?"取消归档":"恢复至列表",()->mark(id,"folder",""));
-   if(batch)m.add("select>","批量管理",()->new Batch(a).choose());
+   m.add("archive",archived?"取消归档":"恢复至列表",()->mark(id,"folder",""));
+   if(fromLongPress)m.add("select>","批量管理",()->new Batch(a).choose());
    m.show();
    return;
   }
-  Studio.Menu m=section(t.optString("title")).add("edit","重命名桌面会话",()->rename(t))
+  m.add("edit","重命名桌面会话",()->rename(t))
    .add("pin",pin?"取消置顶":"置顶",()->mark(id,"pin",!pin));
-  if(batch)m.add("select>","批量管理",()->new Batch(a).choose());
+  if(fromLongPress)m.add("select>","批量管理",()->new Batch(a).choose());
   m.add("|archive","归档",()->mark(id,"folder","archive")).show();
  }
  void rename(JSONObject t){
