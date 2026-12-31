@@ -9,7 +9,7 @@ final class ReplyRow extends LinearLayout {
  final Timeline timeline;
  final Main a;
  final String flow;
- final boolean progress,user,questionOnly;
+ final boolean progress,user,questionOnly,lightweight;
  final long pos,first,last;
  final LinearLayout content;
  TextView disclosure;
@@ -27,6 +27,9 @@ final class ReplyRow extends LinearLayout {
  }
  ReplyRow(Timeline timeline,JSONObject message,String stamp){
   super(timeline.a);this.timeline=timeline;a=timeline.a;setOrientation(VERTICAL);setTag(stamp);
+  String source=message.optString("text");
+  lightweight=(message.optJSONArray("files")==null||message.optJSONArray("files").length()==0)
+   &&!source.contains("mermaid")&&!source.contains("visualize")&&!source.contains("〔图片〕")&&!source.contains("〔视频〕");
   questionOnly=message.optBoolean("questionOnly");
   flow=message.optString("flow");progress=message.optBoolean("progress");user=message.optBoolean("user");
   pos=message.optLong("pos");first=message.optLong("flowStart",-1);last=message.optLong("flowEnd",-1);
@@ -65,6 +68,7 @@ final class ReplyRow extends LinearLayout {
   }
   a.add(this,content,-1,-2);paint();
  }
+ Runnable deferred;
  void paint(){
   boolean open=first<0||timeline.expanded.contains(flow);
   JSONObject stats=open?timeline.failures.get(flow):null;
@@ -83,7 +87,11 @@ final class ReplyRow extends LinearLayout {
   }
   Long next=timeline.prompts.higher(pos),prev=timeline.rows.lowerKey(pos);
   boolean preview=next!=null&&next<last&&(pos==first||prev!=null&&timeline.prompts.contains(prev));
-  content.setVisibility(!questionOnly&&(open||user||pos==last||preview)?VISIBLE:GONE);
+  boolean visible=!questionOnly&&(open||user||pos==last||preview);
+  if(visible&&deferred!=null){
+   Runnable render=deferred;deferred=null;render.run();
+  }
+  content.setVisibility(visible?VISIBLE:GONE);
  }
  @Override protected void onMeasure(int widthSpec,int heightSpec){
   if(user){

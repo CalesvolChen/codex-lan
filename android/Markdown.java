@@ -18,9 +18,23 @@ import org.commonmark.ext.gfm.tables.*;
 final class Markdown {
  static final Parser parser=Parser.builder().includeSourceSpans(org.commonmark.parser.IncludeSourceSpans.BLOCKS).extensions(Arrays.asList(TablesExtension.create(),StrikethroughExtension.create())).build();
  final Main a;
- static final android.util.LruCache<String,Node> parsedBlocks=new android.util.LruCache<String,Node>(180000){
-  protected int sizeOf(String key,Node node){return Math.max(1000,key.length());}
+ // Cache by original source. Two formulas can have identical placeholder text.
+ static final class Parsed {
+  final FormulaText formulas=new FormulaText();
+  final Node doc;
+  Parsed(String source){doc=parser.parse(formulas.parse(source));}
+ }
+ static final android.util.LruCache<String,Parsed> parsedBlocks=new android.util.LruCache<String,Parsed>(180000){
+  protected int sizeOf(String key,Parsed value){return Math.max(1000,key.length());}
  };
+ static Parsed parsed(String source){
+  Parsed value=parsedBlocks.get(source);
+  if(value==null){
+   value=new Parsed(source);
+   if(source.length()<=32000)parsedBlocks.put(source,value);
+  }
+  return value;
+ }
  FormulaText math=new FormulaText();
  final boolean progress;
  org.json.JSONObject message;
@@ -48,8 +62,7 @@ final class Markdown {
  static void warm(String source){
   if(source.isEmpty()||source.length()>32000)return;
   try{
-   String key=new FormulaText().parse(source);
-   if(parsedBlocks.get(key)==null)parsedBlocks.put(key,parser.parse(key));
+   parsed(source);
   }catch(RuntimeException|StackOverflowError ignored){}
  }
  void render(LinearLayout l,String source){
@@ -60,8 +73,7 @@ final class Markdown {
     files.add(f.optString("name"),f.optString("source",""));
    }
   }
-  try{String parsed=math.parse(source);Node doc=parsedBlocks.get(parsed);
-   if(doc==null){doc=parser.parse(parsed);parsedBlocks.put(parsed,doc);}blocks(l,doc,0);}
+  try{Parsed value=parsed(source);math=value.formulas;blocks(l,value.doc,0);}
   catch(RuntimeException|StackOverflowError e){placed.clear();gallery.clear();l.removeAllViews();TextView t=text(16);t.setText(source);l.addView(t);}
  }
  // Parse on the stream reader. Each document is handed to the UI exactly once.

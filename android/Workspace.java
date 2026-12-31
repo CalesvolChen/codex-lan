@@ -351,20 +351,38 @@ final class Workspace {
  }
  void locate(){
   if(target<0||a.timeline==null)return;
-  View v=a.timeline.rows.get(target);
-  if(v==null){if(a.timeline.earlier.getVisibility()==0){a.load(a.timeline.first);return;}target=-1;return;}
-  if(v instanceof Space){a.timeline.window();v=a.timeline.rows.get(target);}target=-1;a.timeline.stick=false;ScrollView sc=a.scroll;
-  int delta=offset;offset=0;
-  final int fraction=a.timeline.reading.fraction;a.timeline.reading.fraction=0;
-  final View focus=v;highlight(focus,a.studio.needle);
-  // A cached row can already be attached while its replacement still needs layout.
-  Timeline page=a.timeline;int ticket=++page.navigation;
+  Timeline page=a.timeline;
+  if(page.positioning==target)return;
+  View v=page.rows.get(target);
+  if(v==null){
+   if(page.earlier.getVisibility()==View.VISIBLE&&page.first>target){a.load(page.first);return;}
+   if(!page.rows.isEmpty()&&!page.cached)page.cancelTarget();
+   return;
+  }
+  if(v instanceof Space)page.window();
+  // Keep the key protected from trimming until layout has the final coordinates.
+  long key=page.positioning=target;
+  page.stick=false;
+  ScrollView sc=page.scroll;
+  int ticket=++page.navigation;
   sc.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
    public boolean onPreDraw(){
     sc.getViewTreeObserver().removeOnPreDrawListener(this);
-    if(page!=a.timeline||ticket!=page.navigation||page.dragging||!focus.isAttachedToWindow())return true;
+    if(page!=a.timeline||target!=key)return true;
+    if(ticket!=page.navigation||page.dragging){page.cancelTarget();return true;}
+    View focus=page.rows.get(key);
+    if(focus==null||focus instanceof Space||!focus.isAttachedToWindow()){
+     page.positioning=-1;
+     if(focus==null)locate();else page.cancelTarget();
+     return true;
+    }
+    int y=focus.getTop()+offset+(int)(focus.getHeight()*(page.reading.fraction/1000f));
     page.stick=false;
-    sc.scrollTo(0,focus.getTop()+delta+(int)(focus.getHeight()*(fraction/1000f)));
+    sc.scrollTo(0,y);
+    sc.fling(0);
+    page.cancelTarget();
+    page.trackViewport();page.updateJump();
+    highlight(focus,a.studio.needle);
     if(!a.studio.needle.isEmpty())a.ui.intro(focus,0,3);
     return true;
    }

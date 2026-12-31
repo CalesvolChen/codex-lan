@@ -36,11 +36,12 @@ final class QuestionIndex {
   locate(key,0,fraction);
  }
  void locate(long key,int delta,int fraction){
+  page.navigation++;page.cancelTarget();page.cancelWork();
   page.explicitJump=true;page.reading.touched=true;page.reading.fraction=fraction;
   page.stick=false;a.ws.offset=delta;a.ws.target=key;a.ws.locate();
  }
  void restore(){
-  if(bottom)a.bottom();else if(back>=0)locate(back,offset,0);
+  if(bottom)page.latest();else if(back>=0)locate(back,offset,0);
   back=-1;bottom=false;
  }
  void previous(){
@@ -48,8 +49,10 @@ final class QuestionIndex {
   if(at<0&&!page.rows.isEmpty())at=page.rows.firstKey();
   Long key=page.prompts.lower(at);
   if(key!=null){jump(key);return;}
+  int ticket=page.navigation;
   JSONObject q=obj("id",a.thread,"directory",true,"cursor",a.thread,"before",at);
   a.ws.api("/find",q,r->{
+   if(page!=a.timeline||ticket!=page.navigation)return;
    JSONObject first=r.optJSONArray("matches").optJSONObject(0);
    if(first!=null)jump(first.optLong("pos"));else a.toast("没有更早的提问");
   });

@@ -17,8 +17,11 @@ final class Timeline {
    if(owner==null){super.onLayout(changed,l,t,r,b);return;}
    // The old child bounds are still valid here, including during a fling.
    // Preserve only changes above the reader, never growth below the viewport.
-   boolean pinned=owner.stick&&!owner.dragging;
-   View anchor=pinned?null:owner.anchor;
+   // Do not start a zero-velocity fling at the old anchor just before
+   // the directory positions a newly prepended row in pre-draw.
+   boolean locating=owner.positioning>=0;
+   boolean pinned=!locating&&owner.stick&&!owner.dragging;
+   View anchor=pinned||locating?null:owner.anchor;
    int offset=owner.anchorOffset;
    owner.layingOut=true;
    try{
@@ -104,7 +107,7 @@ final class Timeline {
    }else if(action!=MotionEvent.ACTION_MOVE||event.getPointerCount()!=1)swipe.cancel();
    else if(swipe.move(event.getRawX(),event.getRawY(),slop,main.dp(24),
            event.getEventTime()-event.getDownTime()>=ViewConfiguration.getLongPressTimeout()))main.hide();
-   if(owner!=null&&action==MotionEvent.ACTION_DOWN){owner.dragging=true;owner.reading.touched=true;owner.navigation++;}
+   if(owner!=null&&action==MotionEvent.ACTION_DOWN){owner.dragging=true;owner.reading.touched=true;owner.navigation++;owner.cancelTarget();}
    boolean handled=super.dispatchTouchEvent(event);
    if(owner!=null&&(!handled||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)){
     if(owner.dragging&&owner.reading.moved)owner.reading.schedule();
@@ -248,6 +251,7 @@ final class Timeline {
  String active="",partial="",saved="",completed="";
  boolean stick=true,dragging,layingOut;
  int navigation;
+ long positioning=-1;
  long first=0;
  Timeline(Main main){
   a=main;directory=new QuestionIndex(a,this);body=a.body;scroll=a.scroll;a.pad(body,20,6);
@@ -279,7 +283,7 @@ final class Timeline {
    if(y<oy&&distance()>a.dp(40))stick=false;
    if(distance()<a.dp(24))stick=true;
    // During a long fling, restore nearby placeholders before scrolling stops.
-   if(!trimQueued){trimQueued=true;scroll.postDelayed(trim,48);}
+   if(!trimQueued){trimQueued=true;scroll.postOnAnimation(trim);}
    trackViewport();scheduleRead();if(a.tablet.tablet)updateReading();updateJump();
   });
   if(!(scroll instanceof ChatScroll))body.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b!=ob)follow();});
@@ -338,7 +342,7 @@ final class Timeline {
   a.ui.show(jump,gap>a.dp(130));
  }
  void cancelTarget(){
-  a.ws.target=-1;a.ws.offset=0;reading.fraction=0;
+  positioning=-1;a.ws.target=-1;a.ws.offset=0;reading.fraction=0;
  }
  void latest(){
   if(a.timeline!=this)return;
@@ -408,6 +412,11 @@ final class Timeline {
  }
  ReplyRow bind(JSONObject m,long key,int i,String stamp){
    ReplyRow group=new ReplyRow(this,m,stamp);if(group.questionOnly)return group; // Keep command and timing anchors.
+   if(group.content.getVisibility()==View.GONE)group.deferred=()->populate(group,m,key,i);
+   else populate(group,m,key,i);
+   return group;
+ }
+ void populate(ReplyRow group,JSONObject m,long key,int i){
    LinearLayout row=group.content;
    boolean user=m.optBoolean("user"),progress=m.optBoolean("progress");
    String s=m.optString("text");row.setGravity(user?Gravity.END:Gravity.START);
@@ -415,7 +424,7 @@ final class Timeline {
    long when=m.optLong("time");
    if(m.optBoolean("inherited")&&i==0)row.addView(a.txt("源会话 · 分支前的记录",12,a.GREEN,true));
    String stampTime=when>0?new java.text.SimpleDateFormat(android.text.format.DateUtils.isToday(when)?"HH:mm":"M月d日  HH:mm",Locale.CHINA).format(new Date(when)):"";
-   if(a.screen.equals("bench")){new Markdown(a,false).render(row,s);return group;}
+   if(a.screen.equals("bench")){new Markdown(a,false).render(row,s);return;}
    if(user){
     if(m.has("sender")){
      String who=m.optString("sender")+(m.optBoolean("sentHere")?"（本机）":"");
@@ -472,7 +481,23 @@ final class Timeline {
    row.setOnLongClickListener(v->{a.ui.from(v,()->a.studio.actions(s,user,key));return true;});
    if(m.optInt("total")>s.length())a.add(row,a.button("继续阅读长消息",a.LIGHT,a.GREEN,()->a.studio.more(m,s.length())),-1,46);
    if(user)a.media.attach(row,m,false,null);
-   return group;
+ }
+ // Keep a small, bounded tail for the frequent history -> latest -> history
+ // path. Do not inflate extra rows. Skip attachments and embedded diagrams.
+ final Set<Long> retainedTail=new HashSet<>();
+ void retainTail(){
+  retainedTail.clear();
+  int chars=48000,remaining=36;
+  for(Map.Entry<Long,View> e:rows.descendingMap().entrySet()){
+   if(remaining--==0)break;
+   View v=e.getValue();
+   if(!(v instanceof ReplyRow))continue;
+   String tag=(String)v.getTag();
+   if(tag.length()>chars)break;
+   if(!((ReplyRow)v).lightweight)continue;
+   chars-=tag.length();
+   retainedTail.add(e.getKey());
+  }
  }
  boolean trimQueued;
  final Runnable trim=()->{trimQueued=false;window();};
@@ -480,19 +505,25 @@ final class Timeline {
   if(a.timeline!=this||scroll.getHeight()<1)return;
   if(a.ws.target<0&&rows.size()<24&&body.getHeight()<8*scroll.getHeight())return;
   int height=scroll.getHeight(),top=scroll.getScrollY(),i=0,restored=0;
+  long deadline=System.nanoTime()+3500000L;
   for(Map.Entry<Long,View> e:rows.entrySet()){
    i++;View old=e.getValue();if(old.getHeight()<=0)continue;
-   boolean far=old.getBottom()<top-2*height||old.getTop()>top+3*height;
-   if(e.getKey()==a.ws.target)far=false;
+   // Keep a wider eviction boundary than the prefetch band. Reversing
+   // direction should not repeatedly rebuild the same rich message.
+   boolean placeholder=old instanceof Space;
+   int margin=(placeholder?2:5)*height;
+   boolean far=old.getBottom()<top-margin||old.getTop()>top+height+margin;
+   if(e.getKey()==a.ws.target||!placeholder&&retainedTail.contains(e.getKey()))far=false;
    if(old instanceof ReplyRow){
     CommandGroup group=((ReplyRow)old).commands;
     if(group!=null&&group.expanded&&group.isShown())far=false;
    }
-   if(far==(old instanceof Space))continue;
+   if(far==placeholder)continue;
    String tag=(String)old.getTag();View v;
    if(far){v=new Space(a);v.setTag(tag);}
    else try{
-    if(restored>=3&&e.getKey()!=a.ws.target&&(old.getBottom()<top||old.getTop()>top+height)){
+    boolean visible=old.getBottom()>top&&old.getTop()<top+height;
+    if(!visible&&e.getKey()!=a.ws.target&&restored>0&&(restored>=3||System.nanoTime()>=deadline)){
      if(!trimQueued){trimQueued=true;scroll.postOnAnimation(trim);}
      continue;
     }
@@ -564,6 +595,7 @@ final class Timeline {
    if(initial||before!=0){
     int focus=messages.length()-1;
     if(a.ws.target>=0)while(focus>=0&&messages.optJSONObject(focus).optLong("pos")!=a.ws.target)focus--;
+    // A missing anchor needs this whole intervening page for continuity.
     start=Math.max(0,focus-(initial?7:13));
     // Keep a short turn and its disclosure together when opening the latest page.
     if(initial&&focus>=0){
@@ -622,6 +654,7 @@ final class Timeline {
    Long previous=rows.lowerKey(r.pos);
    if(r.first>=0&&(r.pos==r.first||r.pos==r.last||previous!=null&&prompts.contains(previous)))r.paint();
   }
+  retainTail();
   firstDraw();
   if(!trimQueued){trimQueued=true;scroll.postDelayed(trim,100);}
   if(before!=0){
