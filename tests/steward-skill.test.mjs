@@ -35,6 +35,10 @@ test('global skill handles new and existing projects without changing existing r
  assert.equal(invoke('init').registered,true);
  const globalPath=join(env.CODEX_HOME,'config.toml');
  const configText=readFileSync(globalPath,'utf8');
+ assert.match(configText,/mcp__project_steward__board/);
+ writeFileSync(globalPath,configText.replace('|mcp__project_steward__board',''));
+ assert.ok(invoke('repair').configured);
+ assert.equal(readFileSync(globalPath,'utf8'),configText);
  const args=JSON.parse(configText.match(/^args = (.*)$/m)[1]);
  const child=spawn(process.execPath,args,{env,cwd:other});
  const lines=createInterface({input:child.stdout})[Symbol.asyncIterator]();

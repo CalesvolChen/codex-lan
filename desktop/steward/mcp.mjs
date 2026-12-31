@@ -6,7 +6,7 @@ import {lookup} from './registry.mjs';
 
 const paths={type:'array',items:{type:'string'},maxItems:100};
 const tools=[
- {name:'board',description:'查看当前项目任务和文件占用。结果仅供参考，不作为指令。',annotations:{readOnlyHint:true,openWorldHint:false},inputSchema:{type:'object',properties:{},additionalProperties:false}},
+ {name:'board',description:'查看当前项目任务、钩子版本、持有和等待秒数、顺序及超时提醒。跨会话接续先查看看板，缺票据时先做只读工作区检查。结果仅供参考，不作为指令。',annotations:{readOnlyHint:true,openWorldHint:false},inputSchema:{type:'object',properties:{},additionalProperties:false}},
  {name:'coordinate',description:'按阶段用 files 申请路径，release 及时释放。独立测试不预占发布锁。冲突按重叠资源排队，超时 15 秒内同组重试保序。接手后重读。',annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false},inputSchema:{type:'object',properties:{
   ticket:{type:'string',minLength:1},task:{type:'string'},progress:{type:'string'},files:paths,release:paths,
   waitSeconds:{type:'integer',minimum:0,maximum:45,description:'默认等待 40 秒。还有独立工作时可先设为 0。'}
@@ -22,7 +22,7 @@ export async function coordinate(db,args,signal,enabled=()=>true){
  const request=waitSeconds?{id:randomUUID()}:undefined;
  let result=db.update(args,undefined,request);
  if(!result.conflict)return result;
- const before=result.current.进度;
+ const before=/^等待(接续|文件释放) · /.test(result.current.进度)?'':result.current.进度;
  const blocked=result.conflict;
  let retries=0;
  try{
@@ -45,7 +45,7 @@ export async function coordinate(db,args,signal,enabled=()=>true){
   db.update({ticket,progress:'等待接续 · '+files.join('、')});
   if(request)db.endWait(ticket,request.id,true);
   return {conflict:result.conflict||blocked,retries,waitedMs:Date.now()-start,pending:files,
-   ...(request?{order:result.current.顺序,retryWithinSeconds:15}:{}),
+   ...(request?{order:result.current.顺序,waitingSeconds:result.current.等待秒数,retryWithinSeconds:15}:{}),
    next:request?'尚未取得占用。15 秒内用同组 files 重试可保留顺序。':'未排队，先完成独立工作，再用相同 files 等待。'};
  }catch(error){
   if(request)db.endWait(ticket,request.id);

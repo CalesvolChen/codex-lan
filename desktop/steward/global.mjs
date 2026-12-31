@@ -16,7 +16,7 @@ const service=readFileSync(new URL('./mcp.mjs',import.meta.url));
 const serviceName='mcp-'+createHash('sha256').update(service).digest('hex').slice(0,20)+'.mjs';
 const mcp=join(runtime,serviceName);
 const approvals=['tools.board.approval_mode = "approve"','tools.coordinate.approval_mode = "approve"'];
-function block(legacy=false){
+function block(legacy=false,previous=false){
 
  const quote=JSON.stringify;
  const lines=[start,'[mcp_servers.project_steward]','command = '+quote(process.execPath),'args = '+quote(['--no-warnings',legacy?host:mcp,'global-mcp'])];
@@ -25,7 +25,9 @@ function block(legacy=false){
  const command='node --no-warnings "'+host.replaceAll('\\','/')+'" global-hook';
  for(const event of ['UserPromptSubmit','PreToolUse','PostToolUse','Stop','SessionEnd']){
   lines.push('[[hooks.'+event+']]');
-  if(event.endsWith('ToolUse'))lines.push('matcher = "^(Bash|apply_patch|Edit|Write)$"');
+  if(event.endsWith('ToolUse'))lines.push(event==='PreToolUse'&&!previous?
+   'matcher = "^(Bash|apply_patch|Edit|Write|mcp__project_steward__board)$"':
+   'matcher = "^(Bash|apply_patch|Edit|Write)$"');
   lines.push('[[hooks.'+event+'.hooks]]','type = "command"','command = '+quote(command),'timeout = 8');
  }
  return lines.concat(end,'').join('\n');
@@ -50,7 +52,7 @@ export function install(){
  const owned=prefix(old);
  const rest=a<0?old:old.slice(0,a)+old.slice(a+owned.length);
  const shape=s=>s.replaceAll('\r\n','\n').replaceAll(/[0-9a-f]{20}/g,'#').split('\n').filter(line=>!approvals.includes(line)).join('\n');
- if(a>=0&&![shape(prefix(block())),shape(prefix(block(true)))].includes(shape(owned)))throw Error('全局 CLS 配置有自定义修改，已保留，请核对差异');
+ if(a>=0&&![block(),block(false,true),block(true,true)].some(s=>shape(prefix(s))===shape(owned)))throw Error('全局 CLS 配置有自定义修改，已保留，请核对差异');
  if(/\[\s*mcp_servers\s*\.\s*["']?project_steward\b/.test(rest))throw Error('已有同名全局 MCP，未覆盖');
  if(existsSync(config)&&lstatSync(config).isSymbolicLink())throw Error('全局配置重定向');
  mkdirSync(runtime,{recursive:true});
