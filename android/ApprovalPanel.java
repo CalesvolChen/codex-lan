@@ -7,7 +7,7 @@ import org.json.*;
 
 final class ApprovalPanel {
  final Main a;
- final LinearLayout banner,content;
+ final LinearLayout banner,head,content,actions;
  final ScrollView sc;
  JSONArray requests=new JSONArray();
  boolean sending;
@@ -16,14 +16,17 @@ final class ApprovalPanel {
  ApprovalPanel(Main main){
   a=main;banner=a.box(true);banner.setBackground(a.ui.border(a.ui.panel,a.ui.line,18));
   banner.setVisibility(View.GONE);
+  a.pad(banner,12,10);
+  head=a.box(false);a.add(banner,head,-1,-2);
   sc=new ScrollView(a){
    @Override protected void onMeasure(int width,int height){
-    int limit=Math.round(MeasureSpec.getSize(height)*.54f);
+    int limit=Math.round(MeasureSpec.getSize(height)*.36f);
     if(limit>0)height=MeasureSpec.makeMeasureSpec(limit,MeasureSpec.AT_MOST);
     super.onMeasure(width,height);
    }
   };
-  content=a.box(true);a.pad(content,14,10);sc.addView(content,-1,-2);a.add(banner,sc,-1,-2);
+  content=a.box(true);sc.addView(content,-1,-2);a.add(banner,sc,-1,-2);
+  actions=a.box(false);a.add(banner,actions,-1,-2);
   LinearLayout.LayoutParams lp=a.ui.inset(-2,12,4);lp.bottomMargin=a.dp(12);a.root.addView(banner,lp);
  }
  void unavailable(){requests=new JSONArray();fingerprint="";banner.setVisibility(View.GONE);}
@@ -40,7 +43,7 @@ final class ApprovalPanel {
    if(!"approval".equals(data.optString("activity"))||list.length()>0&&data.optBoolean("canReview")){
     banner.setVisibility(View.GONE);return;
    }
-   content.removeAllViews();
+   head.removeAllViews();actions.removeAllViews();actions.setVisibility(View.GONE);content.removeAllViews();sc.scrollTo(0,0);
    content.addView(a.txt(data.optBoolean("canReview")?"请在电脑查看此类请求":"此设备未获审批权限，请在电脑处理",14,a.AMBER,true));
    banner.setVisibility(View.VISIBLE);return;
   }
@@ -57,30 +60,48 @@ final class ApprovalPanel {
   if(i<0||i>=requests.length())return;
   index=i;content.removeAllViews();sc.scrollTo(0,0);
   JSONObject r=requests.optJSONObject(i);
-  LinearLayout head=a.box(false);
-  TextView title=a.txt("待审批 · "+kind(r),14,a.AMBER,true);
-  a.ui.lead(title,"approval",a.AMBER,17,6);a.fill(head,title);
+  head.removeAllViews();actions.removeAllViews();
+  String count=requests.length()>1?"  "+(i+1)+" / "+requests.length():"";
+  TextView title=a.txt("待审批"+count,13,a.AMBER,true);
+  title.setMinimumHeight(a.dp(24));title.setGravity(Gravity.CENTER_VERTICAL);a.fill(head,title);
   if(requests.length()>1){
    ImageView back=a.ui.action("back","上一项",16,a.GREY,()->show(i-1));
    ImageView next=a.ui.action("right","下一项",16,a.GREY,()->show(i+1));
    back.setEnabled(i>0&&!sending);next.setEnabled(i+1<requests.length()&&!sending);
-   a.add(head,back,40,40);head.addView(a.txt((i+1)+" / "+requests.length(),13,a.GREY,false));a.add(head,next,40,40);
+   a.add(head,back,44,44);a.add(head,next,44,44);
   }
-  a.add(content,head,-1,requests.length()>1?40:28);
   JSONArray parts=r.optJSONArray("parts");
+  String reason="";
+  boolean details=false;
   for(int j=0;parts!=null&&j<parts.length();j++){
-   JSONObject p=parts.optJSONObject(j);a.gap(content,6);
-   content.addView(a.txt(p.optString("name"),12,a.GREY,true));a.gap(content,3);
-   TextView value=a.txt(p.optString("value"),14,a.INK,false);value.setTextIsSelectable(true);
-   if(!p.optString("name").equals("请求原因")){
-    value.setTypeface(Typeface.MONOSPACE);value.setBackground(a.bg(a.LIGHT,10));a.pad(value,10,7);
-   }
-   a.add(content,value,-1,-2);
+   JSONObject part=parts.optJSONObject(j);
+   if("请求原因".equals(part.optString("name")))reason=part.optString("value").trim();
+   else details=true;
   }
-  a.gap(content,8);
-  content.addView(a.txt(r.optBoolean("allow")?r.optString("scope"):"详情不完整或不支持单次允许，请在电脑核对。",13,a.AMBER,true));
-  a.gap(content,8);
-  LinearLayout actions=a.box(false);
+  if(reason.isEmpty())reason="当前会话想要"+kind(r)+"，请先核对"+(details?"详情。":"电脑端的请求。");
+  TextView question=a.txt(reason,15,a.INK,true);
+  a.pad(question,0,5);a.add(content,question,-1,-2);
+  if(!r.optBoolean("allow")){
+   a.add(content,a.txt("无法在此设备允许，请在电脑核对。",13,a.AMBER,true),-1,-2);
+  }
+  if(details){
+   LinearLayout extra=a.box(true);
+   extra.setVisibility(View.GONE);
+   TextView toggle=a.txt("查看详情",13,a.BLUE,true);
+   toggle.setGravity(Gravity.CENTER_VERTICAL);toggle.setMinimumHeight(a.dp(40));
+   a.ui.trail(toggle,"right",a.BLUE,16);
+   toggle.setFocusable(true);
+   Ui.click(toggle,v->{
+    boolean open=extra.getVisibility()!=View.VISIBLE;
+    if(open&&extra.getChildCount()==0)fillDetails(extra,parts);
+    extra.setVisibility(open?View.VISIBLE:View.GONE);
+    toggle.setText(open?"收起详情":"查看详情");
+    a.ui.trail(toggle,open?"down":"right",a.BLUE,16);
+    if(!open)sc.scrollTo(0,0);
+   });
+   a.add(content,toggle,-1,-2);a.add(content,extra,-1,-2);
+  }
+  actions.setVisibility(View.VISIBLE);actions.setPadding(0,a.dp(6),0,0);
   for(String choice:new String[]{"decline","accept"}){
    boolean yes=choice.equals("accept");
    String text=yes?("permissions".equals(r.optString("kind"))?"允许本轮":"允许一次"):"拒绝";
@@ -88,7 +109,18 @@ final class ApprovalPanel {
    b.setEnabled(!sending&&r.optBoolean(yes?"allow":"deny"));if(!b.isEnabled())b.setAlpha(.35f);
    b.setFilterTouchesWhenObscured(true);b.setMinimumHeight(a.dp(46));a.fill(actions,b);if(!yes)a.space(actions,10);
   }
-  a.add(content,actions,-1,48);
+ }
+ void fillDetails(LinearLayout extra,JSONArray parts){
+  for(int j=0;j<parts.length();j++){
+   JSONObject part=parts.optJSONObject(j);
+   String name=part.optString("name");
+   if("请求原因".equals(name))continue;
+   extra.addView(a.txt(name,12,a.GREY,true));a.gap(extra,3);
+   TextView value=a.txt(part.optString("value"),13,a.INK,false);
+   value.setTextIsSelectable(true);value.setTypeface(Typeface.MONOSPACE);
+   value.setBackground(a.bg(a.LIGHT,10));a.pad(value,10,7);
+   a.add(extra,value,-1,-2);a.gap(extra,6);
+  }
  }
  void submit(JSONObject r,String choice){
   if(sending||!a.resumed||a.ws.locked||!banner.isShown()||requests.optJSONObject(index)!=r||a.approvals!=this)return;
