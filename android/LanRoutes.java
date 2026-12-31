@@ -45,6 +45,25 @@ public final class LanRoutes extends Application {
   String other=alternate(pin);
   return !other.isEmpty()&&RoutePolicy.valid(other,true)&&vpn()?other:host;
  }
+ // A cellular default alone does not exclude a concurrent local Wi-Fi network.
+ // On incomplete network information, keep the normal LAN-first policy.
+ static boolean cellularOnly(){
+  if(cm==null)return false;
+  try{
+   Network active=cm.getActiveNetwork();
+   NetworkCapabilities current=cm.getNetworkCapabilities(active);
+   if(active==null||current==null||!RoutePolicy.allowWifi(current.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+     current.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN),current.hasTransport(NetworkCapabilities.TRANSPORT_VPN)))return false;
+   boolean seen=false;
+   for(Network n:cm.getAllNetworks()){
+    NetworkCapabilities c=active.equals(n)?current:cm.getNetworkCapabilities(n);
+    if(c==null||c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)||c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+      ||c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)||!c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))return false;
+    if(active.equals(n))seen=true;
+   }
+   return seen&&active.equals(cm.getActiveNetwork());
+  }catch(RuntimeException ignored){return false;}
+ }
  static Network wifi(String address){
   if(cm==null)return null;
   try{

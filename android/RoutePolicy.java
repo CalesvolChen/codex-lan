@@ -1,6 +1,9 @@
 package lan.codex.mobile;
 
 final class RoutePolicy {
+ static boolean skipLan(boolean pairedPeer,boolean overlay,boolean vpn,boolean cellularOnly,boolean coolingDown){
+  return pairedPeer&&!overlay&&!vpn&&(cellularOnly||coolingDown);
+ }
  static boolean allowWifi(boolean cellular,boolean notVpn,boolean vpn){
   return cellular&&notVpn&&!vpn;
  }

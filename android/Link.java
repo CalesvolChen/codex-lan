@@ -124,9 +124,12 @@ final class Link {
   android.net.Network wifi=overlay?null:LanRoutes.preferred(address);
   HttpsURLConnection c;
   // No request body or operation has been sent during route selection.
-  boolean backoff=!peer.isEmpty()&&!LanRoutes.vpn()&&Iroh.remote(pin);
+  // Do not probe a private LAN address over a cellular-only network every
+  // time the remote cooldown expires. Re-evaluate network availability per request.
+  boolean skipLan=RoutePolicy.skipLan(!peer.isEmpty(),overlay,LanRoutes.vpn(),
+    !peer.isEmpty()&&LanRoutes.cellularOnly(),Iroh.remote(pin));
   c=null;
-  if(!backoff){
+  if(!skipLan){
    try{
     try{c=connect(path,address,bytes.length,wifi);}
     catch(SocketException|SocketTimeoutException failure){
@@ -152,7 +155,7 @@ final class Link {
    if(LanRoutes.vpn()||generation!=LanRoutes.generation)throw new SocketException("Network changed");
    c=connect(path,"127.0.0.1:"+Math.abs(tunnel),bytes.length,null);
    remote=true;wifi=null;
-   if(!backoff&&generation==LanRoutes.generation)Iroh.connected(pin);
+   if(!skipLan&&generation==LanRoutes.generation)Iroh.connected(pin);
   }
   if(wifi!=null&&generation==LanRoutes.generation)LanRoutes.remember(address);
   route=remote?(tunnel<0?(profile.isEmpty()?"Iroh · 官方中继":"Iroh · 自建中继"):"Iroh · P2P 直连"):address+" · "+(wifi!=null?"Wi-Fi 直连":LanRoutes.vpn()?"系统 VPN":"系统默认");
