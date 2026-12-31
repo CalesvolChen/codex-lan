@@ -44,6 +44,7 @@ final class ActionSheet {
   ImageView back=ui.action("back","返回上一级",19,INK,d::back);
   back.setVisibility(View.GONE);a.add(head,back,40,44);
   TextView label=ui.heading(title,16);a.one(label);a.pad(label,12,10);a.fill(head,label);
+  if(title.isEmpty()&&!nested)head.setVisibility(View.GONE);
   ScrollView sc=new ScrollView(a);sc.setVerticalScrollBarEnabled(false);
   LinearLayout rows=a.box(true);sc.addView(rows);a.add(box,sc,-1,-2);
   MenuWindow.Page page=new MenuWindow.Page(box,rows,back);

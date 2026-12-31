@@ -166,6 +166,7 @@ public class Main extends Activity {
    if(b!=null&&link.pin.equals(b.getString("profile"))&&b.containsKey("last")){projectName=b.getString("project","");chat(new JSONObject().put("id",b.getString("last")).put("projectKey",b.getString("projectKey","")).put("title",b.getString("title")));}
    if(b==null){Watch.open(this,getIntent());files.incoming(getIntent());}else if(b.containsKey("pendingNotice")){ws.pendingNotice=b.getParcelable("pendingNotice");ws.processNotice();}else if(getIntent()!=null&&"lan.codex.mobile.NOTICE".equals(getIntent().getAction()))Watch.open(this,getIntent());
    Watch.launch(this);
+   if(b!=null&&b.getBoolean("appearance"))frame.post(()->SettingsPanel.open(this,SettingsPanel.LOOK));
   }catch(Exception e){pair();}
  }
  protected void onNewIntent(Intent it){super.onNewIntent(it);Watch.open(this,it);files.incoming(it);if(editor!=null&&files.shared!=null)files.applyShare();}
@@ -539,6 +540,8 @@ public class Main extends Activity {
  }
  final Runnable tick=new Runnable(){public void run(){if(!resumed)return;banners.poll();refresh();watchChanges();h.postDelayed(this,pollDelay());}};
  protected void onSaveInstanceState(Bundle b){
+  if(studio.sheet instanceof SettingsPanel&&studio.sheet.isShowing()&&((SettingsPanel)studio.sheet).page==SettingsPanel.LOOK)
+   b.putBoolean("appearance",true);
   if(ws.pendingNotice!=null)b.putParcelable("pendingNotice",ws.pendingNotice);
   if(screen.equals("chat")&&Workspace.current(this).equals(prefs)){save();b.putString("profile",link.pin);b.putString("last",thread);b.putString("title",title);b.putString("project",projectName);b.putString("projectKey",conversationProject);}
   if(media.cameraUri!=null){b.putString("camera",media.cameraUri.toString());b.putString("cameraThread",media.cameraThread);}super.onSaveInstanceState(b);

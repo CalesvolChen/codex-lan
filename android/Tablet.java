@@ -98,7 +98,7 @@ final class Tablet implements InputManager.InputDeviceListener {
  }
  void paint(){
   if(connection!=null){
-   connection.setText((connected?"已连接实体键盘":"未连接实体键盘")+"    ·    当前为"+(active?"键盘模式":"触控模式"));
+   connection.setText((connected?"键盘已连接":"键盘未连接")+" · "+(active?"键盘模式":"触控模式"));
    a.ui.lead(connection,"keyboard",active?a.BLUE:GREY,20,9);
   }
  }
@@ -112,46 +112,28 @@ final class Tablet implements InputManager.InputDeviceListener {
  }
  void show(){
   if(!tablet||a.ws.locked||a.isFinishing())return;
-  a.studio.close();a.hide();
-  Panel p=new Panel(a,"平板交互");a.studio.sheet=p;
-  LinearLayout body=a.box(true);a.pad(body,12,4);
-  TextView info=connection=a.txt("",14,GREY,false);p.setOnDismissListener(d->{if(connection==info)connection=null;});
-  controls(body,info,p::dismiss);p.showBody(body,true);
+  SettingsPanel.open(a,SettingsPanel.KEYS);
  }
- void controls(LinearLayout body){
-  body.addView(a.ui.heading("平板交互与快捷键",15));
-  TextView info=a.txt("",13,GREY,false);
-  connection=info;
-  a.studio.sheet.setOnDismissListener(d->{if(connection==info)connection=null;});
-  controls(body,info,a.studio::close);
+ void shortcuts(LinearLayout body){
+  shortcutGroup(body,"阅读与导航",new String[][]{
+    {"问题目录","Ctrl + J"},{"上一个问题","Ctrl + Shift + J"},{"搜索正文","Ctrl + F"},
+    {"翻阅消息","PgUp / PgDn"},{"回到最新消息","Ctrl + End"}});
+  shortcutGroup(body,"会话与工具",new String[][]{
+    {"切换会话","Ctrl + P"},{"新对话","Ctrl + N"},{"快捷指令","Ctrl + K"},
+    {"聚焦会话搜索","Ctrl + B"},{"显示或收起本轮详情","Ctrl + Shift + B"},{"查看快捷键","Ctrl + /"}});
+  shortcutGroup(body,"输入与听写",new String[][]{
+    {"聚焦输入框","Ctrl + L"},{"应用预测","Tab"},{"实体键盘发送","Enter"},
+    {"换行","Ctrl / Shift + Enter"},{"按住说话，松开识别","长按空格"},{"取消听写","Esc"}});
+  a.gap(body,8);body.addView(a.txt("触控板右键可管理会话。分栏快捷键仅在窗口足够宽时生效。",13,GREY,false));
  }
- void controls(LinearLayout body,TextView info,Runnable close){
-  paint();info.setGravity(Gravity.CENTER_VERTICAL);
-  info.setMinHeight(a.dp(36));a.add(body,info,-1,-2);a.gap(body,8);
-  TabSwipe modes=new TabSwipe(a);modes.pages(3,this::preference,i->modes.getChildAt(i).performClick(),null);
-  modes.setBackground(a.bg(LIGHT,16));a.pad(modes,4,4);
-  for(int i=0;i<3;i++){
-   int value=i;boolean on=preference()==i;
-   TextView t=a.button(new String[]{"自动切换","键盘模式","触控模式"}[i],on?INK:0,on?WHITE:INK,()->{
-    close.run();settings.edit().putInt("mode",value).apply();refresh();
-   });
-   t.setSelected(on);t.setTextSize(13);a.pad(t,0,4);t.setFocusable(true);t.setMinimumHeight(a.dp(44));a.fill(modes,t);
-  }
-  a.add(body,modes,-1,-2);a.gap(body,10);
-  body.addView(a.txt("自动切换会跟随实体键盘的连接状态。手动选择的模式会保留到下次更改。",13,GREY,false));
-  a.gap(body,16);a.line(body);a.gap(body,12);
-  body.addView(a.ui.heading("键盘模式快捷键",16));a.gap(body,5);
-  String[][] keys={{"问题目录","Ctrl + J"},{"上一个问题","Ctrl + Shift + J"},{"切换会话","Ctrl + P"},{"新对话","Ctrl + N"},{"聚焦输入框","Ctrl + L"},
-    {"应用预测","Tab"},{"实体键盘发送","Enter"},{"换行","Ctrl / Shift + Enter"},{"按住说话，松开识别","长按空格"},{"取消听写","Esc"},{"搜索正文","Ctrl + F"},{"快捷指令","Ctrl + K"},
-    {"聚焦会话搜索","Ctrl + B"},{"显示或收起本轮详情","Ctrl + Shift + B"},
-    {"翻阅消息","PgUp / PgDn"},{"回到最新消息","Ctrl + End"},{"切换模式与快捷键","Ctrl + /"}};
+ void shortcutGroup(LinearLayout body,String title,String[][] keys){
+  a.gap(body,10);body.addView(a.txt(title,13,GREY,true));a.gap(body,5);
   for(String[] pair:keys){
    if((!connected||!active)&&(pair[1].equals("Tab")||pair[1].equals("长按空格")||pair[0].equals("取消听写")))continue;
    LinearLayout line=a.box(false);a.fill(line,a.txt(pair[0],14,INK,false));
    TextView key=a.txt(pair[1],13,GREY,true);key.setBackground(a.ui.border(a.ui.soft,a.ui.line,7));a.pad(key,9,3);
    line.addView(key);line.setMinimumHeight(a.dp(34));a.add(body,line,-1,-2);
   }
-  a.gap(body,8);body.addView(a.txt("在会话列表里点按触控板右键可管理会话。分栏快捷键仅在窗口足够宽时生效。",13,GREY,false));
  }
  void cancelVoice(){
   enter.invalidate();tabHeld=false;
