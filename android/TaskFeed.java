@@ -7,6 +7,7 @@ final class TaskFeed {
  static final int LIMIT=5;
  static final long DAY=86400000L;
  final List<JSONObject> waiting=new ArrayList<>(),active=new ArrayList<>(),done=new ArrayList<>();
+ final List<JSONObject> drafts=new ArrayList<>();
  int unread;
  static long millis(long time){return time<100000000000L?time*1000:time;}
  // Desktop catalog order. Older servers and cached lists lack recencyAt.
@@ -24,11 +25,14 @@ final class TaskFeed {
   String state=t.optString("activity");
   return "approval".equals(state)||"input".equals(state);
  }
- TaskFeed(JSONArray rows,String query,long now){
+ TaskFeed(JSONArray rows,String query,long now){this(rows,query,now,id->false);}
+ TaskFeed(JSONArray rows,String query,long now,java.util.function.Predicate<String> hasDraft){
   String term=query.trim().toLowerCase(Locale.ROOT);
   for(int i=0;i<rows.length();i++){
    JSONObject t=rows.optJSONObject(i);
    if(t==null||TaskScope.archived(t)||!(t.optString("title")+" "+t.optString("project")).toLowerCase(Locale.ROOT).contains(term))continue;
+   // Drafts overlap task states and are independent of the recent results window.
+   if(hasDraft.test(t.optString("id")))drafts.add(t);
    if(pending(t)||t.has("queueIssue"))waiting.add(t);
    else if(TaskScope.active(t))active.add(t);
    else if(TaskScope.completed(t)||failed(t)){
@@ -40,6 +44,7 @@ final class TaskFeed {
   }
   waiting.sort(RECENT_ORDER);
   active.sort(RECENT_ORDER);
+  drafts.sort(RECENT_ORDER);
   done.sort(RECENT_ORDER);
  }
  List<JSONObject> results(boolean all){

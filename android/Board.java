@@ -13,22 +13,19 @@ final class Board {
  void render(LinearLayout root,String query,boolean side){render(root,query,side,a.list);}
  void render(LinearLayout root,String query,boolean side,JSONArray data){
   root.removeAllViews();a.pad(root,side?0:14,0);
-  TaskFeed feed=new TaskFeed(data,query,System.currentTimeMillis());
+  TaskFeed feed=new TaskFeed(data,query,System.currentTimeMillis(),id->DraftFiles.marked(a,id));
   Runnable redraw=()->render(root,query,side,data);
   if(a.prefs.getLong("offlineSince",0)>0)a.add(root,a.ui.center("离线 · 显示上次任务",13,a.AMBER),-1,38);
   group(root,"待处理",feed.waiting,side);
+  if(!feed.drafts.isEmpty()){
+   if(section(root,"草稿  "+feed.drafts.size(),"draftsCollapsed",query,redraw)){
+    for(JSONObject t:feed.drafts)draftRow(root,t,side);
+   }
+  }
   group(root,"执行中",feed.active,side);
   if(!feed.done.isEmpty()){
-   boolean collapsed=a.prefs.getBoolean("resultsCollapsed",false)&&query.isEmpty();
    String label="最近完成  "+feed.done.size()+(feed.unread>0?"  ·  "+feed.unread+" 条未读":"");
-   TextView h=a.button(label,0,INK,()->{
-    a.prefs.edit().putBoolean("resultsCollapsed",!collapsed).apply();expanded=false;redraw.run();
-   });
-   h.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(h,8,0);h.setTextSize(14);
-   h.setEnabled(query.isEmpty());
-   if(query.isEmpty())a.ui.trail(h,collapsed?"down":"up",GREY,16);
-   a.add(root,h,-1,46);
-   if(!collapsed){
+   if(section(root,label,"resultsCollapsed",query,()->{expanded=false;redraw.run();})){
     List<JSONObject> shown=feed.results(expanded||!query.isEmpty());
     for(JSONObject t:shown)row(root,t,side,true);
     int more=feed.done.size()-shown.size();
@@ -43,18 +40,45 @@ final class Board {
   }
   a.gap(root,side?16:76);
  }
+ boolean section(LinearLayout root,String label,String key,String query,Runnable redraw){
+  boolean collapsed=query.isEmpty()&&a.prefs.getBoolean(key,false);
+  TextView h=a.button(label,0,INK,()->{
+   a.prefs.edit().putBoolean(key,!collapsed).apply();redraw.run();
+  });
+  h.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(h,8,0);h.setTextSize(14);
+  h.setEnabled(query.isEmpty());
+  if(query.isEmpty())a.ui.trail(h,collapsed?"down":"up",GREY,16);
+  a.add(root,h,-1,46);
+  return !collapsed;
+ }
+ void draftRow(LinearLayout root,JSONObject t,boolean side){
+  LinearLayout card=a.box(false);a.pad(card,side?6:8,9);
+  card.setSelected(t.optString("id").equals(a.thread));
+  card.setBackground(a.ui.touch(card.isSelected()?a.ui.shade(a.BLUE):0,12));
+  Library.markers(a,card,t,true);
+  LinearLayout body=a.box(true);a.fill(card,body);
+  TextView title=a.txt(t.optString("title","未命名会话"),15,INK,card.isSelected());
+  a.one(title);body.addView(title);
+  TextView project=a.txt(t.optString("project","未分组"),12,GREY,false);
+  a.one(project);body.addView(project);
+  a.tablet.row(card,t);
+  Ui.click(card,v->open(t,false));
+  if(!a.restricted)card.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(t));return true;});
+  a.add(root,card,-1,-2);
+ }
  void group(LinearLayout root,String label,List<JSONObject> items,boolean side){
   if(items.isEmpty())return;
   TextView h=a.txt(label+"  "+items.size(),14,INK,true);h.setGravity(Gravity.CENTER_VERTICAL);a.pad(h,8,0);a.add(root,h,-1,44);
   for(JSONObject t:items)row(root,t,side,false);
  }
- void open(JSONObject t){
+ void open(JSONObject t){open(t,true);}
+ void open(JSONObject t,boolean jumpToResult){
   if(a.ws.drawer!=null&&a.ws.drawer.isShowing())a.ws.drawer.dismiss();
   a.studio.close();a.hide();
   if(a.screen.equals("list"))a.returnY=a.scroll.getScrollY();
   if(!t.optString("id").equals(a.thread))a.ws.open(t);
   else if(a.tablet.active)a.tablet.focusEditor();else a.refresh();
-  if(TaskScope.completed(t)&&a.timeline!=null&&t.optString("id").equals(a.thread)){
+  if(jumpToResult&&TaskScope.completed(t)&&a.timeline!=null&&t.optString("id").equals(a.thread)){
    a.ws.target=-1;a.ws.offset=0;a.timeline.explicitJump=true;
    a.timeline.reading.fraction=0;a.bottom();
   }
@@ -71,7 +95,8 @@ final class Board {
   String name=t.optString("title").trim();
   TextView title=a.txt(name.isEmpty()?"未命名任务":name,15,INK,unread||current);
   a.one(title);
-  a.add(body,title,-1,-2);a.gap(body,5);
+  LinearLayout heading=a.box(false);a.add(body,heading,-1,-2);
+  Library.draftMarker(a,heading,t);a.fill(heading,title);a.gap(body,5);
   if(result){
    String summary=PanelText.summary(t.optString("resultPreview"));
    if(!summary.isEmpty()){TextView line=a.txt(summary,13,GREY,false);a.one(line);a.add(body,line,-1,-2);a.gap(body,5);}

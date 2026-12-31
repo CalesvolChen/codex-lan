@@ -45,6 +45,15 @@ public class WireFixture {
   TaskFeed grouped=new TaskFeed(states,"",System.currentTimeMillis());
   check(grouped.waiting.size()==3&&grouped.active.size()==2&&grouped.done.isEmpty(),"grouping and archives");
   long now=1800000000000L;
+  JSONArray draftRows=new JSONArray()
+   .put(obj("id","old","project","Alpha","status","completed","finished",now-2*TaskFeed.DAY,"recencyAt",1))
+   .put(obj("id","live","project","Beta","activity","running","recencyAt",2))
+   .put(obj("id","none","project","Alpha","activity","approval"))
+   .put(obj("id","hidden","archived",true));
+  TaskFeed drafts=new TaskFeed(draftRows,"",now,id->!id.equals("none"));
+  check(drafts.drafts.size()==2&&drafts.drafts.get(0).optString("id").equals("live"),"draft order, archived and empty");
+  check(drafts.active.size()==1&&drafts.waiting.size()==1&&drafts.done.isEmpty(),"drafts preserve task groups");
+  check(new TaskFeed(draftRows,"alpha",now,id->id.equals("old")).drafts.size()==1,"old draft remains searchable");
   JSONArray tasks=new JSONArray();
   for(int n=0;n<9;n++)tasks.put(obj("id","r"+n,"status","completed","finished",now-1000*(9-n),"recencyAt",now-1000*n));
   tasks.put(obj("status","completed","finished",now-TaskFeed.DAY));

@@ -200,7 +200,7 @@ final class Library {
   a.gap(body,76); // Scroll the last row fully above the floating button.
  }
  static final Comparator<JSONObject> RECENT_ORDER=TaskFeed.RECENT_ORDER;
- // Project ordering and header badges use the original group head.
+ // Project ordering and activity use the original head. Unread spans the entire group.
  static List<JSONObject> projectThreads(List<JSONObject> group){
   List<JSONObject> rows=new ArrayList<>(group);
   rows.sort(RECENT_ORDER);
@@ -232,6 +232,7 @@ final class Library {
     if(chat)a.ws.open(p);else pinnedProject(a,p,map.get(id));
    });
    if(chat){
+    if(DraftFiles.marked(a,p.optString("id"))){name="草稿 · "+name;chip.setText(name);}
     a.ui.lead(chip,"chat",INK,17,7);
     chip.setContentDescription("置顶会话 "+name);
     chip.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(p));return true;});
@@ -257,7 +258,7 @@ final class Library {
    if(!item.has("id"))continue;
    LinearLayout line=a.box(false);a.pad(line,12,0);line.setBackground(a.ui.touch(0,14));
    TextView label=a.txt(item.optString("title").replaceAll("\\s+"," ").trim(),15,INK,false);
-   if(item.optBoolean("pin"))a.ui.lead(label,"pin",GREY,15,6);
+   markers(a,line,item,true);
    a.one(label);a.fill(line,label);a.space(line,10);
    String status=a.state(item);
    if(!status.equals("idle"))line.addView(a.badge(status));else line.addView(a.txt(a.time(item),12,GREY,false));
@@ -320,9 +321,21 @@ final class Library {
   icon.addView(a.ui.folder(id,compact?18:21),-1,-1);
   a.add(toggle,icon,24,32);a.space(toggle,8);
   TextView title=a.ui.heading(name,compact?15:17);a.one(title);a.fill(toggle,title);
-  View badge=null;
+  FrameLayout badge=null;
   String state=count>0?a.state(head):"idle";
   String description=name+"，"+count+" 个对话";
+  boolean unread=count>0&&items.stream().anyMatch(TaskScope::unread);
+  if(unread||a.priority(state)<3){
+   badge=new FrameLayout(a);icon.addView(badge,-1,-1);
+  }
+  if(unread){
+   View dot=new View(a);
+   android.graphics.drawable.GradientDrawable circle=a.bg(a.BLUE,10);
+   circle.setStroke(a.dp(1),WHITE);dot.setBackground(circle);
+   FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(a.dp(10),a.dp(10),Gravity.TOP|Gravity.END);
+   pos.topMargin=a.dp(2);badge.addView(dot,pos);
+   description+="，有未读会话";
+  }
   if(a.priority(state)<3){
    boolean running="running".equals(state);
    TextView mark=a.txt(running?"":"approval".equals(state)?"!":"?",10,WHITE,true);
@@ -332,7 +345,7 @@ final class Library {
    circle.setStroke(a.dp(1),WHITE);mark.setBackground(circle);
    int size=a.dp(running?10:14);
    FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(size,size,Gravity.BOTTOM|Gravity.END);
-   pos.bottomMargin=a.dp(2);FrameLayout corner=new FrameLayout(a);corner.addView(mark,-1,-1);icon.addView(corner,pos);
+   pos.bottomMargin=a.dp(2);badge.addView(mark,pos);
    if(running){
     android.animation.ObjectAnimator pulse=android.animation.ObjectAnimator.ofFloat(mark,"alpha",1f,.55f);
     pulse.setDuration(1050);pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
@@ -342,7 +355,6 @@ final class Library {
      public void onViewDetachedFromWindow(View v){pulse.cancel();}
     });
    }
-   badge=corner;
    description+="，"+a.caption(state);
   }
   if(count>0){
@@ -429,8 +441,11 @@ final class Library {
   if(!a.restricted)row.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
   Ui.click(row,v->{a.returnY=a.scroll.getScrollY();a.projectName=o.optString("project");a.chat(o);});a.add(box,row,-1,-2);
  }
- static void markers(Main a,LinearLayout row,JSONObject o,boolean unread){
+ static void draftMarker(Main a,LinearLayout row,JSONObject o){
   if(DraftFiles.marked(a,o.optString("id"))){row.addView(a.txt("草稿",12,a.AMBER,true));a.space(row,5);}
+ }
+ static void markers(Main a,LinearLayout row,JSONObject o,boolean unread){
+  draftMarker(a,row,o);
   if(unread&&TaskScope.unread(o)){a.add(row,a.ui.glyph("dot",a.BLUE,9),10,20);a.space(row,5);}
   if(o.optBoolean("pin")){
    a.add(row,a.ui.glyph("pin",GREY,15),16,21);a.space(row,4);
