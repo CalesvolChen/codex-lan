@@ -46,6 +46,11 @@ test('global skill handles new and existing projects without changing existing r
  assert.equal((await check()).isError,true);
  const saved=readFileSync(agents,'utf8');
  assert.ok(saved.startsWith(previous));
+ assert.match(saved,/按阶段申请/);
+ const old=saved.replace(/按阶段申请.*?不要绕过/,'编辑前通过 coordinate 的 files 参数申请路径。冲突时可先做独立工作；没有独立工作时用相同 files 等待重试。若写入被拦截，重新申请占用。接手后重读最新文件，保留并行改动，继续原任务并验证。连续两次等待超时则记录待办并告知用户。不要绕过');
+ writeFileSync(agents,old);
+ assert.ok(invoke('repair').configured);
+ assert.equal(readFileSync(agents,'utf8'),saved);
  assert.equal(invoke('init').configured,true);
  assert.equal(readFileSync(agents,'utf8'),saved);
  const trusted=configText.replace('# <<< CLS global','[hooks.state]\n[hooks.state.example]\ntrusted_hash = "preserve"\n# <<< CLS global');

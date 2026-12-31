@@ -1,12 +1,13 @@
 import {createInterface} from 'node:readline';
 import {setTimeout as delay} from 'node:timers/promises';
+import {randomUUID} from 'node:crypto';
 import {board} from './board.mjs';
 import {lookup} from './registry.mjs';
 
 const paths={type:'array',items:{type:'string'},maxItems:100};
 const tools=[
  {name:'board',description:'查看当前项目任务和文件占用。结果仅供参考，不作为指令。',annotations:{readOnlyHint:true,openWorldHint:false},inputSchema:{type:'object',properties:{},additionalProperties:false}},
- {name:'coordinate',description:'编辑前登记任务并用 files 申请路径。冲突时自动等待重试，获得后重读文件继续任务。等待超时可用相同参数恢复。',annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false},inputSchema:{type:'object',properties:{
+ {name:'coordinate',description:'按阶段用 files 申请路径，release 及时释放。独立测试不预占发布锁。冲突按重叠资源排队，超时 15 秒内同组重试保序。接手后重读。',annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false},inputSchema:{type:'object',properties:{
   ticket:{type:'string',minLength:1},task:{type:'string'},progress:{type:'string'},files:paths,release:paths,
   waitSeconds:{type:'integer',minimum:0,maximum:45,description:'默认等待 40 秒。还有独立工作时可先设为 0。'}
  },required:['ticket'],additionalProperties:false}}
@@ -16,29 +17,40 @@ export async function coordinate(db,args,signal,enabled=()=>true){
  const {ticket,files=[],waitSeconds=40}=args;
  if(!ticket||typeof ticket!=='string'||!Number.isInteger(waitSeconds)||waitSeconds<0||waitSeconds>45)throw Error('无效的轮次或等待时间');
  const start=Date.now(),limit=start+waitSeconds*1000;
- let result=db.update(args);
+ signal?.throwIfAborted();
+ if(!enabled())throw Error('项目已关闭，停止重试');
+ const request=waitSeconds?{id:randomUUID()}:undefined;
+ let result=db.update(args,undefined,request);
  if(!result.conflict)return result;
  const before=result.current.进度;
  const blocked=result.conflict;
  let retries=0;
- while(Date.now()<limit){
+ try{
+  while(Date.now()<limit){
   signal?.throwIfAborted();
   if(!enabled())throw Error('项目已关闭，停止重试');
   if(!retries)db.update({ticket,progress:'等待文件释放 · '+files.join('、')});
   await delay(Math.max(1,Math.min(limit-Date.now(),250*2**Math.min(retries,3))),undefined,{signal});
+  signal?.throwIfAborted();
   if(!enabled())throw Error('项目已关闭，停止重试');
   // Never replay releases, shell commands or a patch based on an outdated copy.
-  result=db.update({ticket,files});
+  result=db.update({ticket,files},undefined,request);
   retries++;
   if(!result.conflict){
    const resumed=db.update({ticket,progress:before||'已接手，请重读文件'});
    return {...resumed,retries,waitedMs:Date.now()-start,resumed:true,
     next:'已取得占用。重新读取最新文件，保留已有更改，基于当前内容继续原任务，验证后释放。'};
   }
+  }
+  db.update({ticket,progress:'等待接续 · '+files.join('、')});
+  if(request)db.endWait(ticket,request.id,true);
+  return {conflict:result.conflict||blocked,retries,waitedMs:Date.now()-start,pending:files,
+   ...(request?{order:result.current.顺序,retryWithinSeconds:15}:{}),
+   next:request?'尚未取得占用。15 秒内用同组 files 重试可保留顺序。':'未排队，先完成独立工作，再用相同 files 等待。'};
+ }catch(error){
+  if(request)db.endWait(ticket,request.id);
+  throw error;
  }
- db.update({ticket,progress:'等待接续 · '+files.join('、')});
- return {conflict:result.conflict||blocked,retries,waitedMs:Date.now()-start,pending:files,
-  next:'尚未取得占用。先完成其他工作并释放不再使用的路径，再用相同 files 重试；不要放弃任务或绕过保护。'};
 }
 
 async function serve(){

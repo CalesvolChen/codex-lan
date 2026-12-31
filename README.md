@@ -446,7 +446,23 @@ New-Item -ItemType File -Force .local/iroh.enabled | Out-Null
 
 ## 项目管家（可选）
 
-`coordinate` 申请文件发生冲突时在本机等待，默认 40 秒，单次最长 45 秒。重试期间不占用数据库事务。接手后会话需重新读取最新文件并继续任务，管家不会重放过期补丁。仍有独立工作时可设 `waitSeconds=0`。超时后保留待办，当前轮次可用相同文件列表重新申请。连续两次超时后提示用户。取消或过期的轮次不会自动重启。
+`coordinate` 按有重叠的资源排队，整组授予，互不冲突的任务可并行。默认等 40 秒，单次最长 45 秒，等待期间不持数据库事务。`waitSeconds=0` 冲突时不排队。正数等待超时后 15 秒内同一轮重试同组路径可保留顺序。看板区分排队和实际占用。取消、结束或过期不会自动接手或重放命令。取得占用后重读文件，按当前内容继续。
+
+单条前台构建、安装和 Git 写命令在匹配的完成事件后释放临时资源。读取脚本、普通测试和 Git 状态查询不预占发布锁。暂存后保留 Git 占用至提交成功或主动释放。多步操作通过 `files` 显式申请，结束后马上 `release`。后台进程或缺失完成事件时，先核实进程已结束，再由持有者释放。旧的 `@构建安装` 仍与新构建、设备占用互斥。更新仓库后重装技能并用 `$cls` 修复已登记项目，按提示审阅新钩子。
+
+### 并行验收与发布
+
+在原仓库根执行，示例选用一个独立的测试文件。使用未占用的新目录名，列出本轮全部整文件改动。快照从 HEAD 导出，只叠加指定路径，保留 Iroh 启用标记。不会复制本机签名或自动分离同一文件里的多方改动。
+
+```powershell
+python tools/agent/snapshot.py create check-one tests/steward-parallel.test.mjs
+python work/check-one/src/tools/agent/kit.py test --all
+# Android 任务另需已配置的 SDK 和原有签名
+pwsh -NoProfile -File ./work/check-one/src/build.ps1 -Sdk "$sdk"
+python tools/agent/snapshot.py verify check-one
+```
+
+各快照单独构建。多步真机验收按 `@设备/transport-N` 独占目标并统一使用 `adb -t N`。目标不明确时保守串行。预验收完成后，正式 APK 发布才申请 `@发布` 及版本、正式包和校验文件，按最新基线重新确认候选包。最后更新 README、核对暂存范围，仅在提交推送阶段占用 `@版本管理`。快照基线、输入或指定文件变化时重新创建并验证。暂存集合与快照整文件列表相同时可用 `verify check-one --staged` 额外核对。混改文件需人工审阅片段。详见 [AGENTS.md](AGENTS.md)。
 
 非交互会话遇到 MCP 确认提示时，调用可能被取消。仅在本人明确同意后，可运行 `node desktop/steward/project.mjs init . --allow-cls-tools`，对本机 CLS 的 `board` 和 `coordinate` 免逐次确认。此选项不授权代码修改或命令执行。MCP 服务与钩子分开更新，仅升级等待服务无需重新信任钩子。
 

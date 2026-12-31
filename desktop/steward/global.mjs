@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 
 const home=process.env.CODEX_HOME||join(homedir(),'.codex');
 export const config=join(home,'config.toml');
-const modules=['host.mjs','board.mjs','registry.mjs'].map(name=>[name,readFileSync(new URL(name,import.meta.url))]);
+const modules=['host.mjs','board.mjs','commands.mjs','registry.mjs'].map(name=>[name,readFileSync(new URL(name,import.meta.url))]);
 const hash=createHash('sha256');
 for(const [,data] of modules)hash.update(data);
 const runtime=join(home,'cls-runtime',hash.digest('hex').slice(0,20));

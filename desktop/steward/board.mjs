@@ -3,6 +3,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {realpathSync,mkdirSync} from 'node:fs';
 import {relative,resolve,isAbsolute,dirname,join,sep} from 'node:path';
 import {homedir} from 'node:os';
+import {commands,gitLock,overlaps} from './commands.mjs';
 
 const lease=30*60_000;
 const fold=s=>process.platform==='win32'?s.toLowerCase():s;
@@ -38,6 +39,7 @@ export function board(folder,storage=join(homedir(),'.codex-lan','steward')){
     const j=JSON.parse(row.doc);
     if(now-j.at>86400000){remove.run(j.session);continue}
     if(j.active&&now-j.at>lease){j.active=false;j.status='超时，核实工作区后再接手';save.run(j.session,JSON.stringify(j))}
+    if(j.wait&&(!j.active||now>=j.wait.until)){delete j.wait;save.run(j.session,JSON.stringify(j))}
     jobs.set(j.session,j);
    }
    const result=fn([...jobs.values()].sort((a,b)=>b.at-a.at),j=>save.run(j.session,JSON.stringify(j)),now);
@@ -47,33 +49,74 @@ export function board(folder,storage=join(homedir(),'.codex-lan','steward')){
  }
  function report(j){
   return {会话:j.label,状态:j.active?'进行中':j.status,任务:j.task,进度:j.progress,
+   ...(j.active&&j.wait?{排队:j.wait.files,顺序:j.wait.order}:{}),
    [j.active?'占用':'曾占用']:j.files,已执行修改:j.edited,更新时间:new Date(j.at).toISOString()};
  }
  function list(jobs,self){
   return jobs.filter(j=>j!==self&&(j.active||j.task||j.files.length)).map(report);
  }
- function claim(j,jobs,files){
-  const wanted=[...new Set(files)];
+ function claim(j,jobs,files,order=Infinity){
+  const wanted=[...new Set(files)].filter(f=>!j.files.includes(f));
+  if(!wanted.length)return;
   for(const other of jobs){
    if(other===j||!other.active)continue;
-   const hit=wanted.filter(f=>other.files.includes(f));
+   const hit=wanted.filter(f=>other.files.some(x=>overlaps(x,f)));
    if(hit.length)return '占用冲突 '+JSON.stringify(hit)+'。请先做独立部分，稍后重新查询并读取最新文件。现有任务 '+JSON.stringify(report(other));
   }
-  j.files=[...new Set([...j.files,...wanted])];
+  // An owner must still be able to finish the operation a waiter depends on.
+  for(const other of jobs.filter(x=>x!==j&&x.active&&x.wait?.order<order).sort((a,b)=>a.wait.order-b.wait.order)){
+   const queued=other.wait.files;
+   if(queued.some(f=>j.files.some(x=>overlaps(x,f))))continue;
+   const hit=wanted.filter(f=>queued.some(x=>overlaps(x,f)));
+   if(hit.length)return '已有会话优先排队 '+JSON.stringify(hit)+'。请继续等待 '+other.label;
+  }
+  j.files.push(...wanted);
  }
- function update({ticket,task,progress,files=[],release=[]},now){
+ function update({ticket,task,progress,files=[],release=[]},now,request){
   if(!Array.isArray(files)||!Array.isArray(release)||files.length+release.length>100)throw Error('每次最多处理 100 个文件');
   return transact((jobs,put,time)=>{
    const j=jobs.find(x=>x.active&&x.ticket===ticket);
    if(!j)throw Error('当前轮次未接入或已过期，请检查 /hooks 并开始新一轮');
    const freed=new Set(release.map(f=>path(f)));
+   // The owner can explicitly finish a command whose PostToolUse was lost
+   // (for example after interruption). Never remove another job's claim.
+   if(freed.size&&j.running){
+    for(const c of j.running){
+     c.keys=c.keys.filter(f=>!freed.has(f));
+     c.auto=c.auto.filter(f=>!freed.has(f));
+    }
+    j.running=j.running.filter(c=>c.keys.length);
+   }
    j.files=j.files.filter(f=>!freed.has(f));
+   if(freed.has(gitLock))delete j.staging;
    if(task)j.task=clean(task);
    if(progress)j.progress=clean(progress);
-   const conflict=claim(j,jobs,files.map(f=>path(f)));
+   const wanted=[...new Set(files.map(f=>path(f)))];
+   if(wanted.length&&request&&j.wait&&!j.wait.grace&&j.wait.id!==request.id)throw Error('本轮已有等待请求，请先完成或取消');
+   const same=j.wait&&wanted.length===j.wait.files.length&&wanted.every(f=>j.wait.files.includes(f));
+   if(j.wait?.grace&&wanted.length&&!same)delete j.wait;
+   const conflict=claim(j,jobs,wanted,same?j.wait.order:Infinity);
+   if(!conflict&&wanted.length){
+    if(same)delete j.wait;
+    // Explicit claims survive a matching command's PostToolUse.
+    for(const c of j.running||[])c.auto=c.auto.filter(f=>!wanted.includes(f));
+    if(wanted.includes(gitLock))delete j.staging;
+   }else if(conflict&&request){
+    const order=same?j.wait.order:1+Math.max(0,...jobs.map(x=>x.wait?.order||0));
+    j.wait={id:request.id,order,files:wanted,until:time+10000};
+   }
    j.at=time;put(j);
    return {conflict,current:report(j),others:list(jobs,j)};
   },now);
+ }
+ function endWait(ticket,id,grace=false){
+  return transact((jobs,put,time)=>{
+   const j=jobs.find(x=>x.active&&x.ticket===ticket&&x.wait?.id===id);
+   if(!j)return;
+   if(grace){j.wait.grace=true;j.wait.until=time+15000}
+   else delete j.wait;
+   put(j);
+  });
  }
  function hook(h,now){
   const {session_id:session,turn_id:turn,hook_event_name:event}=h;
@@ -99,16 +142,39 @@ export function board(folder,storage=join(homedir(),'.codex-lan','steward')){
    }
    if(!['PreToolUse','PostToolUse'].includes(event))return {};
    const pre=event==='PreToolUse';
-   const files=targets(h,s=>{
+   const {files,resources=[],git=[],id}=targets(h,s=>{
     if(!inside(relative(root,canonical(resolve(h.cwd,s.trim())))))return null;
     return path(s,h.cwd);
-   }).filter(Boolean);
+   });
    if(!j?.active){
-    if(!pre||!files.length)return {};
+    if(!pre||!(files.length||resources.length))return {};
     j=fresh();
    }
    j.at=time;
-   const conflict=pre?claim(j,jobs,files):null;
+   const auto=resources.filter(f=>!j.files.includes(f));
+   if(pre&&j.running?.some(c=>resources.some(f=>c.keys.some(x=>overlaps(f,x)))))return deny('本轮同一资源的上一条命令尚未完成');
+   const conflict=pre?claim(j,jobs,[...files,...resources]):null;
+   if(pre&&!conflict&&resources.length){
+    (j.running??=[]).push({id,keys:resources,auto});
+   }
+   if(!pre&&id){
+    const i=j.running?.findIndex(c=>c.id===id)??-1;
+    if(i>=0){
+     const [call]=j.running.splice(i,1);
+     const result=h.tool_response||{};
+     // Never drop a manually held transaction, a pending index, or a
+     // command that only yielded a process handle to the caller.
+     if(!result.session_id&&!result.sessionId&&!result.running&&!/Process running with session ID/i.test(typeof result==='string'?result:result.output||'')){
+      const release=new Set(call.auto);
+      if(git.includes('add')&&release.has(gitLock)){j.staging=true;release.delete(gitLock)}
+      if(j.staging&&git.lastIndexOf('commit')>git.lastIndexOf('add')&&!result.error&&result.success!==false&&
+       (result.exit_code??result.exitCode??(result.success===true?0:null))===0){
+       delete j.staging;release.add(gitLock);
+      }
+      j.files=j.files.filter(f=>!release.has(f));
+     }
+    }
+   }
    if(!pre&&!h.tool_response?.error&&h.tool_response?.success!==false)
     j.edited=[...new Set([...j.edited,...files.filter(f=>!f.startsWith('@')&&j.files.includes(f))])];
    put(j);
@@ -120,26 +186,17 @@ export function board(folder,storage=join(homedir(),'.codex-lan','steward')){
    return {};
   },now);
  }
- return {hook,update,list:()=>transact(jobs=>list(jobs)),close:()=>db.close()};
+ return {hook,update,endWait,list:()=>transact(jobs=>list(jobs)),close:()=>db.close()};
 }
 
 function targets(h,path){
  const t=h.tool_input||{};
  if(['apply_patch','Edit','Write'].includes(h.tool_name)){
-  if(t.file_path)return [path(t.file_path)];
+  if(t.file_path)return {files:[path(t.file_path)].filter(Boolean)};
   const patch=typeof t==='string'?t:t.patch||t.input||t.command||'';
   const files=Array.from(patch.matchAll(/^\*\*\* (?:Update File|Add File|Delete File|Move to): (.+)$/gm),m=>path(m[1]));
   if(!files.length)throw Error('无法识别补丁路径，请使用标准 apply_patch');
-  return files;
+  return {files:files.filter(Boolean)};
  }
- const cmd=String(t.command||t.cmd||'');
- const cwd=t.workdir||h.cwd;
- const files=[];
- if(/\b(?:build(?:-tray)?\.ps1|gradlew(?:\.bat)?|adb(?:\.exe)?\b.*?\binstall|npm run build)\b/i.test(cmd))files.push('@构建安装');
- if(/\bgit(?:\.exe)?\s+(?:add|commit|push|merge|rebase|switch|checkout|reset|restore|pull|stash)\b/i.test(cmd))files.push('@版本管理');
- for(const m of cmd.matchAll(/\b(?:Set-Content|Add-Content|Out-File|Remove-Item)\s+(?:-(?:LiteralPath|Path|FilePath)\s+)?(?:"([^"]+)"|'([^']+)'|([^\s;|]+))/gi)){
-  const name=m[1]||m[2]||m[3];
-  if(!/^[-$]/.test(name)&&!name.includes('*'))files.push(path(resolve(h.cwd,cwd,name)));
- }
- return files;
+ return commands(h,path);
 }

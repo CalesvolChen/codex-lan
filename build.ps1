@@ -1,6 +1,11 @@
 param([string]$Sdk=$env:ANDROID_HOME,[switch]$Iroh)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
+$key="$env:LOCALAPPDATA\CodexLAN\mobile.p12"
+$pw="$key.pass"
+if((Test-Path -LiteralPath ../snapshot.json) -and (!(Test-Path -LiteralPath $key -PathType Leaf) -or !(Test-Path -LiteralPath $pw -PathType Leaf))){
+ throw 'Isolated builds require the existing signing pair. Verify the primary installation first.'
+}
 if(!$Sdk){$Sdk=$env:ANDROID_SDK_ROOT}
 if(!$Sdk -and (Test-Path .local/android-sdk.txt)){$Sdk=(Get-Content .local/android-sdk.txt -First 1).Trim()}
 if(!$Sdk){$Sdk="$env:LOCALAPPDATA\Android\Sdk"}
@@ -24,9 +29,8 @@ if($Iroh -or (Test-Path -LiteralPath .local/iroh.enabled)){
  Copy-Item iroh/target/debug/codex-iroh-host.exe dist/codex-iroh.exe
 }
 Invoke-BuildStep "$bt\zipalign.exe" -f -p 4 "$b\app.apk" "$b\aligned.apk"
-$key="$env:LOCALAPPDATA\CodexLAN\mobile.p12"
-$pw="$key.pass"
 if(!(Test-Path $key)){
+ if((Test-Path -LiteralPath ../snapshot.json) -or (Test-Path -LiteralPath $pw)){throw 'Missing signing key. Existing signing material was preserved.'}
  [IO.File]::WriteAllText($pw,[Guid]::NewGuid().ToString('N'))
  Invoke-BuildStep keytool -genkeypair -keystore $key '-storepass:file' $pw -alias lan -keyalg RSA -keysize 3072 -dname 'CN=Codex LAN local' -validity 10000
 }
