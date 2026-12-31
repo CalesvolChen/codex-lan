@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {selection} from '../desktop/selection.mjs';
+import {selection,guardedSelection} from '../desktop/selection.mjs';
 import {guestAllowed} from '../desktop/access.mjs';
 const base={model:'one',effort:'low',fast:false};
 const next={model:'two',effort:'high',fast:true};
@@ -43,4 +43,46 @@ test('serialized selection handles unsupported desktop and revoked writes',async
  manager.updateThreadSettingsForNextTurn=()=>{allowed=false};
  assert.equal((await run(manager,'a',{...next,base},()=>allowed)).error,'access');
  assert.equal(reads,2);
+});
+
+test('cold selection loads only for a write or missing summary and checks the live base',async()=>{
+ const owner={cwd:'project'},change={...next,base};
+ let loads=0,writes=0,live,summary=base;
+ const call=async(id,turn,prompt)=>{
+  if(prompt.prepareHistory){
+   assert.equal(prompt.prepareHistory,owner);
+   assert.equal(turn,'last');loads++;live??=base;return {ready:true};
+  }
+  if(!prompt.change)return live||summary||{error:'unavailable'};
+  assert.ok(live);
+  return selection({getConversationActionSettings:()=>({latestThreadSettings:live}),
+   updateThreadSettingsForNextTurn:(_,data)=>{writes++;live=data}},id,prompt.change,()=>true);
+ };
+ const run=change=>guardedSelection({call,id:'a',owner,latest:()=> 'last',guard:()=>{},change});
+ assert.deepEqual(await run(null),base);
+ assert.equal(loads,0);
+ assert.deepEqual(await run(change),{...next,conflict:false});
+ assert.equal(writes,1);
+ live={...base,effort:'medium'};
+ assert.equal((await run(change)).conflict,true);
+ assert.equal(writes,1);
+ live=summary=null;
+ assert.deepEqual(await run(null),base);
+ assert.equal(loads,3);
+});
+test('failed resume, new turn or revocation never dispatches a model write',async()=>{
+ for(const why of ['failed','changed','access','timeout']){
+  let turn='old',calls=0;
+  const run=()=>guardedSelection({id:'a',owner:{},change:{...next,base},latest:()=>turn,
+   guard:()=>{if(why==='access')throw Error('revoked')},
+   call:async(_,__,prompt)=>{
+    calls++;assert.ok(prompt.prepareHistory);
+    if(why==='changed')turn='new';
+    if(why==='timeout')throw Error('timeout');
+    return {ready:why!=='failed'};
+   }});
+  if(why==='access'||why==='timeout')await assert.rejects(run,/revoked|timeout/);
+  else assert.equal((await run()).error,why==='changed'?'changed':'unavailable');
+  assert.equal(calls,1);
+ }
 });

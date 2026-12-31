@@ -36,6 +36,7 @@ import {describe,resolveReview} from './reviews.mjs';
 import {composerSync} from './composer-sync.mjs';
 import {recovery} from './send-recovery.mjs';
 import {call,follow} from './bridge.mjs';
+import {guardedSelection} from './selection.mjs';
 import {guardedFollowUp} from './follow-up.mjs';
 import {createInterface} from 'node:readline';
 import {release,verifiedApk,schema,missing,deliveries,unresolved} from './health.mjs';
@@ -604,7 +605,10 @@ async function route(q,b,reply,r){
   }
   try{
    const change=write?{model:b.model,effort:b.effort,fast:b.fast,base:b.base}:null;
-   const result=await call(b.id,null,{selection:true,change,followUpOwner:{account:identity.account,user:identity.user}},null,null,guard);
+   const owner={account:identity.account,user:identity.user,cwd:target.cwd};
+   const result=await guardedSelection({call,id:b.id,owner,change,guard,
+    latest:()=>db('thread_history_1',d=>latest(d,b.id).turn)});
+   if(result.error==='changed')return reply(409);
    if(!current())return reply(403);
    return result.model?reply(200,result):reply(412);
   }finally{if(write)claimed.delete(b.id)}

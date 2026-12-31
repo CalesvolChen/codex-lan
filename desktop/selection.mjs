@@ -33,3 +33,22 @@ export async function selection(manager,id,change,authorized){
  if(!after||!authorized())return {error:'unavailable'};
  return {...after,conflict:ok===false||!same(after,change)};
 }
+
+// A saved sidebar selection is readable even when the app server has no live
+// thread. Prepare it separately so a late resume cannot dispatch a write.
+export async function guardedSelection({call,id,owner,change,latest,guard}){
+ const select=()=>call(id,null,{selection:true,change,followUpOwner:owner},null,null,guard);
+ if(!change){
+  const saved=await select();
+  if(saved?.error!=='unavailable')return saved;
+ }
+ const previous=latest();
+ if(previous){
+  const ready=await call(id,previous,{prepareHistory:owner},null,null,guard);
+  guard();
+  if(ready?.blocked==='changed'||previous!==latest())return {error:'changed'};
+  if(ready?.ready!==true)return {error:'unavailable'};
+ }
+ // selection reads the live base again and rejects concurrent edits.
+ return select();
+}
