@@ -224,8 +224,32 @@ final class Workspace {
   }
   m.add("edit","重命名桌面会话",()->rename(t))
    .add("pin",pin?"取消置顶":"置顶",()->mark(id,"pin",!pin));
+  if(fromLongPress&&!id.isEmpty()&&!t.optString("turn").isEmpty()&&TaskScope.completed(t)&&!TaskScope.active(t)&&!t.has("queueIssue")){
+   boolean unread=!TaskScope.unread(t);
+   String turn=t.optString("turn");
+   m.add(unread?"dot":"check",unread?"标为未读":"标为已读",()->setUnread(id,turn,unread));
+  }
   if(fromLongPress)m.add("select>","批量管理",()->new Batch(a).choose());
   m.add("|archive","归档",()->mark(id,"folder","archive")).show();
+ }
+ void setUnread(String id,String turn,boolean unread){
+  String state=turn+"|completed",key=id+state;
+  // Keep the visible result from acknowledging itself until the next explicit visit.
+  String before=seen;
+  if(id.equals(a.thread)&&turn.equals(a.turn))seen=key;
+  api("/mark",obj("id",id,"key",unread?"unread":"seen","value",state),r->{
+   JSONObject item=row(id);
+   if(turn.equals(item.optString("turn"))){
+    try{item.put("unread",unread);}catch(JSONException ignored){}
+    if(folder.isEmpty()||folder.equals("unread"))cache("",obj("threads",a.list));
+   }
+   if(drawer instanceof Drawer&&drawer.isShowing()){
+    SideList side=((Drawer)drawer).side;side.sig="";side.update();
+   }
+   if(a.sidebar!=null){a.sidebar.sig="";a.sidebar.update();}
+   if("list".equals(a.screen)){a.etag="";a.signature="";a.renderList();a.refresh();}
+   a.toast(unread?"已标为未读":"已标为已读");
+  },()->{if(seen.equals(key))seen=before;});
  }
  void rename(JSONObject t){
   String id=t.optString("id");

@@ -281,7 +281,11 @@ final class SideList extends TabSwipe {
     if(a.priority(a.state(o))<3)line.addView(a.badge(a.state(o)));
     Ui.click(line,v->{
      if(!open)a.ws.open(o);
-     else{close();if(a.tablet.active)a.tablet.focusEditor();}
+     else{
+      close();
+      if(TaskScope.unread(o)){a.ws.seen="";a.ws.read();}
+      if(a.tablet.active)a.tablet.focusEditor();
+     }
     });
     a.tablet.row(line,o);
     if(!a.restricted)line.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});

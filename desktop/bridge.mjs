@@ -4,6 +4,36 @@ import {reflectDraft} from './composer-sync.mjs';
 import {assistantText} from './workspace.mjs';
 import {desktopReviews} from './reviews.mjs';
 import {readSidebar} from './sidebar.mjs';
+export async function readFlags(manager,id,prompt){
+ const flags={},desired=prompt.unread===true?true:prompt.mark===true?false:null;
+ // Never load a conversation just to inspect its dot. Compare the latest turn again in the PC process.
+ for(const [key,turn] of id){
+  let meta,summary;
+  try{
+   meta=await manager.getCachedConversationMetadata(key);
+   if(!turn||(meta?.latestTurnId&&meta.latestTurnId!==turn))continue;
+   summary=await manager.getThreadListSummary(key);
+   // Older threads can be absent from the desktop list. Use the LAN read receipt
+   // only for that case, never for a failed write, active thread or stale turn.
+   if(!summary&&desired===true)return {flags,missing:key};
+   if(typeof summary?.hasUnreadTurn!=='boolean'||summary.threadRuntimeStatus?.type==='active')continue;
+   if(desired!==null&&summary.hasUnreadTurn!==desired){
+    const current=await manager.getCachedConversationMetadata(key);
+    try{if(current?.latestTurnId&&current.latestTurnId!==turn)continue;}finally{current?.[Symbol.dispose]?.()}
+    if(desired){
+     await manager.markConversationAsUnread(key);
+     const confirmed=await manager.getThreadListSummary(key);
+     try{if(typeof confirmed?.hasUnreadTurn==='boolean')flags[key]=confirmed.hasUnreadTurn}
+     finally{confirmed?.[Symbol.dispose]?.()}
+    }else{
+     await manager.markConversationAsRead(key);
+     flags[key]=false;
+    }
+   }else flags[key]=summary.hasUnreadTurn;
+  }catch{}finally{summary?.[Symbol.dispose]?.();meta?.[Symbol.dispose]?.()}
+ }
+ return {flags};
+}
 async function inside(id,previous,prompt,review,handle){
  // No message text or credentials. The renderer can finish after the LAN process exits.
  const ledger='codex-lan.completed.v1';
@@ -180,26 +210,7 @@ async function inside(id,previous,prompt,review,handle){
   }finally{t?.[Symbol.dispose]?.()}
  }
  if(review)return handle(manager,id,review.snapshot?review:null);
- if(Array.isArray(id)&&prompt?.readFlags){
-  const flags={},mark=prompt.mark===true;
-  // Never load a conversation just to inspect its dot. Compare the latest turn again in the PC process.
-  for(const [key,turn] of id){
-   let meta,summary;
-   try{
-    meta=await manager.getCachedConversationMetadata(key);
-    if(!turn||(meta?.latestTurnId&&meta.latestTurnId!==turn))continue;
-    summary=await manager.getThreadListSummary(key);
-    if(typeof summary?.hasUnreadTurn!=='boolean'||summary.threadRuntimeStatus?.type==='active')continue;
-    if(mark&&summary.hasUnreadTurn){
-     const current=await manager.getCachedConversationMetadata(key);
-     try{if(current?.latestTurnId&&current.latestTurnId!==turn)continue;}finally{current?.[Symbol.dispose]?.()}
-     await manager.markConversationAsRead(key);
-     flags[key]=false;
-    }else flags[key]=summary.hasUnreadTurn;
-   }catch{}finally{summary?.[Symbol.dispose]?.();meta?.[Symbol.dispose]?.()}
-  }
-  return {flags};
- }
+ if(Array.isArray(id)&&prompt?.readFlags)return handle(manager,id,prompt);
  if(Array.isArray(id)){
   const allowed=new Set(id),states={};
   const jobs=await manager.getWorkInProgress();
@@ -367,7 +378,7 @@ export async function call(id,previous,prompt,review,connection,dispatch){
    if(timeout<=0)return fail(Error('Prediction deadline expired'));
    const timer=setTimeout(()=>fail(Error('Timeout, do not retry')),timeout);timer.unref();
    const send=()=>{try{
-    const packet=JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(prompt?.followUpOwner?selection.toString():prompt?.sidebar?readSidebar.toString():prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}});
+    const packet=JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(prompt?.readFlags?readFlags.toString():prompt?.followUpOwner?selection.toString():prompt?.sidebar?readSidebar.toString():prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}});
     dispatch?.();
     ws.send(packet);
    }catch(error){fail(error)}};

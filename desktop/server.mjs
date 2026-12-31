@@ -388,7 +388,7 @@ async function route(q,b,reply,r){
   }
   return reply(200,scope.summary());
  }
- const known=await identify(q.url==='/mark'&&b.key==='pin'||q.url==='/selection'&&Object.hasOwn(b,'base')||['/archive','/quota','/create','/send','/control','/answer','/decision','/project'].includes(q.url));
+ const known=await identify(q.url==='/mark'&&['pin','unread'].includes(b.key)||q.url==='/selection'&&Object.hasOwn(b,'base')||['/archive','/quota','/create','/send','/control','/answer','/decision','/project'].includes(q.url));
  if(!current())return reply(403);
  const catalog=()=>test?[]:projects(db);
  const scope=guest||q.url==='/list'?permissions(devices,catalog()):null;
@@ -789,6 +789,27 @@ async function route(q,b,reply,r){
     const result=await call(b.id,null,{threadPins:true,pin:b.value});
     if(!Array.isArray(result.ids)||result.ids.includes(b.id)!==b.value)return reply(412);
     return reply(200,{pin:b.value});
+   }finally{claimed.delete(b.id)}
+  }
+  if(b.key==='unread'){
+   if(test)return reply(412);
+   if(claimed.has(b.id))return reply(409);
+   claimed.add(b.id);
+   try{
+    const live=(await call([b.id])).states;
+    if(!live||!current())return reply(412);
+    const cur=db('thread_history_1',d=>{
+     const t={...latest(d,b.id),id:b.id};
+     return withQuestion(d,t,activity(t,live),answers.done)==='idle'?t:null;
+    });
+    if(!cur?.turn||cur.status!=='completed'||b.value!==cur.turn+'|completed')return reply(409);
+    if(jobs.action(b.id,{}).items.length||jobs.issues().has(b.id))return reply(423);
+    const result=await call([[b.id,cur.turn]],null,{readFlags:true,unread:true});
+    if(result.flags?.[b.id]!==true&&result.missing!==b.id)return reply(412);
+    const latestTurn=db('thread_history_1',d=>latest(d,b.id));
+    if(latestTurn.turn!==cur.turn||latestTurn.status!=='completed')return reply(409);
+    desk.mark(b.id,'seen','');
+    return reply(200,{unread:true});
    }finally{claimed.delete(b.id)}
   }
   if(b.key==='seen'){
