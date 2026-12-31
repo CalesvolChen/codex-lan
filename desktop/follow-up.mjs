@@ -31,3 +31,20 @@ export async function guardedFollowUp({call,id,previous,owner,valid,prompt,befor
  if(sent?.error==='target mismatch')return {blocked:'changed'};
  return sent;
 }
+
+// Only prepare history here. A timeout or a change of device, account or
+// turn must never let a late resume perform the requested operation.
+export async function historyGate({call,id,previous,owner,current,latest,status}){
+ if(!current())return 403;
+ if(!previous||!matches())return 409;
+ function matches(){
+  const row=latest();
+  return row.turn===previous&&(!status||row.status===status);
+ }
+ let result;
+ try{result=await call(id,previous,{prepareHistory:owner})}
+ catch{return 412}
+ if(!current()||result?.blocked==='access')return 403;
+ if(!matches()||result?.blocked==='changed')return 409;
+ return result?.ready===true?200:412;
+}

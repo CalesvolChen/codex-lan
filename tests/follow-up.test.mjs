@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {deliveries} from '../desktop/health.mjs';
-import {guardedFollowUp,prepareHistory} from '../desktop/follow-up.mjs';
+import {guardedFollowUp,prepareHistory,historyGate} from '../desktop/follow-up.mjs';
 
 function fixture({attached=false,latest='previous',resume,dispatch,valid=()=>true,authorized=()=>true}={}){
  const calls=[];
@@ -85,4 +85,40 @@ test('refusal reasons are scoped to matching device and never override success o
  d.notSent('two','owner','changed');
  assert.equal(d.status('two','owner').state,'delivered');
  db.close();
+});
+
+test('cold history gate resumes once, preserves settings and checks the turn before dispatch',async()=>{
+ let attached=false,resumes=0;
+ const manager={
+  getCachedConversationMetadata:()=>({historyAttached:attached,latestTurnId:'last'}),
+  resumeConversation:async args=>{
+   assert.deepEqual(args,{conversationId:'thread',intent:'view',workspaceRoots:['project'],
+    model:null,reasoningEffort:null,collaborationMode:null,preserveServerConfiguration:true});
+   attached=true;resumes++;return {status:'ready'};
+  }
+ };
+ const call=(id,previous,prompt)=>prepareHistory(manager,id,previous,prompt.prepareHistory.cwd,()=>true);
+ const gate=()=>historyGate({call,id:'thread',previous:'last',owner:{cwd:'project'},
+  current:()=>true,status:'completed',latest:()=>({turn:'last',status:'completed'})});
+ assert.equal(await gate(),200);
+ assert.equal(await gate(),200);
+ assert.equal(resumes,1);
+});
+test('cold history never continues after a timeout, revoked access or changed turn or status',async()=>{
+ for(const why of ['timeout','revoked','turn','status','denied','missing','stale']){
+  let valid=true;
+  const row={turn:'last',status:'inProgress'};
+  const code=await historyGate({id:'thread',previous:'last',owner:{cwd:'project'},
+   current:()=>valid,latest:()=>row,status:'inProgress',call:async()=>{
+    if(why==='timeout')throw Error('timeout');
+    if(why==='revoked')valid=false;
+    if(why==='turn')row.turn='next';
+    if(why==='status')row.status='completed';
+    if(why==='denied')return {blocked:'access'};
+    if(why==='missing')return {blocked:'unavailable'};
+    if(why==='stale')return {blocked:'changed'};
+    return {ready:true};
+   }});
+  assert.equal(code,{timeout:412,revoked:403,turn:409,status:409,denied:403,missing:412,stale:409}[why]);
+ }
 });

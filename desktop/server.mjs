@@ -37,7 +37,7 @@ import {composerSync} from './composer-sync.mjs';
 import {recovery} from './send-recovery.mjs';
 import {call,follow} from './bridge.mjs';
 import {guardedSelection} from './selection.mjs';
-import {guardedFollowUp} from './follow-up.mjs';
+import {guardedFollowUp,historyGate} from './follow-up.mjs';
 import {createInterface} from 'node:readline';
 import {release,verifiedApk,schema,missing,deliveries,unresolved} from './health.mjs';
 process.chdir(import.meta.dirname);
@@ -594,6 +594,19 @@ async function route(q,b,reply,r){
  if(q.url==='/find')return reply(200,find(db,available,b,group||groups(db)));
  if(typeof b.id!=='string'||!available.some(t=>t.id===b.id))return reply(404);
  let target=available.find(t=>t.id===b.id);
+ const ownerAtStart=identity;
+ async function prepare(turn,status){
+  if(test)return 200;
+  return historyGate({call,id:b.id,previous:turn,status,
+   owner:{account:ownerAtStart.account,user:ownerAtStart.user,cwd:target.cwd},
+   current:()=>current()&&!r.destroyed&&identity?.account===ownerAtStart.account&&identity?.user===ownerAtStart.user,
+   latest:()=>db('thread_history_1',d=>latest(d,b.id))});
+ }
+ async function ready(turn,status){
+  const code=await prepare(turn,status);
+  if(code!==200)reply(code);
+  return code===200;
+ }
  if(q.url==='/selection'){
   if(test||!identity?.compatible||target.archived)return reply(403);
   const write=Object.hasOwn(b,'base');
@@ -650,7 +663,8 @@ async function route(q,b,reply,r){
   if(!canReview())return reply(403);
   const cur=db('thread_history_1',d=>latest(d,b.id));
   if(!cur.turn||b.turn!==cur.turn)return reply(409);
-  const goal=await call(b.id,b.turn,{readGoal:true});
+  if(!await ready(b.turn))return;
+  const goal=await call(b.id,b.turn,{readGoal:true},null,null,guard);
   return goal.error?reply(412):reply(200,goal)
  }
  if(!test&&q.url==='/action'){
@@ -665,11 +679,6 @@ async function route(q,b,reply,r){
    if(!item)return reply(409);
    data.target=item.target;data.cwd=target.cwd.replace(/^\\\\\?\\/,'');
   }
-  if(['plan','default'].includes(b.action)){
-   const live=await call(b.id,null,{selection:true,followUpOwner:{account:identity.account,user:identity.user}});
-   if(!live.model)return reply(412);
-   data.model=live.model;data.effort=live.effort;
-  }
   if(b.action==='goal'){
    if(typeof b.objective!=='string'||!b.objective.trim()||b.objective.length>3000)return reply(400);
    data.objective=b.objective.trim()
@@ -679,16 +688,22 @@ async function route(q,b,reply,r){
   if(old)return old.stamp===stamp&&old.result?reply(200,JSON.parse(old.result)):reply(409);
   claimed.add(b.id);
   try{
-   record.prepare('INSERT INTO sent VALUES (?,?,NULL)').run(key,stamp);
    if(!await identify(true)||!storage||!identity?.compatible||!canReview())return reply(412);
+   if(!await ready(b.turn,'completed'))return;
+   if(['plan','default'].includes(b.action)){
+    const settings=await call(b.id,null,{selection:true,followUpOwner:{account:identity.account,user:identity.user}});
+    if(!settings.model)return reply(412);
+    data.model=settings.model;data.effort=settings.effort;
+   }
    const live=await liveState(threads().map(t=>t.id));
    if(!live||!canReview())return reply(412);
    const idle=db('thread_history_1',d=>{
     const cur={...latest(d,b.id),id:b.id};
     return cur.turn===b.turn&&cur.status==='completed'&&withQuestion(d,cur,activity(cur,live),answers.done)==='idle'
    });
-   if(!idle)return reply(409);
-   const result=await call(b.id,b.turn,data);
+   if(r.destroyed||!idle||jobs.action(b.id,{}).items.length)return reply(409);
+   record.prepare('INSERT INTO sent VALUES (?,?,NULL)').run(key,stamp);
+   const result=await call(b.id,b.turn,data,null,null,guard);
    if(['waiting','existing-goal','stale'].includes(result.error))return reply(409);
    if(!result.id&&!result.ok)return reply(412);
    if(data.action==='fork'&&result.id&&result.id!==b.id)record.prepare("INSERT OR IGNORE INTO branches VALUES (?,?,?)").run(result.id,b.id,data.target);
@@ -783,6 +798,7 @@ async function route(q,b,reply,r){
   if(b.action==='stop'?cur.status!=='inProgress':b.action!=='rename'||typeof b.title!=='string'||!b.title.trim()||b.title.length>100)return reply(400);
   claimed.add(b.id);
   try{
+   if(!await ready(b.turn,cur.status))return;
    const result=await call(b.id,b.turn,{control:b.action,title:b.title},null,null,guard);
    return reply(result.ok?200:412)
   }finally{claimed.delete(b.id)}
@@ -790,6 +806,7 @@ async function route(q,b,reply,r){
  if(q.url==='/stream'){
   const cur=db('thread_history_1',d=>latest(d,b.id));
   if(!b.turn||cur.turn!==b.turn||cur.status!=='inProgress')return reply(409);
+  if(!await ready(b.turn,'inProgress'))return;
   if(!streams.has(device.id)&&streams.size>=5)return reply(429);
   const old=streams.get(device.id);
   if(old)old.end();
@@ -809,11 +826,20 @@ async function route(q,b,reply,r){
  if(q.url==='/predict'){
   const cur=db('thread_history_1',d=>latest(d,b.id));
   if(!b.turn||cur.turn!==b.turn||cur.status!=='completed')return reply(409);
-  const pred=await call(b.id,b.turn,{predict:true});
+  // Both probes share one budget below Android's 30 s read timeout.
+  // Only 'inactive' is safe to repeat: no prediction has started yet.
+  const prediction={predict:true,deadline:Date.now()+26000};
+  let pred=await call(b.id,b.turn,prediction,null,null,guard);
+  if(pred.reason==='inactive'){
+   if(!await ready(b.turn,'completed'))return;
+   pred=await call(b.id,b.turn,prediction,null,null,guard);
+  }
   return reply(200,{text:typeof pred.text==='string'?pred.text.slice(0,12000):''});
  }
  if(q.url==='/answer'){
   return answerOnce(claimed,b.id,async()=>{
+   if(!admin(device.id))return reply(403);
+   if(!await ready(b.turn))return;
    const {q:pending,request}=await currentQuestion(b.id);
    const status=validate(pending,b);
    if(status!==200)return reply(status);
@@ -834,6 +860,8 @@ async function route(q,b,reply,r){
   if(claimed.has(b.id))return reply(409);
   claimed.add(b.id);
   try{
+   // Turnless MCP requests use the request snapshot, not a synthetic turn.
+   if(b.turn&&!await ready(b.turn))return;
    const status=await resolveReview((id,turn,prompt,review)=>call(id,turn,prompt,review,null,guard),b.id,b.turn,b.key,b.choice,canReview);
    return reply(status,{resolved:status===200});
   }finally{claimed.delete(b.id)}
@@ -876,12 +904,16 @@ async function route(q,b,reply,r){
    mirror.opened(b.id,device.id,handoff);
   }
   page.canReview=canReview()&&!!identity?.features.includes('review');
-  if(page.canReview&&['approval','input'].includes(page.activity)){
+  const needsInput=['approval','input'].includes(page.activity);
+  // A transient resume failure must not hide the rest of the history.
+  const needsHistory=needsInput&&page.live&&page.status==='inProgress'&&page.turn&&!page.archived&&(page.canReview||!guest);
+  const loaded=!needsHistory||await prepare(page.turn,page.status)===200;
+  if(loaded&&page.canReview&&needsInput){
    const result=await call(b.id,null,null,{});
    page.reviews=(result.pending||[]).map(describe);
    if(page.reviews.length)page.activity='approval';
   }
-  if(!guest&&page.activity==='input'&&page.live&&identity?.features.includes('answer')){
+  if(loaded&&!guest&&page.activity==='input'&&page.live&&identity?.features.includes('answer')){
    const {q:pending}=await currentQuestion(b.id);
    if(pending&&pending.turn===page.turn&&!answers.done(pending.key)){
     page.form={key:pending.key,turn:pending.turn,questions:pending.questions};

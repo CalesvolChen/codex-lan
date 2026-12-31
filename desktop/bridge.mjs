@@ -332,14 +332,16 @@ async function inside(id,previous,prompt,review,handle){
   }finally{h?.[Symbol.dispose]?.()}
  }
  if(prompt?.predict){
-  if(!meta?.historyAttached||meta.latestTurnId!==previous)return {reason:'inactive'};
   const api=req('J3me').appServices.cumberbatch;
   if(!api||!ctx.scope.get(req('ppbW').S))return {reason:'off'};
+  if(!meta?.historyAttached||meta.latestTurnId!==previous)return {reason:'inactive'};
   const target={hostId:'local',threadId:id,latestTurnId:previous};
   const auth=req('tIwb');
-  let result=await api.readCachedUserMessagePrediction(target,{accountId:ctx.scope.get(auth.chatGptAuthenticatedAccountId$),userId:ctx.scope.get(auth.o)});
-  if(result?.sourceTurnId!==previous)result=await api.requestUserMessagePrediction({...target,generationTrigger:'catch_up'});
-  return {text:result?.sourceTurnId===previous?result.text:null};
+  try{
+   let result=await api.readCachedUserMessagePrediction(target,{accountId:ctx.scope.get(auth.chatGptAuthenticatedAccountId$),userId:ctx.scope.get(auth.o)});
+   if(result?.sourceTurnId!==previous)result=await api.requestUserMessagePrediction({...target,generationTrigger:'catch_up'});
+   return {text:result?.sourceTurnId===previous?result.text:null};
+  }catch{return {reason:'unavailable'}}
  }
  if(prompt?.queued){
   const h=await manager.getConversationHistoryMetadata(id);
@@ -364,7 +366,10 @@ export async function call(id,previous,prompt,review,connection,dispatch){
  const ws=connection??await socket();
  try{
   return await new Promise((ok,fail)=>{
-   const timer=setTimeout(()=>fail(Error('Timeout, do not retry')),prompt?.wav?65000:prompt?.followUpOwner||id?.create||id?.general?45000:Array.isArray(id)?2800:12000);timer.unref();
+   const timeout=prompt?.predict&&prompt.deadline?prompt.deadline-Date.now():
+    prompt?.wav?65000:prompt?.followUpOwner||id?.create||id?.general?45000:Array.isArray(id)?2800:12000;
+   if(timeout<=0)return fail(Error('Prediction deadline expired'));
+   const timer=setTimeout(()=>fail(Error('Timeout, do not retry')),timeout);timer.unref();
    const send=()=>{try{
     const packet=JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(prompt?.followUpOwner?selection.toString():prompt?.sidebar?readSidebar.toString():prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}});
     dispatch?.();
