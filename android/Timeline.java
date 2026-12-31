@@ -456,6 +456,7 @@ final class Timeline {
     if(row.getChildCount()>start)a.gap(row,7);
     userBubble(row,visibleText,key);
     }
+    modelStamp(row,m.optJSONObject("turnModel"));
    }else{
     String display=displayText(m);
     Markdown md=new Markdown(a,progress);md.message=m;
@@ -543,6 +544,24 @@ final class Timeline {
  String finalTurn="";
  final PendingMessages receipts;
  final Map<PendingMessages.Entry,LinearLayout> waiting=new LinkedHashMap<>();
+ void modelStamp(LinearLayout row,JSONObject data){
+  if(data==null)return;
+  String model=data.isNull("model")?"模型未知":ModelPanel.title(data.optString("model"));
+  String effort=data.isNull("effort")?"强度未知":ModelPanel.strength(data.optString("effort"));
+  boolean fast=data.optBoolean("fast");
+  String speed=data.isNull("fast")?"速度未知":fast?"快速":"标准";
+  String label=model+" · "+effort+" · "+speed;
+  android.text.SpannableString caption=new android.text.SpannableString(label);
+  if(fast){
+   int pos=label.length()-speed.length();
+   android.graphics.drawable.Drawable bolt=a.ui.icon("bolt",a.BLUE,12);
+   bolt.setBounds(0,0,a.dp(12),a.dp(12));
+   caption.setSpan(new android.text.style.ImageSpan(bolt,android.text.style.ImageSpan.ALIGN_BASELINE),pos-1,pos,0);
+  }
+  TextView info=a.txt("",11,a.GREY,false);
+  info.setText(caption);info.setContentDescription(label);info.setGravity(Gravity.END);
+  a.gap(row,4);row.addView(info,-2,-2);
+ }
  void userBubble(LinearLayout row,String text,long key){
   QuotedText part=QuotedText.split(text);
   TextView t=a.txt(part.body,ReplyRow.font(a)+a.studio.scale,a.INK,true);

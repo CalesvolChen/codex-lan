@@ -1,3 +1,4 @@
+import {labelTurns} from './turn-model.mjs';
 import {stepFailed} from './mobile.mjs';
 // Keep the same message positions, including across page boundaries. Never include
 // command text or output in history. Details are loaded through /tasks on demand.
@@ -50,6 +51,10 @@ export function turnFlow(db,id,page,groupPos){
    dest.commands=i-from;dest.commandEnd=end;
    if(groupPos===true||target.pos===groupPos)dest.positions=commands.slice(from,i).map(c=>c.pos);
   }
+ }
+ if(groupPos===undefined){
+  const visible=new Set(page.map(r=>r.pos));
+  labelTurns(db,id,events.filter(e=>e.type==='userMessage'&&visible.has(e.pos)).reverse(),result);
  }
  return result;
 }
