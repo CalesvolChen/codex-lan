@@ -6,11 +6,11 @@ import java.util.*;
 import org.json.*;
 
 // Notification replies share the per-conversation send lock with the composer.
-// Recovery has no send path. It may run without an Activity.
+// Background recovery uses the same durable payload and receipt gate as the composer.
 final class QuickRecovery {
  private static final Handler ui=new Handler(Looper.getMainLooper());
  private static final Set<SharedPreferences> running=new HashSet<>();
- static synchronized boolean reserve(SharedPreferences p,String id,String turn,String text,String request){
+ static synchronized boolean reserve(SharedPreferences p,String id,String turn,String text,String request,JSONObject body){
   if(turn.equals(p.getString("quickDone:"+id,"")))return false;
   String key="check:"+id;
   if(p.contains(key)){
@@ -18,7 +18,7 @@ final class QuickRecovery {
    catch(Exception ignored){draft(p,id,text);}
    return false;
   }
-  String ticket=Workspace.obj("quick",text,"turn",turn,"request",request,"at",System.currentTimeMillis()).toString();
+  String ticket=Workspace.obj("body",body,"quick",text,"turn",turn,"request",request,"at",System.currentTimeMillis()).toString();
   if(p.edit().putString(key,ticket).commit())return true;
   p.edit().remove(key).apply();draft(p,id,text);return false;
  }
@@ -60,11 +60,15 @@ final class QuickRecovery {
  static synchronized void resume(SharedPreferences p){
   if(p==null||running.contains(p))return;
   for(String key:p.getAll().keySet()){
-   if(!key.startsWith("check:")||!p.getString(key,"").contains("\"quick\":"))continue;
+   if(!key.startsWith("check:"))continue;
+   try{if(!eligible(new JSONObject(p.getString(key,""))))continue;}catch(Exception invalid){continue;}
    running.add(p);
    ui.postDelayed(()->new Thread(()->poll(p),"QuickReceipt").start(),1000);
    break;
   }
+ }
+ private static boolean eligible(JSONObject t){
+  return t.has("quick")||Watch.front==null&&t.has("body")&&!t.has("resolved");
  }
  private static void poll(SharedPreferences p){
   long delay=60000;
@@ -75,16 +79,29 @@ final class QuickRecovery {
     if(!entry.getKey().startsWith("check:"))continue;
     try{
      JSONObject t=new JSONObject((String)entry.getValue());
-     if(!t.has("quick"))continue;
+     if(!eligible(t))continue;
      long age=System.currentTimeMillis()-t.optLong("at");
      String request=t.getString("request");
      Link link=new Link(p.getString("host",""),p.getString("pin",""));
      link.token=p.getString("key","");
-     JSONObject r=link.post("/delivery",Workspace.obj("request",request));
+     String id=entry.getKey().substring(6);
+     JSONObject r=DeliveryRetry.check((path,payload)->{
+      if(path.equals("/send")||path.equals("/create"))android.util.Log.i("LanReceipt","QuickRecovery retry after unknown");
+      return link.post(path,payload);
+     },id,t,()->p==Workspace.current(LanRoutes.app)&&
+      p.getString("lock","").isEmpty()&&entry.getValue().equals(p.getString(entry.getKey(),"")));
      ReceiptPolicy outcome=ReceiptPolicy.resolve(r.optString("state"),r.optString("turn"),age);
      if(t.optBoolean("rejected")&&"unknown".equals(r.optString("state")))outcome=ReceiptPolicy.REFUSED;
      if(outcome!=ReceiptPolicy.WAIT){
-      finish(p,entry.getKey().substring(6),request,outcome==ReceiptPolicy.DELIVERED);
+      if(t.has("quick"))finish(p,id,request,outcome==ReceiptPolicy.DELIVERED);
+      else {String resolved=t.put("resolved",r).toString();ui.post(()->{
+       synchronized(QuickRecovery.class){
+       if(entry.getValue().equals(p.getString(entry.getKey(),"")))
+        p.edit().putString(entry.getKey(),resolved).apply();
+       }
+       Main a=Watch.front;
+       if(a!=null&&a.prefs==p)a.delivery.scan();
+      });}
       continue;
      }
      delay=Math.min(delay,ReceiptPolicy.delay(age));

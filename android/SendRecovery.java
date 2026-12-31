@@ -36,8 +36,13 @@ final class SendRecovery {
     if(item.has("quick"))continue;
     next=Math.min(next,ReceiptPolicy.delay(System.currentTimeMillis()-item.optLong("at")));
     JSONObject reply=new JSONObject();
-    if(item.has("request"))try{
-     reply=link.post("/delivery",Workspace.obj("request",item.optString("request")));
+    if(item.has("resolved"))reply=item.optJSONObject("resolved");
+    else if(item.has("request"))try{
+     reply=DeliveryRetry.check((path,payload)->{
+      if(path.equals("/send")||path.equals("/create"))android.util.Log.i("LanReceipt","SendRecovery retry after unknown");
+      return link.post(path,payload);
+     },id,item,()->prefs==Workspace.current(a)&&
+       ticket.equals(prefs.getString("check:"+id,""))&&link==a.link&&!a.ws.locked);
     }catch(Exception ignored){}
     JSONObject result=reply,original=item;
     a.h.post(()->{

@@ -348,7 +348,10 @@ public class Main extends Activity {
     String request=journal.getString("receipt"+id,"");
     if(!request.startsWith(hash))request=hash+UUID.randomUUID().toString();
     body.put("request",request.substring(hash.length()));
-    String ticket=Workspace.obj("request",body.getString("request"),"title",caption,"draftHash",SendRecovery.digest(s),"outgoingHash",SendRecovery.digest(outgoing),"files",SendRecovery.files(parts),"at",System.currentTimeMillis()).toString();
+    String ticket=Workspace.obj("body",body,"request",body.getString("request"),"title",caption,"draftHash",SendRecovery.digest(s),"outgoingHash",SendRecovery.digest(outgoing),"files",SendRecovery.files(parts),"at",System.currentTimeMillis()).toString();
+    String key=body.getString("request");
+    if(!DeliveryRetry.active.add(key))throw new java.io.IOException("pendingReceipt");
+    try{
     synchronized(QuickRecovery.class){
     if(journal.contains("check:"+id))throw new java.io.IOException("pendingReceipt");
     if(!journal.edit().putString("receipt"+id,request).putString("check:"+id,ticket).commit()){
@@ -373,6 +376,7 @@ public class Main extends Activity {
      result=confirmDelivery(l,body);
      }
     }
+    }finally{DeliveryRetry.active.remove(key);}
     if(!(result.opt("turn") instanceof String)||result.getString("turn").isEmpty()||(create&&result.optString("id").isEmpty()))throw new java.io.IOException("no receipt");
 
    }catch(Exception e){String m=e.getMessage();
@@ -403,7 +407,7 @@ public class Main extends Activity {
      if(msg==null)sent.delivered=true;else queue.entries.remove(sent);
      if(timeline!=null&&timeline.receipts==queue)timeline.renderReceipts();
     }
-    if(msg!=null&&journal.contains("check:"+id))delivery.scan();
+    if(msg!=null&&journal.contains("check:"+id)){delivery.scan();QuickRecovery.resume(journal);}
     if(composer!=null)composer.state();if(version!=rev)return;if(msg!=null){
      status.setTextColor(AMBER);
      if(journal.contains("check:"+id)){
@@ -434,7 +438,7 @@ public class Main extends Activity {
        etag="";bottom();}refresh();});
   });
  }
- // Never replay a send automatically. Only query the original receipt.
+ // Fast path queries only. Durable recovery handles confirmed missing requests.
  JSONObject confirmDelivery(Link l,JSONObject body)throws Exception{
   for(int wait:new int[]{200,700,1600}){
    Thread.sleep(wait);

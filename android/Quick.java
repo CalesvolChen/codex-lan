@@ -17,21 +17,23 @@ public final class Quick extends BroadcastReceiver {
   new Thread(()->{
    String request=UUID.randomUUID().toString();
    boolean reserved=false;
+   DeliveryRetry.active.add(request);
    try{
     if(turn.equals(p.getString("quickDone:"+id,"")))return;
-    Link l=new Link(p.getString("host",""),p.getString("pin",""));l.token=p.getString("key","");
-    JSONObject page=l.post("/history",Workspace.obj("id",id));
-    if(!turn.equals(page.optString("turn"))||!page.optBoolean("live")||!"idle".equals(page.optString("activity"))||!"completed".equals(page.optString("status")))throw new Exception();
-    if(p!=Workspace.current(c)||!p.getString("lock","").isEmpty())throw new Exception();
-    if(!QuickRecovery.reserve(p,id,turn,s,request))return;
+    JSONObject body=Workspace.obj("id",id,"turn",turn,"status","completed","text",s,"request",request,"model",p.getString("model"+id,""),"fast","1".equals(p.getString("fast"+id,"")),"effort",p.getString("effort"+id,""));
+    if(!QuickRecovery.reserve(p,id,turn,s,request,body))return;
     reserved=true;
-    JSONObject response=l.post("/send",Workspace.obj("id",id,"turn",turn,"status","completed","text",s,"request",request,"model",p.getString("model"+id,""),"fast","1".equals(p.getString("fast"+id,"")),"effort",p.getString("effort"+id,"")));
+    Link l=new Link(p.getString("host",""),p.getString("pin",""));l.token=p.getString("key","");
+    if(!DeliveryRetry.ready(l::post,body)||p!=Workspace.current(c)||!p.getString("lock","").isEmpty()){
+     QuickRecovery.finish(p,id,request,false);return;
+    }
+    JSONObject response=l.post("/send",body);
     if(!response.optString("turn").isEmpty())QuickRecovery.finish(p,id,request,true);
    }catch(Exception e){
     if(!reserved)QuickRecovery.draft(p,id,s);
     else if(e instanceof java.io.IOException&&String.valueOf(e.getMessage()).startsWith("HTTP4"))
      QuickRecovery.rejected(p,id,request,e.getMessage());
-   }finally{result.finish();QuickRecovery.resume(p);}
+   }finally{DeliveryRetry.active.remove(request);QuickRecovery.resume(p);result.finish();}
   },"LanQuick").start();
  }
 }
