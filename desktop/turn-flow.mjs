@@ -7,7 +7,8 @@ export function turnFlow(db,id,page,groupPos){
  if(!turns.length)return result;
  const events=db.prepare(`SELECT turn_id AS turn,rollout_ordinal AS pos,created_at_ms AS time,item_type AS type
   FROM thread_items WHERE thread_id=? AND turn_id IN (${turns.map(()=>'?').join(',')})
-  AND item_type IN ('commandExecution','userMessage','agentMessage')
+  AND item_type IN ('commandExecution','userMessage','agentMessage','fileChange','plan',
+   'collabAgentToolCall','mcpToolCall','webSearch','imageView','imageGeneration','dynamicToolCall')
   ORDER BY rollout_ordinal`).all(id,...turns);
  const groups=new Map();
  for(const event of events){
@@ -15,12 +16,17 @@ export function turnFlow(db,id,page,groupPos){
   groups.get(event.turn).push(event);
  }
  for(const [turn,items] of groups){
-  const messages=items.filter(x=>x.type!=='commandExecution');
+  const messages=items.filter(x=>x.type==='agentMessage'||x.type==='userMessage');
   const agents=messages.filter(x=>x.type==='agentMessage');
   if(!agents.length)continue;
   const first=agents[0],last=agents.at(-1),start=messages[0];
   const final=page.find(r=>r.turnId===turn&&r.finalId);
   for(const item of messages)result.set(item.pos,{flow:turn});
+  // A persistent turn can resume after final_answer. Look beyond this page.
+  // Late tool events must not demote a completed turn's last answer.
+  for(const agent of agents){
+   if(agent!==last||(!final&&agent!==items.at(-1)))result.get(agent.pos).progress=true;
+  }
   if(final&&start.type==='userMessage'&&last.time>=start.time){
    const workMs=last.time-start.time;
    const expandable=first!==last||items.some(x=>x.type==='commandExecution'&&x.time<=last.time);

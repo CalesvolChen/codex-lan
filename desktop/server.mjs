@@ -148,7 +148,8 @@ function history(id,before,t,offset=0,anchor,viewer){
    if(m.type==='userMessage'&&text?.startsWith('<send_user_message_question_reply>')){
     try{text=JSON.parse(text.slice(text.indexOf('>')+1,text.lastIndexOf('</'))).map(x=>x.answer).join('\n')}catch{}
    }
-   const timing=m.type==='agentMessage'&&m.id&&m.id===r.finalId?{durationMs:r.durationMs,started:r.started,finished:r.finished}:{};
+   const progress=m.phase==='commentary'||flow.get(r.pos)?.progress===true;
+   const timing=!progress&&m.type==='agentMessage'&&m.id&&m.id===r.finalId?{durationMs:r.durationMs,started:r.started,finished:r.finished}:{};
    const files=media(m,t,root).map(f=>{
     const info=videoInfo(f);
     // Warm at most two nearby frames while the status query is in flight.
@@ -157,7 +158,7 @@ function history(id,before,t,offset=0,anchor,viewer){
     }
     return {name:f.name,size:f.size,fileName:f.fileName,source:f.source,...info};
    });
-   return {...flow.get(r.pos),...timing,...labels?.get(r.pos),...(questionOnly?{questionOnly:true}:{}),time:r.created_at_ms,files,id:m.id,pos:r.pos,user:m.type==='userMessage',text:(text||'〔非文本消息〕').slice(offset,offset+65000),total:text?.length||0,progress:m.phase==='commentary'};
+   return {...flow.get(r.pos),...timing,...labels?.get(r.pos),...(questionOnly?{questionOnly:true}:{}),time:r.created_at_ms,files,id:m.id,pos:r.pos,user:m.type==='userMessage',text:(text||'〔非文本消息〕').slice(offset,offset+65000),total:text?.length||0,progress};
   });
   const meta=latest(d,id);return {...meta,messages,more,question:withQuestion(d,{...meta,id},null,answers.done)==="input"};
  });
