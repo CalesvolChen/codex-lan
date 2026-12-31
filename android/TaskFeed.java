@@ -9,6 +9,10 @@ final class TaskFeed {
  final List<JSONObject> waiting=new ArrayList<>(),active=new ArrayList<>(),done=new ArrayList<>();
  int unread;
  static long millis(long time){return time<100000000000L?time*1000:time;}
+ // Desktop catalog order. Older servers and cached lists lack recencyAt.
+ static final Comparator<JSONObject> RECENT_ORDER=Comparator
+   .comparingLong((JSONObject t)->t.optLong("recencyAt",millis(t.optLong("updated"))))
+   .thenComparingLong(t->t.optLong("createdAt")).reversed().thenComparing(t->t.optString("id"));
  static long end(JSONObject t){
   long time=t.optLong("finished");
   return millis(time>0?time:t.optLong("updated"));
@@ -34,8 +38,9 @@ final class TaskFeed {
     done.add(t);
    }
   }
-  active.sort(Comparator.comparingLong(t->t.optLong("started")));
-  done.sort(Comparator.comparingLong(TaskFeed::end).reversed());
+  waiting.sort(RECENT_ORDER);
+  active.sort(RECENT_ORDER);
+  done.sort(RECENT_ORDER);
  }
  List<JSONObject> results(boolean all){
   if(all)return done;

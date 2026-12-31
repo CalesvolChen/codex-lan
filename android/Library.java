@@ -199,10 +199,13 @@ final class Library {
   }
   a.gap(body,76); // Scroll the last row fully above the floating button.
  }
- // Match the desktop catalog. Older servers and cached lists lack recencyAt.
- static final Comparator<JSONObject> RECENT_ORDER=Comparator
-   .comparingLong((JSONObject t)->t.optLong("recencyAt",TaskFeed.millis(t.optLong("updated"))))
-   .thenComparingLong(t->t.optLong("createdAt")).reversed().thenComparing(t->t.optString("id"));
+ static final Comparator<JSONObject> RECENT_ORDER=TaskFeed.RECENT_ORDER;
+ // Project ordering and header badges use the original group head.
+ static List<JSONObject> projectThreads(List<JSONObject> group){
+  List<JSONObject> rows=new ArrayList<>(group);
+  rows.sort(RECENT_ORDER);
+  return rows;
+ }
  static Comparator<JSONObject> threadOrder(Main a){
   return Comparator.comparingInt((JSONObject o)->o.optBoolean("pin")?o.optInt("threadPinOrder",-1):Integer.MAX_VALUE)
    .thenComparingInt(o->a.priority(a.state(o)));
@@ -250,9 +253,7 @@ final class Library {
   if(project.optBoolean("viewOnly"))create.setVisibility(View.GONE);
   create.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(create,14,0);a.ui.lead(create,"plus",INK,19,9);create.setTextSize(15);a.add(sheet.box,create,-1,46);a.gap(sheet.box,10);
   LinearLayout list=a.box(true);
-  List<JSONObject> rows=new ArrayList<>(items);
-  rows.sort(threadOrder(a).thenComparing(Comparator.comparingLong((JSONObject o)->o.optLong("updated")).reversed()));
-  for(JSONObject item:rows){
+  for(JSONObject item:projectThreads(items)){
    if(!item.has("id"))continue;
    LinearLayout line=a.box(false);a.pad(line,12,0);line.setBackground(a.ui.touch(0,14));
    TextView label=a.txt(item.optString("title").replaceAll("\\s+"," ").trim(),15,INK,false);
@@ -354,7 +355,7 @@ final class Library {
  void group(LinearLayout body,List<JSONObject> g,boolean filtered){
   String id=a.key(g.get(0));
   projectRow(a,body,g,false,filtered?searchFolds:a.folded,this::updateFoldButton,
-    box->threads(box,g,filtered,id));
+    box->threads(box,a.ws.folder.isEmpty()?projectThreads(g):g,filtered,id));
  }
  void threads(LinearLayout box,List<JSONObject> g,boolean filtered,String id){
   int active=0;for(JSONObject o:g)if(o.optBoolean("pin")||a.priority(a.state(o))<3)active++;

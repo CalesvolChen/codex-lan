@@ -236,7 +236,7 @@ final class SideList extends TabSwipe {
   List<List<JSONObject>> ordered=new ArrayList<>(groups.values());Library.order(ordered);
   Library.sections(a,rows,ordered,search.length()==0,this::updateFoldButton,(parent,g)->{
    g.sort(Library.threadOrder(a));
-   Library.projectRow(a,parent,g,true,folds(),this::updateFoldButton,box->threads(box,g));
+   Library.projectRow(a,parent,g,true,folds(),this::updateFoldButton,box->threads(box,Library.projectThreads(g)));
    if(a.sidebar==this&&search.length()==0&&!a.thread.equals(located)){
     for(JSONObject row:g)if(a.thread.equals(row.optString("id"))){
      ProjectFold group=(ProjectFold)parent.getChildAt(parent.getChildCount()-1);

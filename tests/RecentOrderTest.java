@@ -22,6 +22,16 @@ public class RecentOrderTest {
   check("abc",b,c,a.put("recencyAt",300));
   a.remove("recencyAt");b.remove("recencyAt");
   check("bac",a.put("updated",1),b.put("updated",2),c);
+  List<JSONObject> first=Arrays.asList(a.put("order",1).put("pin",true),b.put("order",1));
+  List<JSONObject> second=Arrays.asList(c.put("order",2).put("recencyAt",9000));
+  List<List<JSONObject>> projects=Arrays.asList(second,first);
+  Library.order(projects);
+  for(int i=0;i<2;i++){
+   List<JSONObject> display=Library.projectThreads(projects.get(0));
+   if(projects.get(0)!=first||projects.get(1)!=second||first.get(0)!=a||display.get(0)!=b)
+    throw new AssertionError("project order, header or thread order changed");
+   a.put("activity","running").put("recencyAt",1000).put("updated",9999);
+  }
   System.out.println("Recent order OK");
  }
 }

@@ -46,15 +46,23 @@ public class WireFixture {
   check(grouped.waiting.size()==3&&grouped.active.size()==2&&grouped.done.isEmpty(),"grouping and archives");
   long now=1800000000000L;
   JSONArray tasks=new JSONArray();
-  for(int n=0;n<9;n++)tasks.put(obj("id","r"+n,"status","completed","finished",now-1000*n));
+  for(int n=0;n<9;n++)tasks.put(obj("id","r"+n,"status","completed","finished",now-1000*(9-n),"recencyAt",now-1000*n));
   tasks.put(obj("status","completed","finished",now-TaskFeed.DAY));
-  tasks.put(obj("status","completed","finished",(now-TaskFeed.DAY*2)/1000,"unread",true));
+  tasks.put(obj("id","old","status","completed","finished",(now-TaskFeed.DAY*2)/1000,"unread",true));
   tasks.put(obj("activity","approval")).put(obj("activity","input")).put(obj("queued",1));
   tasks.put(obj("queueIssue","paused")).put(obj("activity","running")).put(obj("activity","running","archived",true));
   TaskFeed feed=new TaskFeed(tasks,"",now);
   check(feed.waiting.size()==3&&feed.active.size()==2,"group once, exclude archives");
   check(feed.results(false).size()==6&&feed.results(false).get(5).optBoolean("unread"),"five read plus old unread");
   check(feed.results(true).size()==10&&feed.results(true).get(0).optString("id").equals("r0"),"24 hours and newest first");
+  JSONArray mixed=new JSONArray();
+  for(String state:new String[]{"approval","running","idle"})
+   for(String id:new String[]{"c","b","a"})
+    mixed.put(obj("id",id,"activity",state,"status","completed","finished",now,"started",id.equals("c")?1:2,
+      "recencyAt",100,"createdAt",id.equals("c")?1:2));
+  TaskFeed ordered=new TaskFeed(mixed,"",now);
+  for(List<JSONObject> group:Arrays.asList(ordered.waiting,ordered.active,ordered.done))
+   check(group.size()==3&&group.get(0).optString("id").equals("a")&&group.get(2).optString("id").equals("c"),"stable task order");
   tasks.getJSONObject(0).put("unread",true);
   check(new TaskFeed(tasks,"",now).results(false).size()==7,"unread outside limit");
   tasks.getJSONObject(0).put("unread",false);
