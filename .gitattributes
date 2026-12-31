@@ -3,3 +3,6 @@
 *.cmd text eol=crlf
 android/assets/mathjax.js -text
 android/assets/mermaid.js -text
+/aoci*.txt text eol=lf
+/.aoci/*.json text eol=lf
+/.aoci/.gitignore text eol=lf

@@ -436,6 +436,12 @@ work/kite-eval/venv/Scripts/python.exe experiments/kite/test_demand.py work/kite
 
 输出 base、demand、decisions 和 stored 分别表示基础交接、补充后的交接、各题检索决策和写入条数。相似词命中不能保证事实或版本一致。此入口仅做本地回放，不改变正式客户端。
 
+## AOCI-CODE 代码索引
+
+从 [aoci.txt](aoci.txt) 进入，[代码卷](aoci.code.txt) 按目录列出文件职责、关联、接口和约束，[元数据卷](aoci.meta.txt) 解释标签。修改前核对源码，提交前按 [AGENTS.md](AGENTS.md) 更新受影响条目并运行 `aoci check`。
+
+本机使用 AOCI 0.2.0-rc2。新环境安装工具后，在仓库根执行 `aoci init --agent codex --locale zh-CN`，信任项目并新开会话加载 MCP。机器路径仅保存在忽略的 `.codex/config.toml`。安装和运行 Codex LAN 无需 AOCI。
+
 ## 许可证
 
 项目原创代码采用 [MIT](LICENSE)。随仓库提供的第三方组件保留各自许可，详见 [ZXing](lib/Apache-2.0.txt)、[CommonMark](lib/CommonMark-LICENSE.txt)、[MathJax](android/assets/mathjax-LICENSE.txt) 和 [Mermaid](android/assets/mermaid-LICENSE.txt)。
