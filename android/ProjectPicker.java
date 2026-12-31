@@ -99,7 +99,7 @@ final class ProjectPicker {
   if(a.sending||a.ws.locked||!source.equals(a.thread)||panel!=null&&!panel.isShowing())return;
   if(panel!=null)panel.dismiss();
   String key="new:"+id;
-  if(seed!=null&&(!turn.equals(a.turn)||!a.ws.get("draft"+key).isEmpty()||a.extras.containsKey(key))){
+  if(seed!=null&&(!turn.equals(a.turn)||!a.ws.get("draft"+key).isEmpty()||DraftFiles.has(a,key)||a.extras.containsKey(key))){
    a.toast("轮次已变化或目标已有草稿，请先核对");return;
   }
   if(id.isEmpty()&&(restricted||a.restricted))return;

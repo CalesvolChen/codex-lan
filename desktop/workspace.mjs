@@ -163,8 +163,8 @@ function clipboardImage(file){
 function threadImage(file,id,root){
  if(!/^[a-f0-9-]{36}$/i.test(id)||!path.isAbsolute(file)||file.split(/[\\/]/).includes('..'))return false;
  const parts=path.relative(root,file).split(path.sep);
- if(parts.length!==5||!/^20\d\d\/\d\d\/\d\d$/.test(parts.slice(0,3).join('/'))||
-    parts[3]!==id||!/^[^:<>\\/?*|"]+\.(png|jpe?g|gif|webp)$/i.test(parts[4]))return false;
+ if(parts.length<5||parts.slice(4).some(x=>x.startsWith(".")||/[<>:"|?*]/.test(x))||!/^20\d\d\/\d\d\/\d\d$/.test(parts.slice(0,3).join('/'))||
+    parts[3]!==id||!/^[^:<>\\/?*|"]+\.(png|jpe?g|gif|webp)$/i.test(parts.at(-1)))return false;
  return fs.realpathSync.native(file)===path.join(fs.realpathSync.native(root),...parts);
 }
 export function media(m,t,root,visualRoot=path.join(homedir(),'.codex','visualizations')){
@@ -180,7 +180,7 @@ export function media(m,t,root,visualRoot=path.join(homedir(),'.codex','visualiz
    if(image){links.push(image);continue;}
   }
   if(!v)continue;
-  const paths=Array.from(v.matchAll(/\]\(([^)\r\n]{1,500})\)/g),x=>({
+  const paths=Array.from(v.matchAll(/\]\((<[^<>\r\n]{1,1024}>|(?:[^()\r\n]|\([^()\r\n]{0,256}\)){1,1024}?)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'))?\)/g),x=>({
    path:x[1],embedded:/!\[[^\]\r\n]*$/.test(v.slice(Math.max(0,x.index-512),x.index))
   }));
   if(local)paths.push({path:v});

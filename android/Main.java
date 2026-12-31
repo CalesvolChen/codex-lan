@@ -157,9 +157,9 @@ public class Main extends Activity {
  void options(){
   new Prompt(this).setTitle("Codex LAN").setMessage("已配对电脑  "+link.base+"\n仅显示本机对话 · 连接已加密\n运行状态以桌面端为准")
    .setPositiveButton("关闭",null)
-   .setNegativeButton("解除配对",(d,i)->{Watch.stop(this);Link old=link;io.execute(()->{try{old.post("/unpair",new JSONObject());}catch(Exception ignored){h.post(()->toast("电脑暂时不可达，请在托盘撤销此设备"));}});ws.profiles().edit().remove(old.pin).apply();prefs.edit().clear().apply();link=null;list=new JSONArray();hasSnapshot=false;pair();}).show();
+   .setNegativeButton("解除配对",(d,i)->{Watch.stop(this);Link old=link;io.execute(()->{try{old.post("/unpair",new JSONObject());}catch(Exception ignored){h.post(()->toast("电脑暂时不可达，请在托盘撤销此设备"));}});ws.profiles().edit().remove(old.pin).apply();DraftFiles.forget(this);prefs.edit().clear().apply();link=null;list=new JSONArray();hasSnapshot=false;pair();}).show();
  }
- // Retain only unsent draft parts in memory across configuration changes.
+ // Reuse live draft parts on configuration changes before falling back to disk.
  // A send in flight is owned by the receipt journal.
  public Object onRetainNonConfigurationInstance(){
   if(composer==null||!thread.startsWith("new:")||sending||prefs.contains("check:"+thread)||
@@ -442,7 +442,10 @@ public class Main extends Activity {
    l.progress=null;JSONObject response=result;
    String msg=error;boolean retry=retryable,reselect=invalid;h.post(()->{sending=false;if(msg==null){
      SharedPreferences.Editor done=journal.edit().remove("check:"+id).remove("receipt"+id);
-     if(composer!=c)clearExtras(id,SendRecovery.files(parts),SendRecovery.digest(outgoing),s);
+     if(composer!=c){
+      DraftFiles.delivered(this,journal,id,SendRecovery.files(parts));
+      clearExtras(id,SendRecovery.files(parts),SendRecovery.digest(outgoing),s);
+     }
      SendRecovery.created(journal,done,id,response);
      long cleared=response.optLong("clearedRev",-1);
      if(cleared>journal.getLong("base:"+id,0))done.putLong("base:"+id,cleared);

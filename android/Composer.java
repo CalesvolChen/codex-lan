@@ -22,7 +22,7 @@ final class Composer {
  SpaceRecorder recorder;
  boolean voiceDirect(){return "send".equals(a.ws.get("keyboardVoice"));}
  void voiceStatus(){if(voice!=null)voice.update();}
- // URI grants and camera files stay on this device for the activity lifetime.
+ // Keep live previews and quotes while switching chats. DraftFiles owns durable copies.
  static final class Extras {
   final ArrayList<Part> files;
   final String quote;
@@ -34,7 +34,7 @@ final class Composer {
  }
  void restoreExtras(){
   Extras saved=a.extras.remove(id);
-  if(saved==null)return;
+  if(saved==null){if(files.isEmpty())DraftFiles.restore(this);return;}
   files.addAll(saved.files);a.studio.quote(saved.quote);render();
  }
  final ArrayList<Part> files=new ArrayList<>();
@@ -43,7 +43,7 @@ final class Composer {
  String asked="",prediction="";
  static final int PHOTO=41,FILE=42;
  static class Part {
-  final String sendId=java.util.UUID.randomUUID().toString();
+  String sendId=java.util.UUID.randomUUID().toString();
   byte[] bytes;Uri uri;String name;boolean image;
   File cameraFile;
   void discard(){if(cameraFile!=null){cameraFile.delete();cameraFile=null;}}
@@ -145,11 +145,12 @@ final class Composer {
    lp.leftMargin=lp.rightMargin=px;surface.setLayoutParams(lp);
   }
  }
- boolean queueing,insertingDictation;
+ boolean queueing,insertingDictation,marked;
  String action="";
  boolean answering(){return a.questions!=null&&a.questions.form!=null;}
  void state(){
   if(a.send==null||a.composer!=this)return;
+  if(a.sidebar!=null&&marked!=DraftFiles.marked(a,id)){marked=!marked;a.sidebar.update();}
   boolean answering=answering();
   boolean reviewing=a.approvals!=null&&a.approvals.banner.getVisibility()==View.VISIBLE;
   boolean blocked=a.mobile.viewOnly||a.restricted&&a.thread.startsWith("new:")&&(!ProjectAccess.canCreate(a)||a.mobile.readonly);
@@ -293,7 +294,7 @@ final class Composer {
   render();
  }
  void render(){
-  row.removeAllViews();hint();state();
+  DraftFiles.save(this);row.removeAllViews();hint();state();
   for(Part p:files){
    a.space(row,9);
    ImageView remove=a.ui.action("clear",p.image?"移除图片":"移除 "+p.name,17,p.image?0xffffffff:a.GREY,()->{if(!a.sending){files.remove(p);p.discard();render();}});
@@ -372,7 +373,7 @@ final class Composer {
    a.mobile.readonly=false;a.composer.state();a.showProject();a.tablet.remember();
    a.body.removeAllViews();new Welcome(a).chat();return;
   }
-  if(a.extras.containsKey(key)&&(!a.composer.files.isEmpty()||!a.studio.reference.isEmpty()||a.editor.length()>0)){
+  if((a.extras.containsKey(key)||DraftFiles.has(a,key))&&(!a.composer.files.isEmpty()||!a.studio.reference.isEmpty()||a.editor.length()>0)){
    a.toast("目标已有草稿，请先处理当前输入");return;
   }
   String saved=a.ws.get("draft"+key);
@@ -393,7 +394,7 @@ final class Composer {
   }
   move.putString("draft"+key,saved.isEmpty()?a.editor.getText().toString():saved).apply();
   a.conversationProject=project.isEmpty()?"none":project;
-  a.composer.id=a.thread=key;a.composer.picker.changed();a.projectName=name;a.status.setText("");a.showProject();a.tablet.remember();a.composer.state();
+  DraftFiles.move(a,key);a.composer.id=a.thread=key;a.composer.picker.changed();a.projectName=name;a.status.setText("");a.showProject();a.tablet.remember();a.composer.state();
   if(!saved.isEmpty()){a.editor.setText(saved);a.editor.setSelection(saved.length());}
   a.composer.restoreExtras();a.studio.updateModel(a.ws.row(key));a.save();a.body.removeAllViews();new Welcome(a).chat();
  }

@@ -402,6 +402,7 @@ final class Library {
   Ui.click(row,v->{a.returnY=a.scroll.getScrollY();a.projectName=o.optString("project");a.chat(o);});a.add(box,row,-1,-2);
  }
  static void markers(Main a,LinearLayout row,JSONObject o,boolean unread){
+  if(DraftFiles.marked(a,o.optString("id"))){row.addView(a.txt("草稿",12,a.AMBER,true));a.space(row,5);}
   if(unread&&TaskScope.unread(o)){a.add(row,a.ui.glyph("dot",a.BLUE,9),10,20);a.space(row,5);}
   if(o.optBoolean("pin")){
    a.add(row,a.ui.glyph("pin",GREY,15),16,21);a.space(row,4);

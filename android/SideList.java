@@ -202,7 +202,7 @@ final class SideList extends TabSwipe {
  void close(){if(a.ws.drawer!=null&&a.ws.drawer.isShowing())a.ws.drawer.dismiss();}
  void update(){
   newChat.setVisibility(ProjectAccess.canCreate(a)?VISIBLE:GONE);
-  String next=System.identityHashCode(a.list)+":"+a.thread+a.hasSnapshot;
+  String next=System.identityHashCode(a.list)+":"+a.thread+a.hasSnapshot+":"+DraftFiles.marked(a,a.thread);
   if(next.equals(sig))return;sig=next;rows.removeAllViews();
   if(a.restricted&&a.hasSnapshot&&a.list.length()==0&&(a.projectRows==null||a.projectRows.length()==0)&&!archived()){
    projects.clear();updateFoldButton();

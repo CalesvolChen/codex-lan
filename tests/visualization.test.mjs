@@ -23,6 +23,12 @@ test('visualizations require the original assistant line, thread and a bounded s
  assert.equal(await read(text,text,'agentMessage',id.replace('1','2')),undefined);
  assert.equal(await read(marker(join(root,'outside.html'))),undefined);
  assert.equal(await read(marker(join(folder,'sample.txt'))),undefined);
+ const nested=join(folder,'views','v2','demo.html');
+ await mkdir(join(folder,'views','v2'),{recursive:true});
+ await writeFile(nested,html);
+ assert.deepEqual(await read(marker(nested)),{html});
+ assert.equal(await read(marker(nested).replace('views/','views/../views/')),undefined);
+ assert.equal(await read(marker(nested),marker(nested),'agentMessage',id.replace('1','2')),undefined);
  await writeFile(file,Buffer.alloc(1024*1024+1));
  assert.equal(await read(text),undefined);
  await writeFile(file,html);
@@ -52,6 +58,15 @@ test('only embedded, thread-owned visualization images are served', {skip:proces
  assert.deepEqual(read(text,id.replace('1','2')),[]);
  assert.deepEqual(read(text,id,'userMessage'),[]);
  assert.deepEqual(read(text.replace('board 01.png','sub/../board 01.png')),[]);
+ const sub=join(folder,'views','v2');
+ await mkdir(sub,{recursive:true});
+ const nested=join(sub,'board(2).png').replaceAll('\\','/');
+ await writeFile(nested,Buffer.from('89504e470d0a1a0a','hex'));
+ const mixed='intro ![one](<'+nested+'> "title") and ![two]('+nested+')';
+ assert.deepEqual(read(mixed).map(f=>f.source),['<'+nested+'>',nested]);
+ assert.deepEqual(read(mixed,id.replace('1','2')),[]);
+ assert.deepEqual(read(mixed,id,'userMessage'),[]);
+ assert.deepEqual(read(mixed.replaceAll('views/','views/../views/')),[]);
  await link(file,join(folder,'alias.png'));
  assert.deepEqual(read(),[]);
 });

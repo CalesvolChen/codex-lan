@@ -75,7 +75,13 @@ final class SendRecovery {
   if(ok)created(a.prefs,done,id,reply);
   if(same)done.remove("draft"+id).putBoolean("dirty:"+id,true);
   done.apply();
-  if(!active){if(ok&&same)a.clearExtras(id,item.optString("files"),item.optString("outgoingHash"),draft);return;}
+  if(!active){
+   if(ok&&same){
+    DraftFiles.delivered(a,a.prefs,id,item.optString("files"));
+    a.clearExtras(id,item.optString("files"),item.optString("outgoingHash"),draft);
+   }
+   return;
+  }
   if(same){
    if(item.optString("outgoingHash").equals(digest(a.studio.text(draft))))a.studio.quote("");
    a.editor.setText("");

@@ -32,7 +32,7 @@ final class Picture extends View {
   a.add(bar,a.button("完成",a.INK,a.WHITE,()->{
    if(pic!=null&&dirty&&c==a.composer&&!a.sending){
     ByteArrayOutputStream out=new ByteArrayOutputStream();pic.compress(Bitmap.CompressFormat.JPEG,93,out);
-    part.bytes=out.toByteArray();part.discard();part.uri=null;part.name="edited.jpg";c.render();
+    part.sendId=java.util.UUID.randomUUID().toString();part.bytes=out.toByteArray();part.discard();part.uri=null;part.name="edited.jpg";c.render();
    }d.dismiss();
   }),60,44);box.addView(bar);a.fill(box,this);
   LinearLayout nav=a.box(false);
