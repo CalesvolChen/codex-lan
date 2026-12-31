@@ -146,6 +146,7 @@ public class Main extends Activity {
  }
  public void onCreate(Bundle b){
   palette();super.onCreate(b);tablet.init();
+  io.execute(ws::discardLegacyAlerts);
   if(b!=null&&b.containsKey("camera")){media.cameraUri=android.net.Uri.parse(b.getString("camera"));media.cameraThread=b.getString("cameraThread");}getWindow().setStatusBarColor(WHITE);getWindow().setNavigationBarColor(WHITE);getWindow().getDecorView().setSystemUiVisibility(dark?0:8208);figures=new Figures(this);frame=box(false);frame.setBackgroundColor(WHITE);root=new LinearLayout(this){
    protected void onMeasure(int width,int height){
     if(composer!=null)height=composer.motion.measure(width,height);

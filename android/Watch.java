@@ -191,11 +191,6 @@ public final class Watch extends Service {
   if(channel!=null&&channel.getImportance()==0)return;
   if(!nm.areNotificationsEnabled()||!claim(prefs,o,reminder)||stopped||id.equals(visible)||prefs!=Workspace.current(this))return;
   String label=labels[Arrays.asList(kinds).indexOf(kind)];
-  try{
-   JSONArray log=new JSONArray().put(new JSONObject(o.toString()).put("label",label).put("when",new java.text.SimpleDateFormat("MM/dd HH:mm",Locale.CHINA).format(new Date())));
-   JSONArray old=new JSONArray(prefs.getString("alerts","[]"));for(int i=0;i<Math.min(49,old.length());i++)log.put(old.opt(i));
-   prefs.edit().putString("alerts",log.toString()).apply();
-  }catch(Exception ignored){}
   Main a=front;
   if(kind.equals("done")&&a!=null&&a.prefs==prefs){
    a.h.post(()->{

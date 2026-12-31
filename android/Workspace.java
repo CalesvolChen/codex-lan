@@ -148,8 +148,7 @@ final class Workspace {
   commonOptions(items);
  }
  void commonOptions(Studio.Menu items){
-  items.add(items.labels.isEmpty()?"clock":"|clock","通知记录",()->{a.studio.close();history();})
-   .add("monitor","电脑与连接",()->{a.studio.close();connection();});
+  items.add(items.labels.isEmpty()?"monitor":"|monitor","电脑与连接",()->{a.studio.close();connection();});
   if(a.tablet.tablet)items.add("keyboard","快捷键",a.tablet::show);
   items.add("|tools","设置",this::settings).show();
  }
@@ -207,7 +206,7 @@ final class Workspace {
   });
  }
  void clearOffline(){
-  confirm("清除本机离线记录、暂存的问答和通知历史？",()->{clearCache();a.toast("已清除会话缓存与通知记录");});
+  confirm("清除本机离线记录和暂存的问答？",()->{clearCache();a.toast("已清除本机离线记录");});
  }
  void longPress(JSONObject t){
   manage(t,true);
@@ -400,12 +399,6 @@ final class Workspace {
    });
   });
  }
- void history(){
-  JSONArray arr=array("alerts");
-  String[] names=new String[arr.length()];
-  for(int i=0;i<arr.length();i++){JSONObject t=arr.optJSONObject(i);names[i]=t.optString("label")+" · "+t.optString("when")+"\n"+t.optString("title");}
-  new ContentPane(a,"通知记录").rows("通知记录",names,true,i->{a.studio.close();open(arr.optJSONObject(i));});
- }
  void overlay(){
   EditText field=a.input("例如 100.90.10.2:18773");field.setSingleLine();field.setText(get("overlay"));
   new Prompt(a).setTitle("异地组网地址").setMessage("仅在系统 VPN 生效时使用这台电脑的虚拟 IPv4 和端口。留空时沿用原地址。")
@@ -477,9 +470,21 @@ final class Workspace {
   String key=c.getSharedPreferences("computers",0).getString("active","");if(!key.isEmpty()&&key.equals(c.getSharedPreferences("private",0).getString("pin","")))return c.getSharedPreferences("private",0);
   return c.getSharedPreferences(key.isEmpty()?"private":"peer-"+key,0);
  }
+ // Retire the local history for all paired computers without resetting notification preferences.
+ void discardLegacyAlerts(){
+  SharedPreferences base=a.getSharedPreferences("private",0);
+  if(base.getBoolean("legacyAlertsRemoved",false))return;
+  String first=base.getString("pin","");
+  for(String pin:profiles().getAll().keySet()){
+   if(pin.equals("active")||pin.equals(first))continue;
+   SharedPreferences peer=a.getSharedPreferences("peer-"+pin,0);
+   if(peer.contains("alerts")&&!peer.edit().remove("alerts").commit())return;
+  }
+  base.edit().remove("alerts").putBoolean("legacyAlertsRemoved",true).apply();
+ }
  void clearCache(){
   a.media.posters.clear();
-  SharedPreferences.Editor e=a.prefs.edit().remove("alerts").remove("transit");
+  SharedPreferences.Editor e=a.prefs.edit().remove("transit");
   for(String k:a.prefs.getAll().keySet())if(k.startsWith("answerDraft:")||k.startsWith("cache:")||k.startsWith("lan-"))e.remove(k);e.remove("downloads").apply();
   java.io.File[] files=a.getCacheDir().listFiles();if(files!=null)for(java.io.File f:files)if(f.getName().matches("lan-[a-f0-9]{64}[.]part"))f.delete();
  }
