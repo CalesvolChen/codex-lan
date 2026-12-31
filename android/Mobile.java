@@ -218,7 +218,7 @@ final class Mobile {
   boolean run="running".equals(a.activity);
   if(!run&&("completed".equals(r.optString("status"))||r.optBoolean("replyReady")))fail=0;
   String badge=(files>0?files+" 个文件  +"+card.optInt("plus")+"  −"+card.optInt("minus")+"   ":"")+(fail>0?fail+" 步异常   ":"")+(card.optInt("agents")>0?card.optInt("agents")+" 次协作":"");
-  String header=archived?"已归档 · 取消归档后可继续对话":readonly?"只读 · 请检查桌面版本":r.optBoolean("inherited")?"分支 · 已继承源会话上下文":run?timedHeader(card):badge.isEmpty()?"本轮动态  ·  "+count+" 步":badge.trim();
+  String header=archived?"已归档 · 取消归档后可继续对话":r.optBoolean("viewOnly")?"仅查看 · 请联系管理员调整项目权限":readonly?"只读 · 请检查桌面版本":r.optBoolean("inherited")?"分支 · 已继承源会话上下文":run?timedHeader(card):badge.isEmpty()?"本轮动态  ·  "+count+" 步":badge.trim();
 
   if(rail!=null){
    railHeader.setText(header);railHeader.setTextColor(run?a.GREEN:a.GREY);a.ui.lead(railHeader,run?"running":"tasks",run?a.GREEN:a.GREY,18,8);

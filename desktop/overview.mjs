@@ -1,6 +1,6 @@
 import {question} from './answers.mjs';
 import {call} from './bridge.mjs';
-export function groups(db){
+export function groups(db,strict=false){
  const buckets=new Map(),pins=new Map(),rank=new Map(),threadOrder=new Map();
  const projectKey=x=>typeof x==='string'&&x.startsWith('codex:project:')?x.slice(14):null;
  const names=new Map(),assign=new Map(),none=new Set(),alias=new Map(),order=[];
@@ -46,7 +46,7 @@ export function groups(db){
    }
    for(const p of [...get('pinned-project-ids',[]),...get('project-order',[])])order.push(p);
   });
- }catch{/* Desktop metadata may be unavailable during an upgrade. */}
+ }catch(error){if(strict)throw error;/* Desktop metadata may be unavailable during an upgrade. */}
  return t=>{
   const raw=none.has(t.id)?null:assign.get(t.id)||t.project_id;
   const key=alias.get(raw)||raw;

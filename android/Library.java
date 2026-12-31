@@ -190,7 +190,7 @@ final class Library {
   if(flat.isEmpty()&&map.isEmpty()){
    a.gap(body,60);
    a.add(body,ui.glyph(query.isEmpty()?"chat":"search",ui.hint,32),-1,48);
-   String label=!query.isEmpty()?"没有匹配的会话":"暂无会话";
+   String label=!query.isEmpty()?"没有匹配的会话":a.restricted&&a.list.length()==0&&(a.projectRows==null||a.projectRows.length()==0)?"暂无授权项目 · 设备 "+a.deviceCode:"暂无会话";
    a.add(body,ui.center(label,16,GREY),-1,42);
    if(!filtered&&!prefix.isEmpty())a.add(body,a.button("查看全部会话",0,a.BLUE,()->{a.ws.folder="";filters();render();}),-1,46);
   }
@@ -329,6 +329,11 @@ final class Library {
    content.showRows(expand,true);changed.run();
   });
   if(!id.isEmpty()&&!id.equals("none")){
+   if(head.optBoolean("admin"))a.add(group,a.ui.action("more","管理 "+name+" 的共享权限",20,GREY,
+    ()->a.ws.menu(name,new String[]{head.optBoolean("shared")?"管理共享权限":"设为共享项目","按设备管理权限"},k->ProjectAccess.open(a,k==0?id:":devices"))),44,48);
+   if(head.optBoolean("viewOnly")){
+    a.add(group,a.ui.center("只读",12,GREY),46,48);
+   }else{
    ImageView add=a.ui.action("plus","在 "+name+" 新建对话",20,INK,()->{
     if(a.sending)return;
     if(a.ws.drawer!=null)a.ws.drawer.dismiss();
@@ -336,6 +341,7 @@ final class Library {
     Composer.destination(a,id,name);
    });
    a.add(group,add,46,48);
+   }
   }
   a.add(parent,group,-1,-2);
   a.add(parent,content,-1,-2);content.showRows(!closed,false);

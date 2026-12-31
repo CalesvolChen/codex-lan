@@ -1,0 +1,153 @@
+package lan.codex.mobile;
+
+import android.graphics.Bitmap;
+import android.view.*;
+import android.widget.*;
+import org.json.*;
+import java.util.Arrays;
+import static lan.codex.mobile.Main.*;
+import static lan.codex.mobile.Workspace.obj;
+
+/** Both views edit the same device/project pairs. Only send changed cells. */
+final class ProjectAccess extends CenterPanel {
+ final JSONObject data;
+ final JSONArray projects,devices;
+ final String[] roles={"无权限","仅查看","可协作"};
+ final int[] levels;
+ int selected=-1;
+ boolean saving;
+ static void open(Main a,String project){
+  a.hide();
+  a.ws.api("/access",obj(),r->{
+   a.studio.close();
+   ProjectAccess panel=new ProjectAccess(a,r);
+   a.studio.sheet=panel;
+   int index=":devices".equals(project)?-2:-1;
+   for(int i=0;i<panel.projects.length();i++)if(panel.project(i).equals(project))index=i;
+   if(index==-2){panel.page=1;index=-1;}
+   panel.select(index);
+   panel.reveal(panel.box,null);
+  });
+ }
+ ProjectAccess(Main a,JSONObject data){
+  super(a);this.data=data;
+  devices=data.optJSONArray("devices");projects=data.optJSONArray("projects");
+  levels=new int[Math.max(projects.length(),devices.length())];
+ }
+ String project(int index){return projects.optJSONObject(index).optString("id");}
+ String label(boolean device,int index){
+  JSONObject item=(device?devices:projects).optJSONObject(index);
+  return item.optString("name")+(device?" · "+item.optString("id").substring(0,5):"");
+ }
+ int existing(int p,int d){
+  JSONArray grants=devices.optJSONObject(d).optJSONArray("grants");
+  for(int j=0;j<grants.length();j++)if(project(p).equals(grants.optJSONObject(j).optString("project")))return grants.optJSONObject(j).optInt("level");
+  return 0;
+ }
+ int count(){return page==0?devices.length():projects.length();}
+ int level(int i){return page==0?existing(selected,i):existing(i,selected);}
+ void select(int index){
+  selected=index;
+  if(index>=0)for(int j=0;j<count();j++)levels[j]=level(j);
+  draw();
+ }
+ @Override public void onBackPressed(){if(selected>=0)select(-1);else cancel();}
+ void note(LinearLayout rows,String text){
+  TextView info=a.txt(text,13,GREY,false);a.pad(info,10,9);a.add(rows,info,-1,-2);
+ }
+ void render(int next){
+  selected=-1;
+  page=next;draw();
+ }
+ void draw(){
+  box.removeAllViews();
+  if(wide||selected<0){
+   LinearLayout nav=pane("项目共享",true,false);
+   category(nav,0,"按项目","folder",page==0);
+   category(nav,1,"按设备","monitor",page==1);
+   a.gap(nav,8);a.line(nav);
+   a.add(nav,a.button("添加协作者",0,a.BLUE,this::invite),-1,48);
+   if(!wide)a.line(nav);
+   if(selected<0)catalog(wide?pane(page==0?"选择项目":"选择协作设备",false,false):nav);
+  }
+  if(selected<0)return;
+  LinearLayout rows=pane(page==0?"项目权限":"设备权限",false,true);
+  TextView name=a.ui.heading(label(page==1,selected),16);a.pad(name,10,4);rows.addView(name);
+  note(rows,"仅查看可读项目内已有和新增会话。可协作还能发消息、发起电脑任务，仅授权可信设备。");
+  if(count()==0)note(rows,page==0?"暂无协作者，请先添加设备。":"暂无本地项目");
+  for(int i=0;i<count();i++){
+   int index=i;
+   LinearLayout row=a.box(false);a.pad(row,10,0);row.setMinimumHeight(a.dp(54));
+   TextView title=a.txt(label(page==0,i),15,INK,false);a.fill(row,title);
+   TextView value=a.button(roles[levels[i]],0,levels[i]==0?GREY:a.BLUE,()->{
+    Panel choices=new Panel(a,label(page==0,index));
+    for(int k=0;k<roles.length;k++){
+     int choice=k;
+     a.add(choices.box,a.button(roles[k]+(levels[index]==k?"  ✓":""),0,k==levels[index]?a.BLUE:INK,()->{
+      levels[index]=choice;choices.dismiss();
+      TextView v=(TextView)row.getChildAt(1);v.setText(roles[choice]);v.setTextColor(choice==0?GREY:a.BLUE);
+     }),-1,50);
+    }
+    choices.showList();
+   });
+   a.ui.trail(value,"down",GREY,14);a.add(row,value,104,48);
+   row.setOnClickListener(v->value.performClick());rows.addView(row);a.line(rows);
+  }
+  if(count()>0){
+   a.gap(rows,12);a.add(rows,a.button("保存权限",INK,WHITE,this::save),-1,46);
+   a.add(rows,a.button(page==0?"停止共享此项目":"清空项目权限",0,GREY,()->{Arrays.fill(levels,0);draw();}),-1,48);
+  }
+  if(page==1)a.add(rows,a.button("移除此设备",0,a.AMBER,()->new Prompt(a).setTitle("移除协作者")
+   .setMessage(label(true,selected)+" 将断开连接，再次使用需要重新配对。")
+   .setNegativeButton("取消",null).setPositiveButton("移除",(d,i)->submit("remove",devices.optJSONObject(selected).optString("id"),null)).show()),-1,48);
+ }
+ void catalog(LinearLayout rows){
+  if(page==1&&devices.length()==0)note(rows,"暂无协作设备。管理员身份只能在电脑托盘修改。");
+  for(int i=0;i<(page==0?projects:devices).length();i++){
+   int index=i,n=0;
+   for(int j=0;j<count();j++)if((page==0?existing(i,j):existing(j,i))>0)n++;
+   LinearLayout line=a.box(false);a.pad(line,10,8);line.setMinimumHeight(a.dp(58));
+   TextView title=a.txt(label(page==1,i),15,INK,false);a.fill(line,title);
+   String summary=page==0?(n==0?"未共享":n+" 台设备"):n+" 个项目";
+   TextView sub=a.txt(summary,13,n==0?GREY:a.BLUE,false);a.ui.trail(sub,"right",GREY,14);line.addView(sub);
+   line.setBackground(a.ui.touch(0,12));line.setFocusable(true);line.setOnClickListener(v->select(index));rows.addView(line);a.line(rows);
+  }
+ }
+ void save(){
+  JSONArray changes=new JSONArray();
+  for(int j=0;j<count();j++)if(levels[j]!=level(j))changes.put(obj("project",project(page==0?selected:j),
+   "device",devices.optJSONObject(page==0?j:selected).optString("id"),"level",levels[j]));
+  if(changes.length()==0){a.toast("权限未变化");return;}
+  submit("save","",changes);
+ }
+ void submit(String action,String id,JSONArray changes){
+  if(saving||!isShowing())return;saving=true;
+  w.api("/access",obj("action",action,"device",id,"revision",data.optString("revision"),"changes",changes),r->{
+   dismiss();a.toast(changes==null?"已移除设备":"权限已保存");a.etag=a.sideTag="";a.refresh();
+   if(a.sidebar!=null)a.sidebar.refreshOnOpen();
+  },()->saving=false);
+ }
+ void invite(){
+  if(saving)return;saving=true;
+  w.api("/access",obj("action","invite"),r->{
+   saving=false;String raw=r.optString("invite");
+   if(!isShowing())return;
+   try{
+    int size=a.dp(228);
+    com.google.zxing.common.BitMatrix m=new com.google.zxing.qrcode.QRCodeWriter().encode(raw,com.google.zxing.BarcodeFormat.QR_CODE,size,size);
+    Bitmap bitmap=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
+    int[] pixels=new int[size*size];
+    for(int y=0;y<size;y++)for(int x=0;x<size;x++)pixels[y*size+x]=m.get(x,y)?0xff000000:0xffffffff;
+    bitmap.setPixels(pixels,0,size,0,0,size,size);
+    Panel prompt=new Panel(a,"添加协作者");prompt.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    LinearLayout body=a.box(true);ImageView code=new ImageView(a);code.setImageBitmap(bitmap);a.add(body,code,-1,228);
+    note(body,"同一局域网扫码，5 分钟内有效。新设备默认无权限，配对后请分配项目。");
+    a.add(body,a.button("完成并刷新",INK,WHITE,prompt::dismiss),-1,46);
+    prompt.setOnDismissListener(d->{
+     w.api("/access",obj("action","cancel","invite",raw),result->{if(isShowing()){dismiss();open(a,null);}});
+    });
+    prompt.showBody(body,true);prompt.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+   }catch(Exception e){a.toast("无法显示配对码");}
+  },()->saving=false);
+ }
+}

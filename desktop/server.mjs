@@ -18,6 +18,7 @@ import {watcher} from './watch.mjs';
 import {wav} from './dictation.mjs';
 let dictating=false;
 import {projects,prepare,validMessage} from './compose.mjs';
+import {permissions,guestAllowed} from './access.mjs';
 import {registry} from './devices.mjs';
 import {overlayConfig} from './overlay.mjs';
 import {createServer} from 'node:https';
@@ -73,6 +74,11 @@ record.exec("CREATE TABLE IF NOT EXISTS branches(child TEXT PRIMARY KEY, source 
 const origin=id=>record.prepare("SELECT source,target FROM branches WHERE child=?").get(id);
 const claimed=new Set();
 const devices=registry(file);
+const admin=id=>devices.byId(id)?.role==='admin';
+const access=()=>permissions(devices,test?[]:projects(db));
+function maySend(id,t){
+ return admin(id)||!!t&&access().level(devices.byId(id),groups(db,true)(t).projectKey)===2;
+}
 let code='',expires=0,expiry,grantReview=false;
 function clearCode(){
  clearTimeout(expiry);
@@ -180,7 +186,7 @@ function followUp(target,cur,prompt,device,response,request){
   if(response?.destroyed||!devices.has(device)||!identity?.compatible||
      owner.account!==identity.account||owner.user!==identity.user)return false;
   const fresh=threads().find(t=>t.id===id);
-  if(!fresh||fresh.cwd!==owner.cwd)return false;
+  if(!fresh||!maySend(device,fresh)||fresh.cwd!==owner.cwd)return false;
   const latestTurn=db('thread_history_1',d=>latest(d,id));
   if(!latestTurn.turn){
    const parent=origin(id);
@@ -191,7 +197,7 @@ function followUp(target,cur,prompt,device,response,request){
  return guardedFollowUp({call,id,previous,owner,valid,prompt,
   beforeSend:()=>{if(request)probes.watch(request,id,prompt)}});
 }
-const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
+const jobs=queue(record,{claimed,authorized:admin,
  async state(id){
   if(!await identify()||!storage||!identity?.compatible)return null;
   const t=threads().find(t=>t.id===id);if(!t)return null;
@@ -201,7 +207,7 @@ const jobs=queue(record,{claimed,authorized:id=>devices.has(id),
   return {...cur,activity:a}
  },
  async deliver(id,turn,item){
-  if(!await identify(true)||!storage||!identity?.compatible||!devices.has(item.owner))throw Error('device');
+  if(!await identify(true)||!storage||!identity?.compatible||!admin(item.owner))throw Error('device');
   const cur=db('thread_history_1',d=>latest(d,id));
   if(cur.turn!==turn||cur.status==='inProgress')throw Error('stale');
   const target=threads().find(x=>x.id===id);if(!target)throw Error('missing thread');
@@ -216,7 +222,7 @@ const mirror=composerSync({
   if(row&&!row.conflict&&row.rev>b.rev)watch.handoff(id,row.rev);
   return row;
  },
- allowed:(owner,id)=>devices.has(owner)&&!!identity?.compatible&&storage&&db('state_5',d=>
+ allowed:(owner,id)=>admin(owner)&&!!identity?.compatible&&storage&&db('state_5',d=>
   !!d.prepare("SELECT 1 FROM threads WHERE id=? AND source='vscode' AND archived=0 AND creator_account_id=? AND creator_user_id=?").get(id,identity.account,identity.user)),
  reflect:(id,{draft,previous,observe})=>call(id,null,{mirrorDraft:{draft,previous,observe},account:identity.account,user:identity.user})
 });
@@ -258,7 +264,7 @@ async function route(q,b,reply,r){
  if(q.url==='/pair'){
   if(!code||Date.now()>expires||b.code!==code)return reply(403);
   clearCode();const token=secret();
-  devices.add(token,b.model,grantReview);
+  devices.add(token,b.model,test||grantReview);
   return reply(200,{token,iroh});
  }
  const auth=q.headers.authorization||'';
@@ -271,7 +277,53 @@ async function route(q,b,reply,r){
  const canReview=()=>devices.find(auth)?.review===true;
  if(q.url==='/unpair'){devices.remove(device.id);return reply(200,{removed:true})}
  if(typeof b!=='object'||!b)return reply(400);
+ const current=()=>devices.byId(device.id)===device;
+ const guest=device.role!=='admin';
+ const respond=reply;
+ reply=(status,data)=>current()?respond(status,data):respond(403);
+ if(q.url==='/access'){
+  if(guest)return reply(403);
+  const scope=access();
+  if(b.action==='save'){
+   const status=scope.update(b);
+   if(status===200)for(const {device:id} of b.changes){feeds.get(id)?.end();streams.get(id)?.end()}
+   return reply(status,{});
+  }
+  if(b.action==='remove'){
+   if(b.revision!==scope.summary().revision||devices.byId(b.device)?.role!=='guest')return reply(409);
+   devices.remove(b.device);feeds.get(b.device)?.end();streams.get(b.device)?.end();return reply(200,{removed:true});
+  }
+  if(b.action==='invite'){
+   if(code)return reply(409);
+   pair(false);return reply(200,{invite:fs.readFileSync(file('pair.txt'),'utf8')});
+  }
+  if(b.action==='cancel'){
+   if(code&&!grantReview&&b.invite===fs.readFileSync(file('pair.txt'),'utf8'))clearCode();
+   return reply(200,{});
+  }
+  return reply(200,scope.summary());
+ }
  const known=await identify(q.url==='/mark'&&b.key==='pin'||['/archive','/quota','/create','/send','/control','/answer','/decision','/project'].includes(q.url));
+ if(!current())return reply(403);
+ const catalog=()=>test?[]:projects(db);
+ const scope=guest||q.url==='/list'?permissions(devices,catalog()):null;
+ const level=id=>scope.level(device,id);
+ const group=guest?groups(db,true):null;
+ const visible=t=>!guest||level(group(t).projectKey)>0;
+ if(guest){
+  let grant=0;
+  if(q.url==='/create'||q.url==='/receipt'&&String(b.id).startsWith('new:'))grant=level(b.project);
+  else if(!guestAllowed(q.url,0,b)){
+   if(!guestAllowed(q.url,2,b))return reply(403);
+   const target=threads().find(t=>t.id===b.id);
+   if(target)grant=level(group(target).projectKey);
+  }
+  if(!guestAllowed(q.url,grant,b))return reply(403);
+  if(['/create','/send','/receipt'].includes(q.url)&&typeof b.request==='string'){
+   const old=record.prepare('SELECT device FROM delivery_owner WHERE request=?').get(b.request);
+   if(old&&old.device!==device.id)return reply(403);
+  }
+ }
  if(q.url==='/apk'&&!test){
   const apk=verifiedApk(build);
   return apk?reply(200,{data:apk.toString('base64')}):reply(412);
@@ -285,7 +337,7 @@ async function route(q,b,reply,r){
   const issues=[issue,mirror.unsupported()&&'桌面输入框接口不兼容，已暂停该会话的电脑回显',!storage&&'会话数据库不可用或结构不兼容',known&&!connected&&'实时状态不可用',
    known&&missing(features).length&&('缺少接口 · '+missing(features).join('、')),!apk&&'安装包未构建或校验失败'].filter(Boolean);
   return reply(200,{...build,iroh,code:apk?build.code:0,desktop:process.env.CODEX_LAN_DESKTOP_VERSION||'未知',issues,
-   defaultModel:defaultModel(),features,readonly:!compatible,models:models(),review:canReview(),connected,compatible});
+   admin:!guest,defaultModel:defaultModel(),features,readonly:!compatible,models:models(),review:canReview(),connected,compatible});
  }
  if(!known)return reply(412);
  if(q.url==='/delivery'){
@@ -328,14 +380,20 @@ async function route(q,b,reply,r){
   const result=await notices.claim(device.id,b,id=>feeds.has(id));
   return result?reply(200,result):reply(400);
  }
+ function filterPage(page){
+  if(!guest||!page?.rows)return page;
+  const fresh=access(),resolve=groups(db,true);
+  const ids=new Set(threads().filter(t=>fresh.level(device,resolve(t).projectKey)).map(t=>t.id));
+  return {...page,rows:page.rows.filter(t=>ids.has(t.id)&&fresh.level(device,t.projectKey))};
+ }
  if(q.url==='/events'){
   const prev=feeds.get(device.id);if(prev)prev.end();feeds.set(device.id,r);
   r.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store'});r.flushHeaders();
   let tag='',last=new Map();
   try{
    while(!r.destroyed&&!r.writableEnded&&devices.find(auth)){
-    const page=await watch(tag,()=>!r.destroyed&&!r.writableEnded&&!!devices.find(auth));
-    if(!page||!devices.find(auth)||r.destroyed||r.writableEnded)break;
+    const page=filterPage(await watch(tag,()=>!r.destroyed&&!r.writableEnded&&current()));
+    if(!page||!current()||r.destroyed||r.writableEnded)break;
     if(page.same){r.write('{}\n');continue}
     const next=new Map(page.rows.map(x=>[x.id,JSON.stringify(x)]));
     if(r.writableLength>2097152)break;
@@ -355,7 +413,7 @@ async function route(q,b,reply,r){
    const page=await watch(b.tag,()=>!socket.destroyed&&devices.find(auth)!=null);
    if(socket.destroyed)return;
    if(!page||!devices.find(auth))return reply(401);
-   return reply(200,page);
+   return reply(200,filterPage(page));
   }finally{waiting.delete(device.id)}
  }
  if(!test&&q.url==='/dictate'){
@@ -381,7 +439,7 @@ async function route(q,b,reply,r){
   if(!created.id)return reply(412);
   return reply(200,{id:created.id})
  }
- if(!test&&q.url==='/projects')return reply(200,{projects:projects(db).map(({id,name})=>({id,name}))});
+ if(!test&&q.url==='/projects')return reply(200,{restricted:guest,projects:projects(db).filter(p=>!guest||level(p.id)===2).map(({id,name})=>({id,name}))});
  if(!test&&q.url==='/create'){
   if(typeof b.request!=='string'||!/^[-a-f0-9]{36}$/.test(b.request))return reply(400);
   const general=b.project===''&&b.id==='new:';
@@ -392,6 +450,7 @@ async function route(q,b,reply,r){
   if(old)return old.stamp===stamp&&old.result?reply(200,JSON.parse(old.result)):reply(409);
   if(general)fs.mkdirSync(project.rootPaths[0],{recursive:true});
   const prompt={...settings(b.model?b:defaultModel()),...await pack(device,b,project.rootPaths[0])};
+  if(!current()||guest&&access().level(device,b.project)!==2)return reply(403);
   delivery.begin(b.request,stamp,device.id,true);
   const result=await call({create:project.id,general,roots:project.rootPaths},null,prompt);
   if(!result.id||!result.turn)return reply(412);
@@ -400,7 +459,7 @@ async function route(q,b,reply,r){
   return reply(200,data);
  }
  const allowArchived=['/find','/archive','/history','/tasks','/media','/text','/attachments','/files'].includes(q.url);
- const available=threads(q.url==='/list'&&b.archived===true,allowArchived&&typeof b.id==='string'?b.id:null);
+ const available=threads(q.url==='/list'&&b.archived===true,allowArchived&&typeof b.id==='string'?b.id:null).filter(visible);
  if(q.url==='/seen'){
   if(!Array.isArray(b.rows)||b.rows.length>1000)return reply(400);
   const matches=[],ids=new Set(available.map(t=>t.id));
@@ -411,6 +470,18 @@ async function route(q,b,reply,r){
   const [page,pins]=await Promise.all([overview(db,available,test?[]:projects(db),answers.done),
    test?null:call(null,null,{threadPins:true,sidebar:true,account:identity?.account,user:identity?.user}).catch(()=>null)]);
   applySidebar(page,pins?.sidebar);
+  page.admin=!guest;page.deviceCode=device.id.slice(0,5);
+  if(guest){
+   page.sidebar=(page.sidebar||[]).filter(p=>level(p.projectKey));
+   page.threads=page.threads.filter(t=>level(t.projectKey));
+  }
+  for(const entry of [...page.threads,...page.sidebar||[]]){
+   entry.admin=!guest;
+   if(scope.shared.has(entry.projectKey)){
+    Object.assign(entry,{section:'共享协作',sectionOrder:-1,shared:true,viewOnly:level(entry.projectKey)===1});
+    delete entry.pinOnly;delete entry.pinOrder;
+   }
+  }
   const data=await withReadState(page);
   const order=new Map(pins?.ids?.map((id,i)=>[id,i]));
   sync.annotate(data);
@@ -425,7 +496,7 @@ async function route(q,b,reply,r){
   const etag=hash(JSON.stringify(data));
   return reply(200,b.etag===etag?{same:true}:{...data,etag})
  }
- if(q.url==='/find')return reply(200,find(db,available,b,groups(db)));
+ if(q.url==='/find')return reply(200,find(db,available,b,group||groups(db)));
  if(typeof b.id!=='string'||!available.some(t=>t.id===b.id))return reply(404);
  let target=available.find(t=>t.id===b.id);
  if(q.url==='/reading'&&!test){
@@ -450,7 +521,7 @@ async function route(q,b,reply,r){
   if(test)return reply(403);
   const status=await changeArchive(target,b,{claimed,jobs,desk,call,
    latest:()=>db('thread_history_1',d=>latest(d,b.id)),
-   read:()=>threads(false,b.id).find(t=>t.id===b.id),authorized:()=>devices.has(device.id)});
+   read:()=>threads(false,b.id).find(t=>t.id===b.id),authorized:current});
   return reply(status,{archived:!!b.archived});
  }
  if(!test&&['/files','/history','/attachments','/text','/media'].includes(q.url)&&canReview()){
@@ -606,8 +677,8 @@ async function route(q,b,reply,r){
   r.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'});
   r.flushHeaders();
   try{
-   await follow(b.id,b.turn,v=>{r.write(JSON.stringify(v)+'\n');return !r.destroyed},
-    ()=>!r.destroyed&&!r.writableEnded&&!!devices.find(auth),
+   await follow(b.id,b.turn,v=>{if(!current())return false;r.write(JSON.stringify(v)+'\n');return !r.destroyed},
+    ()=>!r.destroyed&&!r.writableEnded&&current(),
     text=>db('thread_history_1',d=>questionStream(d,b.id,b.turn,text)));
   }finally{
    if(streams.get(device.id)===r)streams.delete(device.id);
@@ -658,15 +729,15 @@ async function route(q,b,reply,r){
     page.parent=parent.source;
    }
   }
-  if(b.reading&&!page.inherited&&!target.archived)page.reading=sync.reading(b.id);
+  if(!guest&&b.reading&&!page.inherited&&!target.archived)page.reading=sync.reading(b.id);
   page.card=db('thread_history_1',d=>activityCard(d,b.id,page.turn));
-  page.tokens=target.tokens_used;page.archived=!!target.archived;page.readonly=page.archived||identity?.compatible===false;
+  page.tokens=target.tokens_used;page.archived=!!target.archived;page.viewOnly=guest&&level(group(target).projectKey)===1;page.readonly=page.viewOnly||page.archived||identity?.compatible===false;
   page.model=target.model||"";page.effort=target.reasoning_effort||"";
   const handoff=sync.exchange(b.id,{});
   page.syncWarning=mirror.warning(b.id);
   const qstate=jobs.action(b.id,{});page.handoff=handoff.rev;page.queued=qstate.items.length;page.paused=qstate.paused;
   page.step=db('thread_history_1',d=>d.prepare("SELECT item_type AS type,created_at_ms AS time FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type IN ('commandExecution','fileChange','plan','collabAgentToolCall','mcpToolCall','webSearch') ORDER BY rollout_ordinal DESC LIMIT 1").get(b.id,page.turn));
-  const live=page.readonly?null:await liveState(available.map(t=>t.id));
+  const live=page.archived||identity?.compatible===false?null:await liveState(available.map(t=>t.id));
   page.activity=activity({...page,id:b.id},live);
   if(page.question&&page.activity!=="approval")page.activity="input";
   if(page.activity==='running'&&page.status==='inProgress'){
@@ -674,7 +745,7 @@ async function route(q,b,reply,r){
    page.replyReady=page.activity==='idle';
   }
   page.live=!!live;
-  if(desktopFirst&&page.live&&!b.before&&!page.readonly&&!page.inherited&&!page.question&&!['approval','input'].includes(page.activity)){
+  if(!guest&&desktopFirst&&page.live&&!b.before&&!page.readonly&&!page.inherited&&!page.question&&!['approval','input'].includes(page.activity)){
    mirror.opened(b.id,device.id,handoff);
   }
   page.canReview=canReview()&&!!identity?.features.includes('review');
@@ -708,8 +779,9 @@ async function route(q,b,reply,r){
  if(!cur.turn||cur.turn!==b.turn||cur.status!==b.status||claimed.has(b.id))return reply(409);
  claimed.add(b.id);
  try{
-  const clear=sentDraft(sync,b.id,b.text,b.draftRevision);
+  const clear=!guest?sentDraft(sync,b.id,b.text,b.draftRevision):null;
   const prompt={...settings(b),...await pack(device,b,target.cwd)};
+  if(!current()||!maySend(device.id,target))return reply(403);
   delivery.begin(b.request,stamp,device.id,false);
   const sent=await followUp(target,cur,prompt,device.id,r,b.request);
   // bridge.mjs returns this only before it calls sendFollowUpMessage.
@@ -790,6 +862,20 @@ server.listen(port,addr,()=>{
   control.on('line',line=>{
    if(line==='stop')return control.close();
    const [action,id]=line.split(' ');
+   if(action==='catalog'||action==='grant'){
+    const [, ,rev,levels,ack]=line.split(' '),ticket=action==='catalog'?rev:ack;
+    if(!/^[a-f0-9]{32}$/.test(ticket)||devices.byId(id)?.role!=='guest')return;
+    try{
+     const scope=access(),data=scope.summary(),d=devices.byId(id);
+     const value=action==='catalog'?[data.revision,...data.projects.map(p=>p.name.replace(/[\t\r\n]/g,' ')+'\t'+scope.level(d,p.id))].join('\n'):
+      String(scope.update({revision:rev,changes:data.projects.map((p,i)=>({device:id,project:p.id,level:Number(levels[i])}))}));
+     if(action==='grant'&&value==='200'){feeds.get(id)?.end();streams.get(id)?.end()}
+     const dest=file('access-'+ticket);
+     fs.writeFileSync(dest+'.tmp',value);fs.renameSync(dest+'.tmp',dest);
+     setTimeout(()=>{try{fs.rmSync(dest,{force:true})}catch{}},15000).unref();
+    }catch{console.error('Project access unavailable')}
+   }
+   if(['enable','disable','remove'].includes(action)){feeds.get(id)?.end();streams.get(id)?.end()}
    if(action==='remove')devices.remove(id);
    if(action==='enable'||action==='disable')devices.role(id,action==='enable');
    if(action==='cancel')clearCode();

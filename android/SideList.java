@@ -154,7 +154,7 @@ final class SideList extends TabSwipe {
   Library.animateProjects(rows,expand);updateFoldButton();
  }
  void refreshOnOpen(){
-  if(!a.hasSnapshot&&a.list.length()==0){
+  if(a.projectAdmin&&!a.hasSnapshot&&a.list.length()==0){
    JSONArray cache=a.ws.array("cache:");
    if(cache.length()>0){
     for(int i=0;i<cache.length();i++){
@@ -179,7 +179,17 @@ final class SideList extends TabSwipe {
       return;
      }
      if(result.optBoolean("same")){a.lastList=android.os.SystemClock.elapsedRealtime();return;}
-     if(list==null)return;a.sideTag=result.optString("etag");a.projectRows=result.optJSONArray("sidebar");a.list=list;a.hasSnapshot=true;a.lastList=android.os.SystemClock.elapsedRealtime();
+     if(list==null)return;a.accessState(result);a.sideTag=result.optString("etag");a.projectRows=result.optJSONArray("sidebar");a.list=list;
+     if(a.tablet.split()&&a.thread.startsWith("new:")&&a.composer!=null){
+      boolean writable=!a.restricted;
+      for(int j=0;a.projectRows!=null&&j<a.projectRows.length();j++){
+       JSONObject row=a.projectRows.optJSONObject(j);
+       if(a.thread.equals("new:"+a.key(row))&&!row.optBoolean("viewOnly"))writable=true;
+      }
+      a.mobile.readonly=!writable;a.composer.state();
+      a.status.setText(writable?a.projectName:"请选择可协作的项目");
+     }
+     a.hasSnapshot=true;a.lastList=android.os.SystemClock.elapsedRealtime();
      if(isAttachedToWindow())update();
     });
    }catch(Exception ignored){
@@ -191,6 +201,11 @@ final class SideList extends TabSwipe {
  void update(){
   String next=System.identityHashCode(a.list)+":"+a.thread+a.hasSnapshot;
   if(next.equals(sig))return;sig=next;rows.removeAllViews();
+  if(a.restricted&&a.hasSnapshot&&a.list.length()==0&&(a.projectRows==null||a.projectRows.length()==0)&&!archived()){
+   projects.clear();updateFoldButton();
+   a.add(rows,a.ui.center("暂无授权项目",15,a.INK),-1,52);
+   a.add(rows,a.ui.center("请联系管理员 · 设备 "+a.deviceCode,13,a.GREY),-1,38);return;
+  }
   if(view.equals("tasks")){projects.clear();updateFoldButton();a.board.render(rows,search.getText().toString(),true);return;}
   if(search.length()>0)a.add(rows,a.button("在消息正文中搜索",0,a.BLUE,()->{SearchPanel panel=new SearchPanel(a,"");panel.query=search.getText().toString();panel.show();}),-1,46);
   Map<String,List<JSONObject>> groups=new LinkedHashMap<>();

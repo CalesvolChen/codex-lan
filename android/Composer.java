@@ -316,12 +316,19 @@ final class Composer {
   destination(a,key,row.optString("project",a.projectName));
  }
  static void projects(Main a){
+  if(a.restricted){pick(a);return;}
   if(a.sending)return;
   a.save();a.projectName="常规会话";a.chat(Workspace.obj("id","new:","title","新会话"));
  }
  static void pick(Main a){
   a.ws.api("/projects",Workspace.obj(),r->{
    JSONArray p=r.optJSONArray("projects");if(p==null)return;
+   if(r.optBoolean("restricted")){
+    if(p.length()==0){a.toast("暂无可协作项目，请联系管理员");return;}
+    String[] choices=new String[p.length()];
+    for(int j=0;j<p.length();j++)choices[j]=p.optJSONObject(j).optString("name");
+    a.ws.menu("选择协作项目",choices,j->destination(a,p.optJSONObject(j).optString("id"),choices[j]));return;
+   }
    String[] names=new String[p.length()+2],icons=new String[names.length];
    names[0]="常规会话";icons[0]="chat";
    for(int i=0;i<p.length();i++){
@@ -342,6 +349,15 @@ final class Composer {
   String saved=a.ws.get("draft"+key);
   if(!saved.isEmpty()&&a.editor.length()>0&&!saved.contentEquals(a.editor.getText())){a.toast("目标已有草稿，请先清空当前输入再切换");return;}
   if(a.editor.length()>0)a.ws.put("draft"+a.thread,"");
+  if(a.restricted){
+   boolean allowed=false;
+   for(int j=0;a.projectRows!=null&&j<a.projectRows.length();j++){
+    JSONObject p=a.projectRows.optJSONObject(j);
+    if(project.equals(a.key(p))&&!p.optBoolean("viewOnly"))allowed=true;
+   }
+   if(!allowed){a.toast("请先选择可协作项目");return;}
+   a.mobile.readonly=false;a.composer.state();
+  }
   a.composer.id=a.thread=key;a.composer.picker.changed();a.projectName=name;a.status.setText(name);
   if(!saved.isEmpty()){a.editor.setText(saved);a.editor.setSelection(saved.length());}
   a.studio.updateModel(a.ws.row(key));a.save();a.body.removeAllViews();new Welcome(a).chat();

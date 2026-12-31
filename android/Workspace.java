@@ -149,6 +149,7 @@ final class Workspace {
   commonOptions(items);
  }
  void commonOptions(Studio.Menu items){
+  if(a.projectAdmin)items.add("share","项目共享",()->ProjectAccess.open(a,null));
   items.add(items.labels.isEmpty()?"monitor":"|monitor","电脑与连接",this::connection);
   if(a.tablet.tablet)items.add("keyboard","快捷键",a.tablet::show);
   items.add("|tools","设置",this::settings).show();
@@ -459,7 +460,7 @@ final class Workspace {
   return obj("messages",tail,"more",true).toString();
  }
  void cache(String id,String s){
-  if(s==null)return;
+  if(!a.projectAdmin||s==null)return;
   if(s.length()>400000||get("cache:"+id).equals(s))return;
   String key="cache:"+id;
   ArrayList<String> order=new ArrayList<>(Arrays.asList(get("recent").split(",")));
@@ -469,7 +470,7 @@ final class Workspace {
  }
  void offline(){
   if(!a.resumed)return;
-  if(a.thread.isEmpty()&&a.list.length()==0){a.list=array("cache:");for(int i=0;i<a.list.length();i++)try{a.list.optJSONObject(i).put("activity","unknown");}catch(Exception ignored){}a.renderList();}
+  if(a.projectAdmin&&a.thread.isEmpty()&&a.list.length()==0){a.list=array("cache:");for(int i=0;i<a.list.length();i++)try{a.list.optJSONObject(i).put("activity","unknown");}catch(Exception ignored){}a.renderList();}
   if(a.timeline!=null){a.timeline.cancelWork();if(a.timeline.rows.isEmpty())a.timeline.failed();}
  }
  void lockSetting(){

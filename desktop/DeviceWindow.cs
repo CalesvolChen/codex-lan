@@ -61,7 +61,7 @@ sealed class DeviceWindow : Form {
         }
         if(connected!=ready){connected=ready;Invalidate(new Rectangle(77,51,17,18));}
         state.Text=status;
-        caption.Text=qr?(review?"可读写会话并审批操作 · 请勿分享":"可读写会话，不能审批 · 请勿分享"):ready?"本机局域网地址":"等待连接";
+        caption.Text=qr?(review?"管理员 · 全部项目、审批和授权 · 请勿分享":"协作者 · 配对后需分配项目 · 请勿分享"):ready?"本机局域网地址":"等待连接";
         detail.Text=qr?"用手机扫码添加设备":ready?endpoint:"请保持 Codex 在电脑上运行";
         hint.Text=qr?"仅可使用一次，生成后 5 分钟内有效":"关闭窗口后，Codex LAN 会留在系统托盘";
         Primary.Text=qr?"查看手动配对串":"添加设备";
@@ -73,10 +73,10 @@ sealed class DeviceWindow : Form {
             AutoScaleMode=AutoScaleMode.None,BackColor=Color.White,Font=new Font("Microsoft YaHei UI",10)};
         var header=new Label{Text="允许新设备做什么？",Bounds=new Rectangle(22,18,360,34),
             Font=new Font("Microsoft YaHei UI",14,FontStyle.Bold),ForeColor=Ink};
-        var note=new Label{Text="两种权限都能查看会话、发送消息。开启审批后，手机还可以批准命令、文件修改和权限请求。",
+        var note=new Label{Text="协作者默认无项目权限，配对后再分配。管理员可访问全部项目、审批操作并管理协作者。",
             Bounds=new Rectangle(23,60,352,58),ForeColor=Muted};
-        var chat=new ActionButton(false){Text="仅会话",Bounds=new Rectangle(24,128,168,43),DialogResult=DialogResult.No};
-        var review=new ActionButton(true){Text="会话与审批",Bounds=new Rectangle(206,128,168,43),DialogResult=DialogResult.Yes};
+        var chat=new ActionButton(false){Text="协作者",Bounds=new Rectangle(24,128,168,43),DialogResult=DialogResult.No};
+        var review=new ActionButton(true){Text="管理员",Bounds=new Rectangle(206,128,168,43),DialogResult=DialogResult.Yes};
         var cancel=new ActionButton(true){Text="取消",Bounds=new Rectangle(24,181,350,40),DialogResult=DialogResult.Cancel};
         dialog.Controls.AddRange(new Control[]{header,note,chat,review,cancel});dialog.CancelButton=cancel;
         return dialog;

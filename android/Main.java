@@ -203,6 +203,17 @@ public class Main extends Activity {
  }
  // Project browser. Filters and scroll position survive a round trip into a conversation.
  int AMBER=0xff995300,BLUE=0xff325aa3;
+ boolean projectAdmin,restricted;
+ String deviceCode="";
+ void accessState(JSONObject data){
+  deviceCode=data.optString("deviceCode");
+  projectAdmin=data.optBoolean("admin");restricted=data.has("admin")&&!projectAdmin;
+  if(!projectAdmin){
+   SharedPreferences.Editor edit=prefs.edit().remove("recent");
+   for(String key:prefs.getAll().keySet())if(key.startsWith("cache:"))edit.remove(key);
+   edit.apply();
+  }
+ }
  int returnY=0;
  boolean liveKnown,hasSnapshot;
  String activity="",projectName="",conversationProject="";
@@ -309,6 +320,8 @@ public class Main extends Activity {
   }
  }
  void submit(){
+  if(restricted&&composer!=null&&!composer.files.isEmpty()){toast("协作设备暂仅支持发送文字");return;}
+  if(restricted&&thread.equals("new:")){Composer.pick(this);return;}
   if(mobile.readonly){toast("只读模式");return;}
   if(questions.form!=null){if(questions.offline)toast("正在核对问题状态，请稍候");else questions.sendText();return;}
   if("approval".equals(activity)&&approvals.requests.length()>0)return;
@@ -480,7 +493,7 @@ public class Main extends Activity {
   long anchor=ws.target;
   boolean includeArchive=id.isEmpty()&&"archive".equals(ws.folder);
   boolean updateSide=sidebar!=null&&SystemClock.elapsedRealtime()-lastList>5000;
-  if(firstPage)timeline.preview(id);
+  if(firstPage&&projectAdmin)timeline.preview(id);
   (id.isEmpty()?io:reads).execute(()->{
    if(rev!=version)return;
    try{
@@ -495,7 +508,7 @@ public class Main extends Activity {
     h.post(()->{
      if(rev!=version)return;complete();
      if(prefs.contains("offlineSince")){prefs.edit().remove("offlineSince").apply();if(id.isEmpty()&&data.optBoolean("same"))renderList();}
-     if(scroll instanceof RefreshList)((RefreshList)scroll).finish(true);if(before==0&&!includeArchive)ws.cache(id,cache);if(id.isEmpty()){
+     if(scroll instanceof RefreshList)((RefreshList)scroll).finish(true);if(id.isEmpty()&&!data.optBoolean("same"))accessState(data);if(before==0&&!includeArchive&&projectAdmin)ws.cache(id,cache);if(id.isEmpty()){
       if(data.optBoolean("same")){connection();return;}etag=data.optString("etag");liveKnown=data.optBoolean("live");hasSnapshot=true;
       connection();
       if(!signature.equals(etag)){signature=etag;sideTag="";projectRows=data.optJSONArray("sidebar");list=data.optJSONArray("threads");renderList();}
@@ -520,6 +533,16 @@ public class Main extends Activity {
      }
     });
    }catch(Exception e){if(rev!=version)return;if(e instanceof java.net.SocketException||e instanceof java.net.SocketTimeoutException){l.base=prefs.getString("host",l.base);Link.discover(prefs,l);}h.post(()->{if(rev!=version)return;complete();
+    if("HTTP403".equals(e.getMessage())||"HTTP401".equals(e.getMessage())){
+     accessState(Workspace.obj("admin",false));list=new JSONArray();projectRows=null;hasSnapshot=false;signature=sideTag=etag="";
+     if(!id.isEmpty()){
+      save();prefs.edit().remove("tablet.last").apply();
+      if(tablet.split()){projectName="";chat(Workspace.obj("id","new:","title","新会话"));}
+      else home();
+      toast("会话访问权限已变更");return;
+     }
+     renderList();
+    }
     if(!prefs.contains("offlineSince"))prefs.edit().putLong("offlineSince",System.currentTimeMillis()).putString("lastDisconnect",new java.text.SimpleDateFormat("MM/dd HH:mm",java.util.Locale.CHINA).format(new java.util.Date())+" · "+e.getClass().getSimpleName()).apply();
     if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);status.setOnClickListener(null);status.setClickable(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.disconnected();if(composer!=null)composer.state();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 点此诊断");status.setOnClickListener(v->ws.connection());});}
   });

@@ -181,7 +181,7 @@ sealed class Tray : ApplicationContext {
                 }else{
                     using(var prompt=DeviceWindow.RolePicker()){
                         var answer=prompt.ShowDialog(form);
-                        if(answer==DialogResult.Yes)Send("review");
+                        if(answer==DialogResult.Yes && MessageBox.Show(form,"仅限本人设备。允许访问全部项目、管理协作者并审批电脑操作？",Name,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)Send("review");
                         else if(answer==DialogResult.No)Send("pair");
                     }
                 }
@@ -209,6 +209,48 @@ sealed class Tray : ApplicationContext {
         }
     }
     [DllImport("user32.dll")]static extern bool DestroyIcon(IntPtr h);
+    void ProjectAccess(string id,string name){
+        string ticket=Guid.NewGuid().ToString("N"),path=file("access-"+ticket);
+        Send("catalog "+id+" "+ticket);
+        var wait=new Timer{Interval=100};int count=0;
+        wait.Tick+=(s,e)=>{
+            if(!File.Exists(path)&&++count<50)return;
+            wait.Stop();wait.Dispose();
+            try{
+                string[] lines=File.ReadAllLines(path,Encoding.UTF8);File.Delete(path);
+                using(var dialog=new Form{Text="项目权限 · "+name,StartPosition=FormStartPosition.CenterParent,
+                    ClientSize=new Size(504,486),Font=new Font("Microsoft YaHei UI",10),BackColor=Color.White,
+                    FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+                    var rows=new FlowLayoutPanel{Bounds=new Rectangle(16,54,472,354),AutoScroll=true,WrapContents=false,FlowDirection=FlowDirection.TopDown};
+                    var note=new Label{Bounds=new Rectangle(22,12,460,40),Text="包括项目内已有和新增会话。可协作允许发起电脑任务，仅授权可信设备。"};
+                    var save=new Button{Bounds=new Rectangle(356,425,126,42),Text="保存权限",DialogResult=DialogResult.OK};
+                    var cancel=new Button{Bounds=new Rectangle(228,425,118,42),Text="取消",DialogResult=DialogResult.Cancel};
+                    dialog.Controls.AddRange(new Control[]{note,rows,save,cancel});dialog.CancelButton=cancel;
+                    for(int i=1;i<lines.Length;i++){
+                        string[] fields=lines[i].Split('\t');
+                        var row=new Panel{Size=new Size(442,40)};
+                        var role=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Bounds=new Rectangle(316,6,118,28)};
+                        role.Items.AddRange(new object[]{"无权限","仅查看","可协作"});role.SelectedIndex=int.Parse(fields[1]);
+                        row.Controls.Add(new Label{Text=fields[0],AutoEllipsis=true,Bounds=new Rectangle(6,7,302,28)});
+                        row.Controls.Add(role);rows.Controls.Add(row);
+                    }
+                    if(dialog.ShowDialog(form)!=DialogResult.OK)return;
+                    var levels=new StringBuilder();
+                    foreach(Control row in rows.Controls)levels.Append(((ComboBox)row.Controls[1]).SelectedIndex);
+                    Send("grant "+id+" "+lines[0]+" "+levels+" "+ticket);
+                    var ack=new Timer{Interval=100};count=0;
+                    ack.Tick+=(sender,ev)=>{
+                        if(!File.Exists(path)&&++count<50)return;
+                        ack.Stop();ack.Dispose();
+                        try{
+                            bool ok=File.ReadAllText(path)=="200";File.Delete(path);
+                            MessageBox.Show(form,ok?"项目权限已保存":"设备或项目已变化，请重新打开授权列表。",Name);
+                        }catch(IOException){MessageBox.Show(form,"未确认保存结果，请重新打开核对。",Name);}
+                    };ack.Start();
+                }
+            }catch(IOException){MessageBox.Show(form,"无法读取项目，请重新打开设备管理。",Name);}
+        };wait.Start();
+    }
     void ShowDevices(){
         var devices=new ContextMenuStrip();
         devices.Closed+=(s,e)=>devices.Dispose();
@@ -223,11 +265,12 @@ sealed class Tray : ApplicationContext {
                     var stamp=File.GetLastWriteTime(seen);
                     name+=(DateTime.Now-stamp).TotalSeconds<48?" · 在线":" · "+stamp.ToString("MM/dd HH:mm");
                 }
-                var entry=new ToolStripMenuItem(name+(allowed?"  可审批":"  仅会话"));
-                entry.DropDownItems.Add(allowed?"关闭审批权限":"开启审批权限",null,(o,args)=>{
-                    if(!allowed&&MessageBox.Show("允许 "+name+" 在手机端审批操作？",Name,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+                var entry=new ToolStripMenuItem(name+(allowed?"  管理员":"  协作者"));
+                entry.DropDownItems.Add(allowed?"改为协作者并清空授权":"设为管理员",null,(o,args)=>{
+                    if(MessageBox.Show(name+(allowed?" 将失去全部项目权限，继续？":" 将能访问全部项目、管理协作者并审批电脑操作，继续？"),Name,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                     Send((allowed?"disable ":"enable ")+id);
                 });
+                if(!allowed)entry.DropDownItems.Add("分配项目权限…",null,(o,args)=>ProjectAccess(id,name));
                 entry.DropDownItems.Add("撤销此设备",null,(o,args)=>{
                     if(MessageBox.Show("撤销 "+name+" 的访问权限？",Name,MessageBoxButtons.YesNo)==DialogResult.Yes)Send("remove "+id);
                 });
