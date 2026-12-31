@@ -1,3 +1,4 @@
+import {firstSelection,firstTurnChecks} from './first-turn.mjs';
 import {visualization} from './visualization.mjs';
 import {turnFlow,commandGroup,failureSummary} from './turn-flow.mjs';
 import {continuity} from './continuity.mjs';
@@ -69,6 +70,7 @@ record.exec('CREATE TABLE IF NOT EXISTS sent (id TEXT PRIMARY KEY,stamp TEXT,res
 const modelLog=selectionHistory(record);
 const answers=answerReceipts(record);
 const delivery=deliveries(record);
+const firstTurns=firstTurnChecks(record);
 const probes=recovery(record,fn=>db('thread_history_1',fn),id=>threads().some(t=>t.id===id));
 async function deliveryStatus(request,device){
  const status=delivery.status(request,device);
@@ -76,7 +78,7 @@ async function deliveryStatus(request,device){
  try{
   await delivery.reconcile(request,device,token=>call({lanReceiptQuery:token}));
   const current=delivery.status(request,device);
-  if(current.state==='delivered')probes.forget(request);
+  if(current.state==='delivered'){firstTurns.delivered(request);probes.forget(request)}
   return probes.resolve(request,current);
  }catch{try{return probes.resolve(request,status)}catch{return status}}
 }
@@ -167,7 +169,7 @@ function history(id,before,t,offset=0,anchor,viewer){
     }
     return {name:f.name,size:f.size,fileName:f.fileName,source:f.source,...info};
    });
-   return {...flow.get(r.pos),...timing,...labels?.get(r.pos),...(questionOnly?{questionOnly:true}:{}),time:r.created_at_ms,files,id:m.id,pos:r.pos,user:m.type==='userMessage',text:(text||'〔非文本消息〕').slice(offset,offset+65000),total:text?.length||0,progress};
+   return {...flow.get(r.pos),...timing,...firstTurns.label(d,id,r,flow.get(r.pos)?.turnModel,labels?.get(r.pos)),...(questionOnly?{questionOnly:true}:{}),time:r.created_at_ms,files,id:m.id,pos:r.pos,user:m.type==='userMessage',text:(text||'〔非文本消息〕').slice(offset,offset+65000),total:text?.length||0,progress};
   });
   const meta=latest(d,id);return {...meta,messages,more,question:withQuestion(d,{...meta,id},null,answers.done)==="input"};
  });
@@ -533,22 +535,26 @@ async function route(q,b,reply,r){
   const stamp=receiptStamp(b,true);
   const old=record.prepare('SELECT * FROM sent WHERE id=?').get(b.request);
   if(old)return old.stamp===stamp&&old.result?reply(200,JSON.parse(old.result)):reply(409);
+  let selected;
+  try{selected=firstSelection(b)}catch{return reply(412)}
   if(general)fs.mkdirSync(project.rootPaths[0],{recursive:true});
-  const prompt={...settings(b.model?b:defaultModel()),...await pack(device,b,project.rootPaths[0])};
+  const prompt={...await pack(device,b,project.rootPaths[0]),...selected};
   if(!current()||guest&&access().level(device,b.project)!==2)return reply(403);
   const token=secret();
   delivery.begin(b.request,stamp,device.id,true,token);
-  let result;
+  let result,choice;
   try{
+   choice=firstTurns.prepare(b.request,prompt);
    result=await call({create:project.id,general,roots:project.rootPaths},null,{...prompt,lanReceiptKey:token},null,null,
     ()=>{if(!current()||guest&&access().level(device,b.project)!==2)throw Error('Access changed');
      delivery.dispatch(b.request,token)});
   }catch(error){delivery.abandon(b.request,token);throw error}
   if(!result.id||!result.turn)return reply(412);
-  const data={id:result.id,turn:result.turn,model:prompt.model,effort:prompt.reasoningEffort};
+  const data={id:result.id,turn:result.turn,...choice};
   handover.started(result.id,result.turn,device.id);
   senders.record(result.id,result.turn,device.id,prompt);
   record.prepare('UPDATE sent SET result=? WHERE id=?').run(JSON.stringify(data),b.request);
+  firstTurns.delivered(b.request);
   return reply(200,data);
  }
  const allowArchived=['/find','/archive','/history','/tasks','/media','/text','/attachments','/files'].includes(q.url);

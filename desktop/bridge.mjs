@@ -1,3 +1,4 @@
+import {firstTurnOptions} from './first-turn.mjs';
 import {selection} from './selection.mjs';
 import {prepareHistory} from './follow-up.mjs';
 import {reflectDraft} from './composer-sync.mjs';
@@ -249,12 +250,7 @@ async function inside(id,previous,prompt,review,handle){
   return {id:created?.projectId}
  }
  if(id?.create||id?.general){
-  const result=await req('yy1r').g(ctx.scope,'local',{
-   cwd:id.roots[0],workspaceRoots:id.roots,workspaceKind:id.general?'projectless':'project',
-   ...(id.general?{}:{projectAssignment:{projectKind:'local',projectId:id.create}}),
-   input:prompt.text?[{type:'text',text:prompt.text,text_elements:[]},...prompt.items]:prompt.items,
-   ...(prompt.model?{model:prompt.model,reasoningEffort:prompt.reasoningEffort}:{}),useAppServerPermissionDefault:true,serviceTier:prompt.serviceTier??null
-  },{});
+  const result=await req('yy1r').g(ctx.scope,'local',handle(id,prompt),{});
   return completed({id:result.conversationId,turn:result.firstTurn?.turnId,status:result.firstTurn?.status,error:result.firstTurn?.message?.slice(0,120)});
  }
  if(typeof prompt?.archived==='boolean'){
@@ -378,7 +374,7 @@ export async function call(id,previous,prompt,review,connection,dispatch){
    if(timeout<=0)return fail(Error('Prediction deadline expired'));
    const timer=setTimeout(()=>fail(Error('Timeout, do not retry')),timeout);timer.unref();
    const send=()=>{try{
-    const packet=JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(prompt?.readFlags?readFlags.toString():prompt?.followUpOwner?selection.toString():prompt?.sidebar?readSidebar.toString():prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}});
+    const packet=JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(id?.create||id?.general?firstTurnOptions.toString():prompt?.readFlags?readFlags.toString():prompt?.followUpOwner?selection.toString():prompt?.sidebar?readSidebar.toString():prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}});
     dispatch?.();
     ws.send(packet);
    }catch(error){fail(error)}};

@@ -1,5 +1,7 @@
 # 开发经验
 
+- 首轮推理强度与选择不同 / 创建时桌面端读取 collaborationMode.settings.reasoning_effort，标准速度严格比较前归一为 null / 用 tests/project-placement.test.mjs 模拟两种创建入口，结合 tests/first-turn.test.mjs 核对历史差异。
+
 - 跨会话通知缺少本轮票据 / 用户请求事件可能缺失，旧会话也可能继续运行旧钩子 / 先查看看板和执行只读检查，核实工具接续及钩子版本，未签发时不复用旧票 / tests/steward-concurrency.test.mjs 覆盖四路接续、等待诊断与中断恢复。
 
 按「症状 / 原因 / 处理 / 验证依据」追加已复现的问题。保留适用条件，失效后修订。禁止粘贴聊天、设备标识、凭据和原始日志。
