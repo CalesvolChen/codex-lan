@@ -514,23 +514,25 @@ pwsh -File ./build-tray.ps1
 
 ## 开发与发布
 
-未配置设备也可以直接编译和运行自动测试。首次开发不会自动扫描设备或弹出配置问题。需要真机测试时，手动绑定本机设备。
-
-配置保存在当前 Windows 用户的 `%LOCALAPPDATA%\CodexLAN\development\`。同一台 PC 上的项目克隆、工作树和隔离快照共用 `profile.json`、可选的 `AGENTS.local.md` 及 `acceptance\`。SDK 先使用显式参数、环境变量，再查本机配置、仓库本地提示和 Android Studio 默认目录。实际配置、验收记录和签名均留在本机。[示例](tools/agent/profile.example.json) 仅用于了解结构。
+无需初始化即可编译和运行自动测试。按本机规则选用 Android Studio、ADB 或项目脚本。脚本的设备绑定和可选策略保存在当前 Windows 用户的 `%LOCALAPPDATA%\CodexLAN\development\`，由同一 PC 的克隆、工作树和快照共用。SDK 依次查显式参数、环境变量、[本机配置](tools/agent/profile.example.json)、仓库本地提示和 Android Studio 默认目录。设备、签名和验收记录不入库。
 
 以下命令使用 `python tools/agent/kit.py` 前缀。
 
 | 操作 | 命令 |
 |---|---|
-| 检测或查看配置 | `devices` 显示短选择码和当前 transport。加 `--offline` 跳过 ADB。每台设备仅保留一条连接 |
-| 绑定设备 | `init --test PICK1 --test PICK2 --primary PICK3`，使用 devices 返回的短码。测试机按参数顺序验收，主力机可选。变更需列出完整选择并加 `--replace REVISION` |
-| 查看候选 | `acceptance` 核对构建版本、包名和哈希，显示各项结果。下列 HASH 使用完整 SHA-256，N 使用当前 transport |
-| 测试与登记 | `deploy --transport N --sha256 HASH` 保留数据安装。实际交互验收通过后用 `acceptance --transport N --sha256 HASH --passed`，失败改用 `--failed` 撤销该项和后续结果 |
-| 更新主力机 | `deploy --primary --transport N --sha256 HASH`。只有同一配置下全部必测设备依次通过同一个包才允许 |
+| 查看配置 | `devices --offline` 查看本机配置，`devices` 另列已授权设备的短码和当前 transport |
+| 手动绑定 | `init --test PICK1 --test PICK2 --primary PICK3`，按需增减测试设备或省略主力机。变更需列出完整选择并加 `--replace REVISION` |
+| 查看候选 | `acceptance` 核对构建版本、包名和哈希。HASH 使用完整 SHA-256，N 使用当前 transport |
+| 测试与登记 | `deploy --transport N --sha256 HASH` 保留数据安装。实际交互验收后用 `acceptance --transport N --sha256 HASH --passed` 或 `--failed` 登记测试机结果 |
+| 更新主力机 | `deploy --primary --transport N --sha256 HASH`，安装与验收都支持 `--dist 目录` 指向同版本隔离候选 |
 
-验收和安装可用 `--dist 目录` 指向同版本隔离候选。工具会回读设备已装 APK 的哈希，交互结果由执行者如实登记。UI、长会话和菜单回归脚本只能使用登记的测试设备。已配置开发环境的桌面服务只提供已通过本机验收的 APK 下载，升级服务代码后重启生效，旧包不自动补记。未配置开发环境的普通安装仍按原有版本和哈希检查。上述检查覆盖项目工具，无法限制用户在项目外直接操作 ADB。
+默认可独立选测，主力机也可用于 UI 检查。独立结果写入 `checks`，不会计入顺序验收。桌面下载默认校验版本和哈希。需要附加限制时，可在本机 `AGENTS.local.md` 约定开发流程，在同目录 `policy.json` 设置 `schema` 为 1 并提供以下三个布尔字段。
 
-协作者使用自己的签名和工作分支，提交 PR 时列明未覆盖的测试。官方发布由维护者在自己的环境重新验收。恢复维护者配置时使用原签名、可信的已签名构建和 `init --maintainer` 加设备选项，正式验收要求真机。维护者在官方 main 上每轮仓库修改验收通过后，Agent 按[发布规则](AGENTS.md#开发验收后的自动提交与推送)自动更新本页、提交、推送并核对远端，包括文档和配置改动。发布前 `publisher` 核对签名、目标和推送预检，本地角色不授予远端权限。仅修改本机私有配置不会触发推送。
+- `orderedAcceptance` 启用后仅允许登记的测试设备参与测试。须依次验收同一包才能更新主力机，失败撤销该项和后续结果，严格记录保存在 `acceptance`。
+- `acceptedDownloadsOnly` 仅提供完整通过本机顺序验收的 APK 下载，需同时开启 `orderedAcceptance`。
+- `publisherRequiresSigning` 在 Git 发布预检时额外核对本机签名。正式 APK 仍需核对签名。
+
+按[提交与发布规则](AGENTS.md#提交与发布)和本机授权决定文档、提交与推送范围。协作者使用自己的签名和工作分支。官方维护者用 `publisher` 预检官方 main 和推送目标。仅维护源码可用 `init --maintainer --none`，恢复签名环境时用原签名、可信的已签名构建和 `init --maintainer` 加设备选项。本机角色不授予远端权限。
 
 ## Iroh 异地连接（可选测试）
 
@@ -564,6 +566,8 @@ New-Item -ItemType File -Force .local/iroh.enabled | Out-Null
 
 ### 并行验收与发布
 
+仅在需要隔离时使用下列快照流程，也可以使用独立工作树或 CI。资源申请只适用于已启用项目管家且本轮有 ticket 的场景。
+
 在原仓库根执行，示例选用一个独立的测试文件。使用未占用的新目录名，列出本轮全部整文件改动。快照从 HEAD 导出，只叠加指定路径，保留 Iroh 启用标记。不会复制本机签名或自动分离同一文件里的多方改动。
 
 ```powershell
@@ -574,7 +578,7 @@ pwsh -NoProfile -File ./work/check-one/src/build.ps1 -Sdk "$sdk"
 python tools/agent/snapshot.py verify check-one
 ```
 
-各快照单独构建。多步真机验收按 `@设备/transport-N` 独占目标并统一使用 `adb -t N`。目标不明确时保守串行。预验收完成后，正式 APK 发布才申请 `@发布` 及版本、正式包和校验文件，按最新基线重新确认候选包。最后更新 README、核对暂存范围，仅在提交推送阶段占用 `@版本管理`。快照基线、输入或指定文件变化时重新创建并验证。暂存集合与快照整文件列表相同时可用 `verify check-one --staged` 额外核对。混改文件需人工审阅片段。详见 [AGENTS.md](AGENTS.md)。
+各快照单独构建。多步真机验收按 `@设备/transport-N` 独占目标并统一使用 `adb -t N`。目标不明确时保守串行。预验收完成后，正式 APK 发布才申请 `@发布` 及版本、正式包和校验文件，按最新基线重新确认候选包。按需更新文档、核对暂存范围，仅在提交推送阶段占用 `@版本管理`。快照基线、输入或指定文件变化时重新创建并验证。暂存集合与快照整文件列表相同时可用 `verify check-one --staged` 额外核对。混改文件需人工审阅片段。详见 [AGENTS.md](AGENTS.md)。
 
 非交互会话遇到 MCP 确认提示时，调用可能被取消。仅在本人明确同意后，可运行 `node desktop/steward/project.mjs init . --allow-cls-tools`，对本机 CLS 的 `board` 和 `coordinate` 免逐次确认。此选项不授权代码修改或命令执行。MCP 服务与钩子分开更新，仅升级等待服务无需重新信任钩子。
 
@@ -625,6 +629,8 @@ work/kite-eval/venv/Scripts/python.exe experiments/kite/test_demand.py work/kite
 输出 base、demand、decisions 和 stored 分别表示基础交接、补充后的交接、各题检索决策和写入条数。calls 统计实际调用 KITE recall 的次数，同批相同查询复用结果。跳过和排序均采用启发式规则，仍可能漏掉历史信息或选错相似记录。此入口仅做本地回放，不改变正式客户端。
 
 ## Agent 开发工具
+
+以下工具按环境和任务选用，缺失时可用原生 Git、源码检索和等效测试。AOCI 仅在本机已启用且工具可用时执行。
 
 在 Windows x64 仓库根运行 `pwsh -File tools/agent/setup.ps1`，需 uv、Python 3.10+、Node/npm、JDK 21 和网络。仅本仓安装 RTK OSS 1.4.0 和 Serena 2.1.0。脚本识别旧版工具配置并升级，遇到自定义设置应先核对。路径随工作区绑定，搬迁后需核对。移动端与托盘无需这些依赖。
 

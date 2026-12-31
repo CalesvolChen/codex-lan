@@ -9,9 +9,14 @@ export function release(xml){
  return {version,code,protocol:2};
 }
 function accepted(home,build,hash){
- // Ordinary installations have no development directory.
+ // Download approval is opt-in and independent of device registration.
  if(!home)return true;
- try{fs.statSync(home)}catch(error){if(error.code==='ENOENT')return true;throw error}
+ let rules;
+ try{rules=JSON.parse(fs.readFileSync(join(home,'policy.json')))}
+ catch(error){if(error.code==='ENOENT')return true;throw error}
+ if(rules.schema!==1||typeof rules.acceptedDownloadsOnly!=='boolean')return false;
+ if(!rules.acceptedDownloadsOnly)return true;
+ if(rules.orderedAcceptance!==true)return false;
  const bytes=fs.readFileSync(join(home,'profile.json'));
  const profile=JSON.parse(bytes);
  const tests=profile.devices.filter(d=>d.role==='test');

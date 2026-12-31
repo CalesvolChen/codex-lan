@@ -30,6 +30,19 @@ def check(ok, reason):
         raise SystemExit(reason)
 
 
+def policy():
+    path = home() / "policy.json"
+    try:
+        rules = json.loads(path.read_bytes())
+    except FileNotFoundError:
+        return {}
+    keys = {"orderedAcceptance", "acceptedDownloadsOnly", "publisherRequiresSigning"}
+    check(isinstance(rules, dict) and rules.get("schema") == 1
+          and rules.keys() == keys | {"schema"} and all(type(rules[k]) is bool for k in keys)
+          and (not rules["acceptedDownloadsOnly"] or rules["orderedAcceptance"]), "Invalid PC policy")
+    return rules
+
+
 def validate(p):
     check(isinstance(p, dict) and p.get("schema") == 1 and p.get("role") in ("maintainer", "contributor")
           and isinstance(p.get("devices"), list), "Invalid development profile")
@@ -44,7 +57,7 @@ def validate(p):
         ids.add(d["id"])
         primary = d["role"] == "primary"
         check(not primary or not d["emulator"], "A primary device must be physical")
-    if p["role"] == "maintainer":
+    if p["role"] == "maintainer" and (p["devices"] or policy().get("publisherRequiresSigning")):
         check(re.fullmatch("[A-F0-9]{64}", str(p.get("certificate"))) and tests(p)
               and not any(d["emulator"] for d in tests(p)), "Official acceptance needs physical devices and signing")
 
@@ -142,6 +155,8 @@ def resolve(adb, number, profile, role="test", serial=None):
 def test_target(number, adb=None, serial=None):
     p, _ = load()
     adb = adb or adb_path(sdk_path())
+    if not policy().get("orderedAcceptance"):
+        p = dict(p, devices=[dict(d, role="test") for d in p["devices"]])
     return adb, resolve(adb, number, p, serial=serial)[0]
 
 
@@ -153,7 +168,7 @@ def describe(args):
                   sdk36=(sdk / "platforms/android-36/android.jar").is_file(),
                   buildTools=(sdk / "build-tools/36.0.0/apksigner.bat").is_file(),
                   signingPair=key.is_file() and key.with_suffix(".p12.pass").is_file(),
-                  adb=bool(adb), configured=False)
+                  adb=bool(adb), configured=False, policy=policy())
     if result["tools"]["git"] and (ROOT / ".git").exists():
         try:
             target = command("git", "-C", str(ROOT), "remote", "get-url", "--push", "--all", "origin")
@@ -206,9 +221,12 @@ def certificate():
 
 def publisher(args):
     p, _ = load()
-    check(p["role"] == "maintainer" and certificate() == p["certificate"], "Maintainer signing identity required")
+    check(p["role"] == "maintainer", "Maintainer profile required")
+    if policy().get("publisherRequiresSigning"):
+        check(certificate() == p["certificate"], "Maintainer signing identity required")
+        print("Maintainer signing identity verified")
     official()
-    print("Maintainer signing identity, origin, main and push dry-run verified")
+    print("Maintainer, origin, main and push dry-run verified")
 
 
 def save(path, data):
@@ -256,9 +274,10 @@ def initialize(args):
         p["devices"].append(dict(found[0], role="primary" if pick == args.primary else "test"))
     if args.maintainer:
         official()
+    if args.maintainer and (picks or policy().get("publisherRequiresSigning")):
         p["certificate"] = certificate()
         check(p["certificate"] == signer(sdk, ROOT / "dist/Codex-LAN.apk"), "Existing build and signing pair differ")
-        if previous and previous[0]["role"] == "maintainer":
+        if previous and previous[0].get("certificate"):
             check(previous[0]["certificate"] == p["certificate"], "Signing identity changed")
     validate(p)
     check((load() if path.exists() else None) == previous, "Profile changed during setup")
@@ -279,6 +298,7 @@ def candidate(folder, p, expected=None):
           and f"versionCode='{code}'" in package and f"versionName='{version}'" in package,
           "Unexpected package or embedded version")
     if p["role"] == "maintainer":
+        check(p.get("certificate"), "APK verification requires a signing identity")
         check(signer(sdk_path(), apk) == p["certificate"], "Unexpected signing certificate")
     return apk, sha, version, code
 
@@ -295,20 +315,24 @@ def process(args):
     check(args.transport is not None or not (args.passed or args.failed), "Select a test transport for results")
     p, rev = load()
     apk, sha, version, code = candidate(args.dist, p, args.sha256)
-    path = home() / "acceptance" / (sha + ".json")
+    rules = policy()
+    ordered = rules.get("orderedAcceptance", False)
+    # Independent checks must never count as ordered release evidence.
+    path = home() / ("acceptance" if ordered else "checks") / (sha + ".json")
     required = [d["id"] for d in tests(p)]
     record = dict(profile=rev, apk=sha, version=version, code=code, passed=[])
     if path.exists():
         prior = json.loads(path.read_bytes())
         if prior.get("profile") == rev:
             passed = prior.get("passed")
-            check(isinstance(passed, list) and passed == required[:len(passed)]
+            check(isinstance(passed, list) and passed == [key for key in required if key in passed]
+                  and (not ordered or passed == required[:len(passed)])
                   and prior == dict(record, passed=passed), "Invalid acceptance record")
             record = prior
     passed = record["passed"]
     ready = bool(required) and passed == required
     if args.transport is None:
-        print(json.dumps(dict(version=version, code=code, sha256=sha, ready=ready,
+        print(json.dumps(dict(version=version, code=code, sha256=sha, ready=ready, ordered=ordered,
                               tests=[dict(summary(d), passed=d["id"] in passed) for d in tests(p)]),
                          ensure_ascii=False))
         return
@@ -316,10 +340,11 @@ def process(args):
     role = "primary" if args.primary else "test"
     n, d = resolve(adb, args.transport, p, role)
     if args.primary:
-        check(ready, "All required devices must pass first")
+        check(not ordered or ready, "All required devices must pass first")
     else:
         index = required.index(d["id"])
-        check(index <= len(passed), "Complete earlier tests first")
+        check(not ordered or index <= len(passed), "Complete earlier tests first")
+        remaining = passed[:index] if ordered else [key for key in passed if key != d["id"]]
     check(args.sha256, "Supply the reviewed APK --sha256")
     if args.deploy:
         # Keep the verified bytes stable even when another build replaces dist.
@@ -327,11 +352,11 @@ def process(args):
             copy = Path(tmp) / apk.name
             copy.write_bytes(apk.read_bytes())
             check(digest(copy.read_bytes()) == sha, "APK changed")
-            check(load()[1] == rev, "Profile changed")
-            if args.primary:
+            check(load()[1] == rev and policy() == rules, "Profile or policy changed")
+            if args.primary and ordered:
                 check(json.loads(path.read_bytes()) == record, "Acceptance changed")
-            elif index < len(passed):
-                record["passed"] = passed[:index]
+            elif not args.primary and remaining != passed:
+                record["passed"] = remaining
                 save(path, record)
             check(resolve(adb, n, p, role) == (n, d), "Selected device changed before installation")
             result = command(adb, "-t", str(n), "install", "-r", copy, timeout=180)
@@ -343,8 +368,8 @@ def process(args):
     if args.passed:
         installed(adb, n, sha)
         check(resolve(adb, n, p) == (n, d), "Selected device changed during verification")
-    check(load()[1] == rev, "Profile changed")
-    record["passed"] = passed[:index] + ([d["id"]] if args.passed else [])
+    check(load()[1] == rev and policy() == rules, "Profile or policy changed")
+    record["passed"] = [key for key in required if key in remaining or (args.passed and key == d["id"])]
     save(path, record)
     print("Accepted" if args.passed else "Invalidated", version, str(len(record["passed"]))+"/"+str(len(required)))
 

@@ -75,8 +75,40 @@ class Bindings(unittest.TestCase):
             kit.main()
         return buf.getvalue()
 
-    def setup_profile(self):
+    def setup_profile(self, ordered=True):
+        if ordered:
+            d.save(d.home() / "policy.json", dict(schema=1, orderedAcceptance=True,
+                   acceptedDownloadsOnly=True, publisherRequiresSigning=True))
         self.cli("init", "--test", self.pick[11], "--test", self.pick[22], "--primary", self.pick[33])
+
+    def test_independent_devices_and_policy_switch(self):
+        self.setup_profile(False)
+        self.deploy(22)
+        self.record(22)
+        self.deploy(33, "--primary")
+        self.assertEqual(d.test_target(33), ("adb", 33))
+        self.record(11)
+        self.assertFalse((d.home() / "acceptance").exists())
+        d.save(d.home() / "policy.json", dict(schema=1, orderedAcceptance=True,
+               acceptedDownloadsOnly=True, publisherRequiresSigning=True))
+        with self.assertRaises(SystemExit):
+            self.deploy(33, "--primary")
+        with self.assertRaises(SystemExit):
+            d.test_target(33)
+
+    def test_source_publisher_without_android(self):
+        with patch.object(d, "official") as git, patch.object(d, "certificate", side_effect=AssertionError):
+            self.cli("init", "--maintainer", "--none")
+            self.cli("publisher")
+            self.assertEqual(git.call_count, 2)
+            with self.assertRaises(SystemExit):
+                self.deploy(11)
+
+    def test_broken_policy_blocks_deployment(self):
+        self.setup_profile()
+        d.save(d.home() / "policy.json", {})
+        with self.assertRaises(SystemExit):
+            self.deploy(33, "--primary")
 
     def record(self, number, outcome="--passed"):
         self.cli("acceptance", "--transport", str(number), "--dist", str(self.root), "--sha256", self.sha, outcome)
