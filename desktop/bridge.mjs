@@ -114,6 +114,7 @@ async function inside(id,previous,prompt,review,handle){
    live:['getWorkInProgress','getThreadListSummary','getConversationHistoryMetadata'],
    send:['getCachedConversationMetadata','getConversationHistoryMetadata','sendFollowUpMessage'],
    stop:['interruptConversation'],answer:['replyWithUserInputResponse'],
+   mcpReview:['replyWithMcpServerElicitationResponse'],
    review:['getTurn','replyWithCommandExecutionApprovalDecision','replyWithFileChangeApprovalDecision','replyWithPermissionsRequestApprovalResponse']
   };
   for(const [name,methods] of Object.entries(checks))if(methods.every(k=>typeof manager?.[k]==='function'))features.push(name);
@@ -218,10 +219,13 @@ async function inside(id,previous,prompt,review,handle){
       item.flags=Array.from(runtime.activeFlags||[]);
       item.running=true;
      }
-     if(item.pending&&!item.flags.length){
+     if(item.pending&&!item.flags.includes('waitingOnApproval')){
       const meta=await manager.getConversationHistoryMetadata(key);
       try{
-       if(meta?.requests?.some(r=>/requestApproval|applyPatchApproval|execCommandApproval/i.test(r.method)))item.flags=['waitingOnApproval'];
+       if(meta?.requests?.some(r=>!r.completed&&(
+        /requestApproval|applyPatchApproval|execCommandApproval/i.test(r.method)||
+        r.method==='mcpServer/elicitation/request'&&r.params?.threadId===key
+       )))item.flags=['waitingOnApproval'];
       }finally{meta?.[Symbol.dispose]?.()}
      }
     }finally{summary?.[Symbol.dispose]?.()}

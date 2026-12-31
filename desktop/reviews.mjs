@@ -2,15 +2,22 @@ import {createHash} from 'node:crypto';
 
 // Runs in the desktop page. Only the local manager's typed approval methods are used.
 export async function desktopReviews(manager,id,decision){
- const types=['item/commandExecution/requestApproval','item/fileChange/requestApproval','item/permissions/requestApproval'];
+ const mcp='mcpServer/elicitation/request';
+ const types=['item/commandExecution/requestApproval','item/fileChange/requestApproval','item/permissions/requestApproval',mcp];
  const read=async()=>{
   const meta=await manager.getConversationHistoryMetadata(id);
   try{
    const out=[];
    for(const r of meta?.requests||[]){
-    if(!types.includes(r.method)||r.id==null)continue;
+    if(!types.includes(r.method)||r.id==null||r.completed)continue;
     const p=r.params;
-    if(!p||p.threadId!==id||!p.turnId)continue;
+    if(!p||p.threadId!==id||(!p.turnId&&r.method!==mcp))continue;
+    if(r.method===mcp){
+     // Keep the original request intact for the second snapshot comparison.
+     out.push(JSON.parse(JSON.stringify({id:r.id,method:mcp,params:p,
+      canReply:typeof manager.replyWithMcpServerElicitationResponse==='function'})));
+     continue;
+    }
     let changes=p.changes||null;
     if(r.method===types[1]&&!changes&&p.itemId){
      try{
@@ -34,7 +41,12 @@ export async function desktopReviews(manager,id,decision){
  else if(method===types[2])await manager.replyWithPermissionsRequestApprovalResponse(id,rid,{
     permissions:decision.choice==='accept'?params.permissions:{},scope:'turn'
  });
- else return {error:'unsupported'};
+ else if(method===mcp&&selected.canReply){
+  const action=decision.choice;
+  const content=action==='decline'?null:
+   params.requestedSchema?.properties?.approved?.type==='boolean'?{approved:true}:{};
+  await manager.replyWithMcpServerElicitationResponse(id,rid,{action,content,_meta:null});
+ }else return {error:'unsupported'};
  for(let i=0;i<6;i++){
   if(!(await read()).some(r=>r.id===rid&&r.method===method))return {resolved:true};
   await new Promise(resolve=>setTimeout(resolve,150));
@@ -42,36 +54,91 @@ export async function desktopReviews(manager,id,decision){
  return {error:'unconfirmed'};
 }
 
+function mcpDetails(r,add){
+ const p=r.params,m=p._meta??{},kind=m.codex_approval_kind;
+ const server=p.serverName,tool=m.tool_name||m.tool_title;
+ const text=v=>typeof v==='string'&&v.trim().length>0;
+ const record=v=>v!=null&&typeof v==='object'&&!Array.isArray(v);
+ const fallback=reason=>{
+  add('请求原因',reason+'，请在电脑处理。');
+  return {allow:false,deny:false};
+ };
+ if(!r.canReply)return fallback('当前电脑版本缺少 MCP 回复接口');
+ if(p.mode==='openai/userVerification')return fallback('需要在电脑验证身份');
+ if(p.mode==='url')return fallback('需要打开授权网页或连接账号');
+ if(kind==='browser_auth'||kind==='browser_email_otp'||server==='password_manager')
+  return fallback('需要浏览器凭据或验证码');
+ if(kind==='tool_suggestion')return fallback('需要安装或启用工具');
+ if(p.mode!=='form'||m['openai/elicitation']||m['openai/confirmation'])
+  return fallback('需要填写或确认专用表单');
+ if(kind!=null&&kind!=='mcp_tool_call')return fallback('暂不支持此类 MCP 请求');
+ const schema=p.requestedSchema,fields=schema?.properties,required=schema?.required??[];
+ const keys=record(fields)?Object.keys(fields):null;
+ const checkbox=keys?.length===1&&keys[0]==='approved'&&fields.approved?.type==='boolean';
+ const simple=schema?.type==='object'&&Array.isArray(required)&&
+  (keys?.length===0&&!required.length||checkbox&&required.every(k=>k==='approved'));
+ if(!simple)return fallback('MCP 表单需要额外输入');
+ if(!text(server)||!text(p.message)||!record(m)||
+    kind==='mcp_tool_call'&&(!text(tool)||!record(m.tool_params)||
+     m.codex_request_type!=null&&m.codex_request_type!=='approval_request'))
+  return fallback('MCP 操作信息不完整');
+ const details=[server,p.message,m,fields];
+ if(/"(?:password|authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|cookie|secret|private[_-]?key|token)"\s*:|Bearer\s+\S+/i.test(JSON.stringify(details)))
+  return fallback('MCP 请求包含敏感字段');
+ add('请求原因','MCP · '+server+(text(tool)?' / '+tool:'')+'\n'+p.message);
+ add('连接器',m.connector_name||m.connector_id);
+ if(m.tool_title&&m.tool_name)add('工具名称',m.tool_title);
+ add('环境',p.environmentId);
+ add('来源',m.origin);
+ add('风险级别',m.riskLevel);
+ add('操作摘要',m.confirmation_summary);
+ add('工具参数',m.tool_params);
+ add('参数说明',m.tool_params_display);
+ if(checkbox)add('确认项',fields.approved);
+ return {allow:true,deny:true};
+}
+
+function reviewTurn(r){
+ // MCP requests can exist independently of a turn. The key still binds the
+ // thread, request id, original null turn and every parameter.
+ return r.params.turnId??'';
+}
+
 export function describe(r){
  const p=r.params;
- const kind=r.method.split('/')[1];
+ const kind=r.method==='mcpServer/elicitation/request'?'mcp':r.method.split('/')[1];
  const actions=p.availableDecisions;
  const allowed=d=>actions==null||(Array.isArray(actions)&&actions.includes(d));
  const parts=[];
  const add=(name,value)=>{if(value!=null&&value!=='')parts.push({name,value:typeof value==='string'?value:JSON.stringify(value,null,2)})};
- add('请求原因',p.reason);
- add('工作目录',p.cwd);
- add('命令',p.command);
- add('网络目标',p.networkApprovalContext);
- add('额外权限',p.additionalPermissions);
- add('请求权限',p.permissions);
- add('写入范围',p.grantRoot);
- add('文件变更',r.changes);
- if(!p.command)add('操作',p.commandActions);
+ const mcp=kind==='mcp'?mcpDetails(r,add):null;
+ if(!mcp){
+  add('请求原因',p.grantRoot?'请求在本会话持续开放目录写入权限，请在电脑核对。':p.reason);
+  if(p.grantRoot)add('申请说明',p.reason);
+  add('工作目录',p.cwd);
+  add('命令',p.command);
+  add('网络目标',p.networkApprovalContext);
+  add('额外权限',p.additionalPermissions);
+  add('请求权限',p.permissions);
+  add('写入范围',p.grantRoot);
+  add('文件变更',r.changes);
+  if(!p.command)add('操作',p.commandActions);
+ }
  const text=JSON.stringify(parts);
- const complete=kind==='commandExecution'?!!(p.command||p.networkApprovalContext):
+ const complete=mcp?mcp.allow:kind==='commandExecution'?!!(p.command||p.networkApprovalContext):
   kind==='permissions'?!!Object.keys(p.permissions||{}).length:
   kind==='fileChange'&&!!Object.keys(r.changes||{}).length&&!p.grantRoot;
  const safe=text.length<=64000&&!/[\u202a-\u202e\u2066-\u2069\u200b\u200e\u200f]/u.test(text);
  const key=createHash('sha256').update(JSON.stringify(r)).digest('hex');
- return {key,kind,turn:p.turnId,parts:safe?parts:[],allow:!!complete&&safe&&allowed('accept'),deny:allowed('decline'),
+ return {key,kind,turn:reviewTurn(r),parts:safe?parts:[{name:'请求原因',value:'请求过长或包含隐藏字符，请在电脑核对。'}],
+  allow:!!complete&&safe&&allowed('accept'),deny:(mcp?.deny??true)&&allowed('decline'),
   scope:kind==='permissions'?'仅本轮授予上述权限':'仅允许本次操作'};
 }
 
 export async function resolveReview(call,id,turn,key,choice,stillAuthorized){
  if(!['accept','decline'].includes(choice)||typeof key!=='string')return 400;
  const {pending}=await call(id,null,null,{});
- const req=pending?.find(r=>r.params.turnId===turn&&describe(r).key===key);
+ const req=pending?.find(r=>reviewTurn(r)===turn&&describe(r).key===key);
  if(!req)return 409;
  const details=describe(req);
  if(!stillAuthorized()||!(choice==='accept'?details.allow:details.deny))return 403;
