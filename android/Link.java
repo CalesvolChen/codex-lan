@@ -32,7 +32,7 @@ final class Link {
     DatagramPacket packet=new DatagramPacket(new byte[128],128);socket.receive(packet);
     String host=packet.getAddress().getHostAddress()+":"+port;
     if(!new String(packet.getData(),0,packet.getLength(),StandardCharsets.US_ASCII).equals("CodexLAN "+l.pin)||host.equals(l.base))continue;
-    try{Link candidate=new Link(host,l.pin);candidate.token=l.token;
+    try{Link candidate=new Link(host,l.pin);candidate.token=l.token;candidate.localOnly=true;
     candidate.post("/info",new JSONObject());}catch(Exception failed){continue;}
     if(prefs.getString("pin","").equals(l.pin)){prefs.edit().putString("host",host).apply();l.base=host;}
     break;
@@ -57,6 +57,7 @@ final class Link {
   }},null);
   return cached=tls.getSocketFactory();
  }
+ boolean localOnly;
  String token="";
  interface Progress {void update(int p);}
  volatile Progress progress;
@@ -95,25 +96,45 @@ final class Link {
   long generation=LanRoutes.generation;
   String primary=base;
   String address=token.isEmpty()?primary:LanRoutes.endpoint(primary,pin);
+  String peer=token.isEmpty()||localOnly?"":Iroh.peer(pin);
+  boolean remote=false;
+  int tunnel=0;
   boolean overlay=!address.equals(primary);
   android.net.Network wifi=overlay?null:LanRoutes.preferred(address);
   HttpsURLConnection c;
   // No request body or operation has been sent during route selection.
-  try{c=connect(path,address,bytes.length,wifi);}
-  catch(SocketException|SocketTimeoutException failure){
-   LanRoutes.fallback.remove(address);
-   if(overlay)throw failure;
-   if(wifi==null){
-    wifi=LanRoutes.wifi(address);
-    if(wifi==null)throw failure;
-   }else{
-    wifi=null;
-    address=LanRoutes.endpoint(primary,pin);
+  boolean backoff=!peer.isEmpty()&&!LanRoutes.vpn()&&Iroh.remote(pin);
+  c=null;
+  if(!backoff){
+   try{
+    try{c=connect(path,address,bytes.length,wifi);}
+    catch(SocketException|SocketTimeoutException failure){
+     LanRoutes.fallback.remove(address);
+     if(overlay)throw failure;
+     if(wifi==null){
+      wifi=LanRoutes.wifi(address);
+      if(wifi==null)throw failure;
+     }else{
+      wifi=null;
+      address=LanRoutes.endpoint(primary,pin);
+     }
+     c=connect(path,address,bytes.length,wifi);
+    }
+   }catch(IOException unavailable){
+    if(peer.isEmpty()||LanRoutes.vpn()||unavailable instanceof SSLHandshakeException)throw unavailable;
    }
-   c=connect(path,address,bytes.length,wifi);
+  }
+  if(c==null){
+   if(LanRoutes.vpn()||generation!=LanRoutes.generation)throw new SocketException("Network changed");
+   tunnel=Iroh.tunnel(peer);
+   if(tunnel==0)throw new IOException("Iroh 连接失败");
+   if(LanRoutes.vpn()||generation!=LanRoutes.generation)throw new SocketException("Network changed");
+   c=connect(path,"127.0.0.1:"+Math.abs(tunnel),bytes.length,null);
+   remote=true;wifi=null;
+   if(!backoff&&generation==LanRoutes.generation)Iroh.connected(pin);
   }
   if(wifi!=null&&generation==LanRoutes.generation)LanRoutes.remember(address);
-  route=address+" · "+(wifi!=null?"Wi-Fi 直连":LanRoutes.vpn()?"系统 VPN":"系统默认");
+  route=remote?(tunnel<0?"Iroh · 官方中继":"Iroh · P2P 直连"):address+" · "+(wifi!=null?"Wi-Fi 直连":LanRoutes.vpn()?"系统 VPN":"系统默认");
   try{
    try(OutputStream s=c.getOutputStream()){for(int i=0;i<bytes.length;i+=65536){
     int length=Math.min(bytes.length-i,65536);s.write(bytes,i,length);
@@ -135,7 +156,9 @@ final class Link {
       int percent=(int)(buf.size()*100L/total);if(last!=percent){last=percent;p.update(percent);}
      }
     }
-    return new JSONObject(buf.toString("UTF-8"));
+    JSONObject result=new JSONObject(buf.toString("UTF-8"));
+    if(!remote&&!overlay&&("/info".equals(path)||"/pair".equals(path)))Iroh.learn(pin,result.optString("iroh",""));
+    return result;
    }
   }finally{c.disconnect();}
  }

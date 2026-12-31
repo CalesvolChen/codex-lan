@@ -312,6 +312,21 @@ pwsh -File ./build-tray.ps1
 
 维护者的 Agent 每轮修改验收通过后，都会在交付前更新本页、提交相关改动、推送到 GitHub 并核对远端提交号。即使只改文档或配置也执行此流程。这项约束随仓库中的 [AGENTS.md](AGENTS.md#开发验收后的自动提交与推送) 同步，维护者换电脑或新开会话后仍适用。普通用户安装或使用时不会触发推送。
 
+## Iroh 异地连接（可选测试）
+
+默认构建仍仅使用原有网络功能。测试版支持 Windows x64 和 Android arm64。安装 Rust stable、MSVC C++ 工具、Android NDK（本轮使用 r28c），执行 `rustup target add aarch64-linux-android`。在项目根目录运行以下 PowerShell 命令，构建包含原生库的 APK 和 `dist/codex-iroh.exe`。
+
+```powershell
+New-Item -ItemType Directory -Force .local | Out-Null
+New-Item -ItemType File -Force .local/iroh.enabled | Out-Null
+./build.ps1
+```
+
+- 标记文件让后续构建包含 Iroh，并让桌面服务在下次启动时启用它。也可以单次用 `./build.ps1 -Iroh` 构建，启动托盘前设置 `$env:CODEX_LAN_IROH='1'`。显式设为 `0` 可覆盖标记。关闭时移除标记和环境变量，在传输和队列空闲时重启托盘。
+- 安装同一轮 APK，在家中配对或打开一次「连接诊断」获取电脑端点。手机先尝试局域网，失败后短暂缓存远程路径，网络变化后重新选路。系统 VPN 生效时保留原有选路。Iroh 可先经中继建连，优先使用可用的直连，无法直连时继续中继。诊断显示本次连接建立时的路径。
+- 启用后电脑会向 n0 公共发现服务发布端点信息。公共服务可见连接元数据。原 HTTPS 证书固定和设备权限继续生效，远程入口拒绝配对。仅用于可信设备测试，勿映射公网端口。官方公共中继有使用限制，见 [Iroh 文档](https://docs.iroh.computer/add-a-relay)。
+- 可运行 `cargo test --manifest-path iroh/Cargo.toml --test relay -- --ignored`，使用临时端点和合成数据测试禁用直连后的公共中继。本轮验证了同网手机局域网优先、模拟局域网不可达后的 P2P HTTPS，以及独立的仅中继收发。真实跨运营商和蜂窝切换待验证。
+
 ## 许可证
 
 项目原创代码采用 [MIT](LICENSE)。随仓库提供的第三方组件保留各自许可，详见 [ZXing](lib/Apache-2.0.txt)、[CommonMark](lib/CommonMark-LICENSE.txt)、[MathJax](android/assets/mathjax-LICENSE.txt) 和 [Mermaid](android/assets/mermaid-LICENSE.txt)。

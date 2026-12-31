@@ -23,7 +23,7 @@ public final class LanRoutes extends Application {
  static volatile long generation;
  static synchronized void changed(){
   generation++;
-  fallback.clear();
+  fallback.clear();Iroh.clear();
   Main a=Watch.front;
   if(a!=null){
    a.h.removeCallbacks(a.routeRefresh);a.h.postDelayed(a.routeRefresh,300);

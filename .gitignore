@@ -31,3 +31,4 @@ node_modules/
 local.properties
 Thumbs.db
 .DS_Store
+/iroh/target/

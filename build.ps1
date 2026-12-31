@@ -1,4 +1,4 @@
-param([string]$Sdk=$env:ANDROID_HOME)
+param([string]$Sdk=$env:ANDROID_HOME,[switch]$Iroh)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 if(!$Sdk){$Sdk=$env:ANDROID_SDK_ROOT}
@@ -16,6 +16,13 @@ Invoke-BuildStep javac '-J-Dstderr.encoding=UTF-8' '-J-Dstdout.encoding=UTF-8' -
 Invoke-BuildStep jar cf "$b\classes.jar" -C "$b\classes" .
 Invoke-BuildStep "$bt\d8.bat" --min-api 28 --lib $jar --output $b "$b\classes.jar" lib/core.jar lib/commonmark.jar lib/commonmark-ext-gfm-tables.jar lib/commonmark-ext-gfm-strikethrough.jar
 Invoke-BuildStep jar uf "$b\app.apk" -C $b classes.dex
+if($Iroh -or (Test-Path -LiteralPath .local/iroh.enabled)){
+ & "$PSScriptRoot/build-iroh.ps1" -Sdk $Sdk
+ New-Item -ItemType Directory -Force "$b/lib/arm64-v8a" | Out-Null
+ Copy-Item iroh/target/aarch64-linux-android/debug/libcodex_iroh.so "$b/lib/arm64-v8a/"
+ Invoke-BuildStep jar uf "$b/app.apk" -C $b lib
+ Copy-Item iroh/target/debug/codex-iroh-host.exe dist/codex-iroh.exe
+}
 Invoke-BuildStep "$bt\zipalign.exe" -f -p 4 "$b\app.apk" "$b\aligned.apk"
 $key="$env:LOCALAPPDATA\CodexLAN\mobile.p12"
 $pw="$key.pass"

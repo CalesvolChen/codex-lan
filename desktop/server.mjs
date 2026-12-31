@@ -24,7 +24,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {createHash,randomBytes,X509Certificate} from 'node:crypto';
 import {homedir,networkInterfaces} from 'node:os';
 import {join} from 'node:path';
-import {spawnSync} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import {groups,overview,activity,liveState,withQuestion,displayActivity,recentColumns} from './overview.mjs';
 import {describe,resolveReview} from './reviews.mjs';
@@ -258,7 +258,7 @@ async function route(q,b,reply,r){
   if(!code||Date.now()>expires||b.code!==code)return reply(403);
   clearCode();const token=secret();
   devices.add(token,b.model,grantReview);
-  return reply(200,{token});
+  return reply(200,{token,iroh});
  }
  const auth=q.headers.authorization||'';
  const device=devices.find(auth);
@@ -283,7 +283,7 @@ async function route(q,b,reply,r){
   try{connected=known&&storage&&!!await liveState(threads().map(t=>t.id))}catch{}
   const issues=[issue,mirror.unsupported()&&'桌面输入框接口不兼容，已暂停该会话的电脑回显',!storage&&'会话数据库不可用或结构不兼容',known&&!connected&&'实时状态不可用',
    known&&missing(features).length&&('缺少接口 · '+missing(features).join('、')),!apk&&'安装包未构建或校验失败'].filter(Boolean);
-  return reply(200,{...build,code:apk?build.code:0,desktop:process.env.CODEX_LAN_DESKTOP_VERSION||'未知',issues,
+  return reply(200,{...build,iroh,code:apk?build.code:0,desktop:process.env.CODEX_LAN_DESKTOP_VERSION||'未知',issues,
    defaultModel:defaultModel(),features,readonly:!compatible,models:models(),review:canReview(),connected,compatible});
  }
  if(!known)return reply(412);
@@ -740,6 +740,22 @@ const server=createServer({key,cert:key,minVersion:'TLSv1.2',requestTimeout:3500
 server.maxConnections=48;
 return server;
 }
+let iroh='';
+function startIroh(){
+ const loop=listener(ip=>ip==='127.0.0.1',true);
+ loop.on('error',()=>console.error('Iroh loopback unavailable'));
+ loop.listen(0,'127.0.0.1',()=>{
+  const child=spawn('../dist/codex-iroh.exe',[String(loop.address().port)],{windowsHide:true,stdio:['pipe','pipe','ignore']});
+  child.on('error',()=>console.error('Iroh helper unavailable'));
+  child.stdin.on('error',()=>{});
+  child.once('close',()=>{iroh='';loop.close()});
+  createInterface({input:child.stdout}).on('line',line=>{
+   if(/^[a-f0-9]{64}$/.test(line))iroh=line;
+  });
+  // Derive a stable endpoint identity without writing another private key.
+  child.stdin.write(createHash('sha256').update('codex-lan-iroh-v1').update(key).digest());
+ });
+}
 const server=listener(local);
 server.listen(port,addr,()=>{
  if(!test){
@@ -752,6 +768,7 @@ server.listen(port,addr,()=>{
    }
   }catch{console.error('Overlay disabled: check interface and peers')}
  }
+ if(!test&&(process.env.CODEX_LAN_IROH??(fs.existsSync('../.local/iroh.enabled')?'1':'0'))==='1')startIroh();
  if(!test)identify();
  fs.writeFileSync(file('pid'),String(process.pid));
  if(managed&&!test){
@@ -780,6 +797,3 @@ server.listen(port,addr,()=>{
  }else if(!devices.count||process.argv.includes('--pair'))pair();else clearCode();
  console.log('Codex LAN ready',build.version,addr,port);
 });
-
-
-
