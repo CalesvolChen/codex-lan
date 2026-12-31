@@ -24,15 +24,26 @@ function block(){
  }
  return lines.concat(end,'').join('\n');
 }
+// Codex can insert its own trust tables before our trailing comment.
+// Only the generated prefix belongs to CLS. Never move or regenerate trust entries.
+function prefix(text){
+ const a=text.indexOf(start),b=text.indexOf(end);
+ if(a<0||b<a||a!==text.lastIndexOf(start)||b!==text.lastIndexOf(end))return '';
+ const part=text.slice(a,b);
+ const split=part.search(/^\s*\[hooks\.state(?:\.|\])/m);
+ return (split<0?part:part.slice(0,split)).trimEnd();
+}
 export function installed(){
- return read(config).replaceAll('\r\n','\n').includes(block().trimEnd())&&modules.every(([name,data])=>existsSync(join(runtime,name))&&readFileSync(join(runtime,name)).equals(data));
+ return prefix(read(config)).replaceAll('\r\n','\n')===prefix(block())&&modules.every(([name,data])=>existsSync(join(runtime,name))&&readFileSync(join(runtime,name)).equals(data));
 }
 export function install(){
  if(installed())return false;
  const old=read(config);
  const a=old.indexOf(start),b=old.indexOf(end);
  if((a<0)!==(b<0)||b<a||a!==old.lastIndexOf(start)||b!==old.lastIndexOf(end))throw Error('全局 CLS 配置标记异常');
- const rest=a<0?old:old.slice(0,a)+old.slice(b+end.length).replace(/^\r?\n/,'');
+ const owned=prefix(old);
+ const rest=a<0?old:old.slice(0,a)+old.slice(a+owned.length);
+ if(a>=0&&owned.replaceAll('\r\n','\n').replaceAll(/[0-9a-f]{20}/g,'#')!==prefix(block()).replaceAll(/[0-9a-f]{20}/g,'#'))throw Error('全局 CLS 配置有自定义修改，已保留，请核对差异');
  if(/\[\s*mcp_servers\s*\.\s*["']?project_steward\b/.test(rest))throw Error('已有同名全局 MCP，未覆盖');
  if(existsSync(config)&&lstatSync(config).isSymbolicLink())throw Error('全局配置重定向');
  mkdirSync(runtime,{recursive:true});
@@ -43,7 +54,8 @@ export function install(){
  }
  const tmp=config+'.cls-'+process.pid;
  if(read(config)!==old)throw Error('全局配置已变化，请重试');
- writeFileSync(tmp,rest+(rest&&!rest.endsWith('\n')?'\n':'')+block(),{flag:'wx',mode:0o600});
+ const next=a<0?rest+(rest&&!rest.endsWith('\n')?'\n':'')+block():old.slice(0,a)+prefix(block())+old.slice(a+owned.length);
+ writeFileSync(tmp,next,{flag:'wx',mode:0o600});
  renameSync(tmp,config);
  return true;
 }

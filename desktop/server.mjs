@@ -917,5 +917,6 @@ server.listen(port,addr,()=>{
   // A closed private pipe means the owning tray has exited.
   control.on('close',()=>{server.close();clearCode();record.close();process.exit(0)});
  }else if(!devices.count||process.argv.includes('--pair'))pair();else clearCode();
+ if(managed&&!test)import('./steward/observe.mjs').then(({watch})=>watch(call).unref()).catch(()=>console.warn('CLS monitor unavailable'));
  console.log('Codex LAN ready',build.version,addr,port);
 });

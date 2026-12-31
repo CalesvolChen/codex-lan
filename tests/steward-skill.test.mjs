@@ -48,6 +48,12 @@ test('global skill handles new and existing projects without changing existing r
  assert.ok(saved.startsWith(previous));
  assert.equal(invoke('init').configured,true);
  assert.equal(readFileSync(agents,'utf8'),saved);
+ const trusted=configText.replace('# <<< CLS global','[hooks.state]\n[hooks.state.example]\ntrusted_hash = "preserve"\n# <<< CLS global');
+ writeFileSync(globalPath,trusted);
+ assert.equal(invoke('check').configured,true);
+ assert.equal(invoke('repair').configured,true);
+ assert.equal(invoke('init').configured,true);
+ assert.equal(readFileSync(globalPath,'utf8'),trusted);
  writeFileSync(globalPath,'');
  assert.equal(invoke('repair').configured,true);
  assert.equal(invoke('init',other).rules,true);

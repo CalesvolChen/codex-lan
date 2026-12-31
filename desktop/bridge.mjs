@@ -27,12 +27,21 @@ async function inside(id,previous,prompt,review,handle){
   const target=[];
   await Promise.all(ids.map(async key=>{
    const meta=await Promise.resolve().then(()=>app.getCachedConversationMetadata(key)).catch(()=>null);
-   if(normalize(meta?.cwd)===normalize(prompt.clsProject))target.push(key);
+   try{if(normalize(meta?.cwd)===normalize(prompt.clsProject))target.push(key)}
+   finally{meta?.[Symbol.dispose]?.()}
   }));
+  if(prompt.clsSnapshot)return {sessions:target};
+  const visibility=new Map();
   const connected=async key=>{
    try{
     const result=await request('mcpServer/tool/call',{threadId:key,server:'project_steward',tool:'board',arguments:{}});
-    return !result.isError&&Array.isArray(JSON.parse(result.content[0].text));
+    if(result.isError)return false;
+    const rows=JSON.parse(result.content[0].text);
+    if(!Array.isArray(rows))return false;
+    const peers=(prompt.clsRows||[]).filter(r=>r.session!==key&&target.includes(r.session));
+    const seen=peers.filter(r=>rows.some(x=>x.会话===r.label&&x.任务===r.task&&x.进度===r.progress&&JSON.stringify(x.已执行修改)===JSON.stringify(r.edited)));
+    visibility.set(key,{expected:peers.length,seen:seen.length});
+    return true;
    }catch(e){return /not found|unknown|not configured|not available/i.test(String(e))?false:null}
   };
   let states=await Promise.all(target.map(connected));
@@ -42,7 +51,10 @@ async function inside(id,previous,prompt,review,handle){
    await new Promise(resolve=>setTimeout(resolve,700));
    states=await Promise.all(target.map(connected));
   }
-  return {loaded:ids.length,refreshed:refresh,matched:target.length,unknown:states.filter(x=>x===null).length,connected:states.filter(Boolean).length};
+  const checks=Array.from(visibility.values());
+  return {loaded:ids.length,refreshed:refresh,matched:target.length,unknown:states.filter(x=>x===null).length,connected:states.filter(Boolean).length,
+   verifiedPeers:checks.filter(x=>x.expected>0&&x.seen===x.expected).length,
+   peerReads:checks.reduce((n,x)=>n+x.seen,0)};
  }
  if(prompt?.mirrorDraft){
   const auth=req('tIwb');

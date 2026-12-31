@@ -32,9 +32,9 @@ function overview(){
   if(!/^[a-f0-9]{64}\.json$/.test(file))continue;
   try{
    const {root}=JSON.parse(read(join(registry,file)));
-   const active=existsSync(root)?jobs(root).filter(j=>j.状态==='进行中'):null;
+   const active=existsSync(root)?jobs(root).filter(j=>['进行中','桌面运行中'].includes(j.状态)):null;
    result.push(basename(root)+'  ·  '+(active?active.length+' 个活跃会话':'目录不可用'),root);
-   for(const j of active||[])result.push('  '+(j.任务||'待登记任务')+'  '+j.进度,'  '+(j.占用.join('、')||'暂无占用'));
+   for(const j of active||[])result.push('  '+(j.任务||'待登记任务')+'  '+j.进度,'  '+(j.占用?.join('、')||'暂无占用'));
    result.push('');
   }catch{result.push('项目记录暂时不可用')}
  }
@@ -93,7 +93,13 @@ async function run(){
  if(configured&&['init','repair','check'].includes(action)&&(!process.env.CODEX_HOME||process.env.CODEX_HOME===join(homedir(),'.codex'))){
   try{
    const {call}=await import('../bridge.mjs');
-   result.desktop=await call(null,null,{clsProject:root,clsProbe:action==='check',clsChanged:changed});
+   let clsRows=[];
+   try{
+    const {sync}=await import('./observe.mjs');
+    clsRows=await sync(root,call);
+    result.registeredTasks=clsRows.length;
+   }catch{result.observation='未能同步桌面任务'}
+   result.desktop=await call(null,null,{clsProject:root,clsRows,clsProbe:action==='check',clsChanged:changed});
   }catch(e){result.desktop={status:'桌面刷新未核实',reason:e.message.slice(0,100)}}
  }
  if(action==='status')result.jobs=jobs(root);
