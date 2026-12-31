@@ -1,6 +1,7 @@
 import {randomUUID,createHash} from 'node:crypto';
 import fs from 'node:fs';
 const digest=s=>createHash('sha256').update(s).digest('hex');
+const label=value=>typeof value==='string'?Array.from(value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,' ').replace(/\s+/gu,' ').trim()).slice(0,40).join(''):'';
 export function registry(file){
  const path=file('device');
  const old=fs.existsSync(path)?fs.readFileSync(path,'utf8').trim():'';
@@ -15,7 +16,7 @@ export function registry(file){
    fs.renameSync(path+'.new',path);
   }else fs.rmSync(path,{force:true});
   entries=next;
-  fs.writeFileSync(file('devices.tsv'),entries.map(e=>[e.id,e.name,e.role==='admin'?'1':'0'].join('\t')).join('\n'));
+  fs.writeFileSync(file('devices.tsv'),entries.map(e=>[e.id,e.name,e.role==='admin'?'1':'0',e.systemName||e.name,e.alias||''].join('\t')).join('\n'));
  }
  if(old)save(entries);
  return {
@@ -28,8 +29,17 @@ export function registry(file){
   has(id){return entries.some(e=>e.id===id)},
   get count(){return entries.length},
   find(token){const hash=digest(token);return entries.find(e=>e.hash===hash)},
-  add(token,model,review){
-   const name=String(model||'Android').replace(/[^\p{L}\p{N} ._-]/gu,'').trim().slice(0,40)||'Android';
+  rename(id,value,local=false){
+   const entry=entries.find(e=>e.id===id),name=label(value);
+   if(!entry||(!local&&!name))return;
+   const systemName=local?entry.systemName||entry.name:name,alias=local?name:entry.alias||'';
+   if(entry.systemName===systemName&&(entry.alias||'')===alias)return;
+   // Preserve the authorization object used by active streams.
+   Object.assign(entry,{systemName,alias,name:alias||systemName});
+   save(entries);
+  },
+  add(token,model,review,deviceName){
+   const name=label(deviceName)||label(model)||'Android';
    save([...entries,{id:randomUUID(),hash:digest(token),name,review,role:review?'admin':'guest',grants:[]}]);
   },
   remove(id){save(entries.filter(e=>e.id!==id))},

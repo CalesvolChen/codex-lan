@@ -92,6 +92,12 @@ final class Link {
   try{c.connect();return c;}catch(Exception failure){c.disconnect();throw failure;}
  }
  JSONObject request(String path,JSONObject body,Stream stream)throws Exception{
+  if("/pair".equals(path)||"/list".equals(path)||"/events".equals(path)||"/info".equals(path)){
+   try{
+    String name=android.provider.Settings.Global.getString(LanRoutes.app.getContentResolver(),"device_name");
+    if(name!=null&&!name.trim().isEmpty())body.put("deviceName",name.trim());
+   }catch(RuntimeException ignored){} // Some vendors restrict device name access.
+  }
   byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);
   long generation=LanRoutes.generation;
   String primary=base;

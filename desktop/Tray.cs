@@ -251,12 +251,27 @@ sealed class Tray : ApplicationContext {
             }catch(IOException){MessageBox.Show(form,"无法读取项目，请重新打开设备管理。",Name);}
         };wait.Start();
     }
+    void RenameDevice(string id,string systemName,string alias){
+        using(var dialog=new Form{Text="设备备注",ClientSize=new Size(400,190),BackColor=Color.White,
+            StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,
+            Font=new Font("Microsoft YaHei UI",10),MaximizeBox=false,MinimizeBox=false}){
+            var input=new TextBox{Text=alias,MaxLength=40,Bounds=new Rectangle(22,56,356,30)};
+            var cancel=new Button{Text="取消",Bounds=new Rectangle(154,133,106,38),DialogResult=DialogResult.Cancel};
+            var save=new Button{Text="保存",Bounds=new Rectangle(272,133,106,38),DialogResult=DialogResult.OK};
+            dialog.Controls.AddRange(new Control[]{input,
+                new Label{Text=systemName+" · "+id.Substring(0,5),UseMnemonic=false,AutoEllipsis=true,Bounds=new Rectangle(22,18,356,30)},
+                new Label{Text="留空跟随安卓系统名称，备注仅用于这台电脑的配对。",ForeColor=Color.DimGray,Bounds=new Rectangle(22,91,356,40)},cancel,save});
+            dialog.AcceptButton=save;dialog.CancelButton=cancel;
+            if(dialog.ShowDialog(form)==DialogResult.OK)
+                Send("rename "+id+" "+Convert.ToBase64String(Encoding.UTF8.GetBytes(input.Text.Trim())));
+        }
+    }
     void ShowDevices(){
         var devices=form.PrepareDevices();
         try{
             if(ready&&File.Exists(file("devices.tsv")))
             foreach(string line in File.ReadAllLines(file("devices.tsv"),Encoding.UTF8)){
-                var cells=line.Split('\t');if(cells.Length!=3||cells[0].Length!=36)continue;
+                var cells=line.Split('\t');if(cells.Length<3||cells[0].Length!=36)continue;
                 string id=cells[0],name=cells[1]+" · "+id.Substring(0,5);
                 bool allowed=cells[2]=="1";
                 string seen=file("last-"+id);
@@ -264,7 +279,8 @@ sealed class Tray : ApplicationContext {
                     var stamp=File.GetLastWriteTime(seen);
                     name+=(DateTime.Now-stamp).TotalSeconds<48?" · 在线":" · "+stamp.ToString("MM/dd HH:mm");
                 }
-                var entry=new ToolStripMenuItem(name+(allowed?"  管理员":"  协作者"));
+                var entry=new ToolStripMenuItem(name.Replace("&","&&")+(allowed?"  管理员":"  协作者"));
+                if(cells.Length>=5)entry.DropDownItems.Add("设置设备备注…",null,(o,args)=>RenameDevice(id,cells[3],cells[4]));
                 entry.DropDownItems.Add(allowed?"改为协作者并清空授权":"设为管理员",null,(o,args)=>{
                     if(MessageBox.Show(name+(allowed?" 将失去全部项目权限，继续？":" 将能访问全部项目、管理协作者并审批电脑操作，继续？"),Name,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                     Send((allowed?"disable ":"enable ")+id);

@@ -264,12 +264,13 @@ async function route(q,b,reply,r){
  if(q.url==='/pair'){
   if(!code||Date.now()>expires||b.code!==code)return reply(403);
   clearCode();const token=secret();
-  devices.add(token,b.model,test||grantReview);
+  devices.add(token,b.model,test||grantReview,b.deviceName);
   return reply(200,{token,iroh});
  }
  const auth=q.headers.authorization||'';
  const device=devices.find(auth);
  if(!device)return reply(401);
+ if(['/info','/list','/events'].includes(q.url)&&b?.deviceName)devices.rename(device.id,b.deviceName);
  if(Date.now()-(seen.get(device.id)||0)>12000){
   seen.set(device.id,Date.now());
   try{fs.writeFileSync(file('last-'+device.id),new Date().toISOString())}catch{}
@@ -862,6 +863,10 @@ server.listen(port,addr,()=>{
   control.on('line',line=>{
    if(line==='stop')return control.close();
    const [action,id]=line.split(' ');
+   if(action==='rename'){
+    try{devices.rename(id,Buffer.from(line.split(' ')[2]||'','base64').toString('utf8'),true)}
+    catch{console.error('Device rename failed')}
+   }
    if(action==='catalog'||action==='grant'){
     const [, ,rev,levels,ack]=line.split(' '),ticket=action==='catalog'?rev:ack;
     if(!/^[a-f0-9]{32}$/.test(ticket)||devices.byId(id)?.role!=='guest')return;

@@ -15,6 +15,20 @@ function setup(t){
  writeFileSync(file('device'),JSON.stringify([{id:'old',review:true}]));
  return file;
 }
+test('system name, alias and reset survive reconnect without replacing authorization',t=>{
+ const file=setup(t),reg=registry(file),old=reg.byId('old');
+ reg.rename('old','Tablet');
+ reg.rename('old','书房\t平板',true);
+ reg.rename('old','New tablet');
+ assert.equal(reg.byId('old'),old);
+ assert.equal(reg.guests()[0].name,'书房 平板');
+ const restored=registry(file);
+ restored.rename('old','',true);
+ assert.equal(restored.byId('old').name,'New tablet');
+ assert.equal(restored.byId('old').role,'guest');
+ restored.add('sample','model',true,'My phone');
+ assert.equal(restored.find('sample').name,'My phone');
+});
 test('legacy approvals do not migrate to admin and no secret appears in the catalog',t=>{
  const reg=registry(setup(t));
  assert.equal(reg.byId('old').review,false);
