@@ -221,6 +221,7 @@ final class Studio {
   if(!a.composer.files.isEmpty()){a.toast("自动队列只支持文字，请立即追加附件");return;}
   String draft=a.editor.getText().toString(),s=text(draft),id=a.thread,turn=a.turn;
   if(s.trim().isEmpty()||s.length()>32000){a.toast("请输入 1 至 32000 字");return;}
+  if(a.composer.remind(()->enqueue(queue)))return;
   final String request=UUID.randomUUID().toString();
   Composer composer=a.composer;composer.queueing=true;composer.state();
   Runnable done=()->{composer.queueing=false;composer.state();};

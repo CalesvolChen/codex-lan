@@ -522,7 +522,7 @@ async function route(q,b,reply,r){
   if(!created.id)return reply(412);
   return reply(200,{id:created.id})
  }
- if(!test&&q.url==='/projects')return reply(200,{restricted:guest,projects:projects(db).filter(p=>!guest||level(p.id)===2).map(({id,name})=>({id,name}))});
+ if(!test&&q.url==='/projects')return reply(200,{restricted:guest,projects:projects(db).filter(p=>(!guest||level(p.id)===2)&&p.rootPaths.every(r=>fs.statSync(r,{throwIfNoEntry:false})?.isDirectory())).map(({id,name})=>({id,name}))});
  if(!test&&q.url==='/create'){
   if(typeof b.request!=='string'||!/^[-a-f0-9]{36}$/.test(b.request))return reply(400);
   const general=b.project===''&&b.id==='new:';
@@ -849,6 +849,10 @@ async function route(q,b,reply,r){
   }
   if(!guest&&b.reading&&!page.inherited&&!target.archived)page.reading=sync.reading(b.id);
   page.card=db('thread_history_1',d=>activityCard(d,b.id,page.turn));
+  if(!test){
+   const {projectKey,project}=(group||groups(db,true))(target);
+   Object.assign(page,{projectKey,project});
+  }
   page.tokens=target.tokens_used;page.archived=!!target.archived;page.viewOnly=guest&&level(group(target).projectKey)===1;page.readonly=page.viewOnly||page.archived||identity?.compatible===false;
   page.model=target.model||"";page.effort=target.reasoning_effort||"";
   const handoff=sync.exchange(b.id,{});

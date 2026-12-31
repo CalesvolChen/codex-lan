@@ -115,14 +115,7 @@ final class Continuity {
  void open(String turn,String text){
   if(!idle()||!a.turn.equals(turn)||text.isEmpty()){a.toast("请核对会话状态和交接内容");return;}
   if(!a.composer.files.isEmpty()||a.dictation!=null||a.composer.queueing){a.toast("请先处理附件、听写或队列操作");return;}
-  JSONObject row=a.ws.row(id);
-  String key=row.optString("projectKey",a.conversationProject);
-  if(key.isEmpty()||key.equals("null")){a.toast("项目位置未知，请从会话列表重新打开");return;}
-  if(key.equals("none"))key="";
-  if(!a.ws.get("draftnew:"+key).isEmpty()){a.toast("该项目已有新会话草稿，请先处理");return;}
-  Composer.destination(a,key,row.optString("project",a.projectName));
-  if(a.thread.equals("new:"+key)&&a.editor.length()==0){
-   a.editor.setText(text);a.editor.setSelection(text.length());a.save();
-  }
+  String key=a.conversationProject;
+  ProjectPicker.open(a,ProjectGuard.inherit(key,a.mobile.viewOnly),text);
  }
 }

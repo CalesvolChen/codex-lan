@@ -327,50 +327,56 @@ final class Composer {
   }
   return arr;
  }
+ boolean remind(Runnable resume){
+  String draft=a.editor.getText().toString(),thread=id,turn=a.turn,body=a.studio.text(draft);
+  if(!ProjectGuard.warn(thread,a.conversationProject,a.prefs.getBoolean("quiet:"+id,false),
+      a.prefs.getLong("warned:"+id,0),System.currentTimeMillis(),draft))return false;
+  ArrayList<Part> parts=new ArrayList<>(files);
+  CheckBox quiet=a.ui.checkBox();quiet.setText("本会话不再提醒");quiet.setTextColor(a.INK);
+  boolean fresh=id.startsWith("new:");
+  ProjectGuard.Confirmation confirmation=new ProjectGuard.Confirmation();
+  new Prompt(a).setTitle("当前会话未关联项目")
+   .setMessage("执行开发任务可能需要多次审批。").setView(quiet)
+   .setPositiveButton(fresh?"选择项目":"返回编辑",(d,i)->{
+    if(a.composer==this&&thread.equals(id)&&fresh)pick(a);
+   }).setNegativeButton("继续发送",(d,i)->{
+    if(!confirmation.take())return;
+    if(a.composer!=this||!thread.equals(id)||!turn.equals(a.turn)||!a.resumed||a.ws.locked||
+       !draft.contentEquals(a.editor.getText())||!parts.equals(files)||!body.equals(a.studio.text(draft))||
+       !ProjectGuard.ordinary(thread,a.conversationProject)||answering()||a.sending||queueing){
+     a.toast("会话或内容已变化，请重新核对");return;
+    }
+    a.prefs.edit().putBoolean("quiet:"+id,quiet.isChecked()).putLong("warned:"+id,System.currentTimeMillis()).apply();
+    resume.run();
+   }).show();
+  return true;
+ }
  static void fromConversation(Main a){
-  if(a.mobile.viewOnly){pick(a);return;}
-  // Prefer the latest assignment, with a fallback for newly created or restored threads.
-  JSONObject row=a.ws.row(a.thread);
-  String key=row.optString("projectKey",a.conversationProject);
-  if(key.isEmpty()||"none".equals(key)||"null".equals(key)){projects(a);return;}
-  destination(a,key,row.optString("project",a.projectName));
+  String key=a.conversationProject;
+  ProjectPicker.open(a,ProjectGuard.inherit(key,a.mobile.viewOnly),null);
  }
- static void projects(Main a){
-  if(a.restricted){pick(a);return;}
+ static void projects(Main a){pick(a);}
+ static void pick(Main a){ProjectPicker.open(a,"",null);}
+ static void destination(Main a,String project,String name){ProjectPicker.open(a,project,null);}
+ static void select(Main a,String project,String name){
   if(a.sending)return;
-  a.save();a.projectName="常规会话";a.chat(Workspace.obj("id","new:","title","新会话"));
- }
- static void pick(Main a){
-  a.ws.api("/projects",Workspace.obj(),r->{
-   JSONArray p=r.optJSONArray("projects");if(p==null)return;
-   if(r.optBoolean("restricted")){
-    if(p.length()==0){a.toast("暂无可协作项目，请联系管理员");return;}
-    String[] choices=new String[p.length()];
-    for(int j=0;j<p.length();j++)choices[j]=p.optJSONObject(j).optString("name");
-    a.ws.menu("选择协作项目",choices,j->destination(a,p.optJSONObject(j).optString("id"),choices[j]));return;
-   }
-   String[] names=new String[p.length()+2],icons=new String[names.length];
-   names[0]="常规会话";icons[0]="chat";
-   for(int i=0;i<p.length();i++){
-    JSONObject t=p.optJSONObject(i);names[i+1]=t.optString("name");icons[i+1]="project:"+t.optString("id").hashCode();
-   }
-   names[p.length()+1]="新建本地项目";icons[p.length()+1]="|plus";
-   a.studio.menu("选择会话位置",String.join(" ",icons),names,i->{
-    if(i>p.length()){a.ws.newProject();return;}
-    destination(a,i==0?"":p.optJSONObject(i-1).optString("id"),names[i]);
-   });
-  });
- }
- static void destination(Main a,String project,String name){
-  if(a.sending)return;
+  if(a.prefs.contains("check:new:"+project)){a.toast("请先核对发送结果");a.delivery.scan();return;}
   String key="new:"+project;
-  if(!a.thread.startsWith("new:")){a.save();a.projectName=name;a.chat(Workspace.obj("id",key,"title","新会话"));return;}
-  if(key.equals(a.thread))return;
+  if(!a.thread.startsWith("new:")){
+   a.save();a.projectName=name;
+   a.chat(Workspace.obj("id",key,"title","新会话","projectKey",project.isEmpty()?"none":project));return;
+  }
+  if(a.prefs.contains("check:"+a.thread)){a.toast("请先核对发送结果");return;}
+  if(key.equals(a.thread)){
+   a.projectName=name;a.conversationProject=project.isEmpty()?"none":project;
+   a.mobile.readonly=false;a.composer.state();a.showProject();a.tablet.remember();
+   a.body.removeAllViews();new Welcome(a).chat();return;
+  }
   if(a.extras.containsKey(key)&&(!a.composer.files.isEmpty()||!a.studio.reference.isEmpty()||a.editor.length()>0)){
    a.toast("目标已有草稿，请先处理当前输入");return;
   }
   String saved=a.ws.get("draft"+key);
-  if(!saved.isEmpty()&&a.editor.length()>0&&!saved.contentEquals(a.editor.getText())){a.toast("目标已有草稿，请先清空当前输入再切换");return;}
+  if(!saved.isEmpty()&&(a.editor.length()>0||!a.composer.files.isEmpty()||!a.studio.reference.isEmpty())){a.toast("目标已有草稿，请先清空当前输入再切换");return;}
   if(a.restricted){
    boolean allowed=false;
    for(int j=0;a.projectRows!=null&&j<a.projectRows.length();j++){
@@ -380,8 +386,14 @@ final class Composer {
    if(!allowed){a.toast("请先选择可协作项目");return;}
    a.mobile.readonly=false;a.composer.state();
   }
-  if(a.editor.length()>0)a.ws.put("draft"+a.thread,"");
-  a.composer.id=a.thread=key;a.composer.picker.changed();a.projectName=name;a.status.setText(name);
+  android.content.SharedPreferences.Editor move=a.prefs.edit().remove("draft"+a.thread);
+  if(a.thread.equals("new:"))move.remove("quiet:new:").remove("warned:new:");
+  if(saved.isEmpty()&&!a.extras.containsKey(key))for(String field:new String[]{"model","effort","fast"}){
+   if(a.prefs.contains(field+a.thread))move.putString(field+key,a.ws.get(field+a.thread)).remove(field+a.thread);
+  }
+  move.putString("draft"+key,saved.isEmpty()?a.editor.getText().toString():saved).apply();
+  a.conversationProject=project.isEmpty()?"none":project;
+  a.composer.id=a.thread=key;a.composer.picker.changed();a.projectName=name;a.status.setText("");a.showProject();a.tablet.remember();a.composer.state();
   if(!saved.isEmpty()){a.editor.setText(saved);a.editor.setSelection(saved.length());}
   a.composer.restoreExtras();a.studio.updateModel(a.ws.row(key));a.save();a.body.removeAllViews();new Welcome(a).chat();
  }

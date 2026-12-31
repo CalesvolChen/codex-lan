@@ -37,7 +37,7 @@ final class Tablet implements InputManager.InputDeviceListener {
   org.json.JSONObject row=null;
   try{row=new org.json.JSONObject(a.ws.get("tablet.last"));}catch(org.json.JSONException ignored){}
   if(row==null||row.optString("id").isEmpty())
-   row=Workspace.obj("id","new:","title","新会话","project","常规会话");
+   row=Workspace.obj("id","new:","title","新会话","project","");
   a.projectName=row.optString("project");a.chat(row);
  }
  boolean landscape(){
@@ -198,7 +198,7 @@ final class Tablet implements InputManager.InputDeviceListener {
     case KEYCODE_N:
      if(fire&&!a.sending){
       if(a.timeline!=null)Composer.fromConversation(a);
-      else if(!chat)Composer.projects(a);
+      else if(!chat||"new:".equals(a.thread))Composer.projects(a);
       else focusEditor();
      }
      return true;

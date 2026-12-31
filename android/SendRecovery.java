@@ -14,6 +14,13 @@ final class SendRecovery {
     .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)),2);}
   catch(Exception impossible){throw new AssertionError(impossible);}
  }
+ static void created(SharedPreferences prefs,SharedPreferences.Editor edit,String id,JSONObject reply){
+  String key=reply.optString("id");
+  if(!id.equals("new:")||key.isEmpty())return;
+  edit.putBoolean("quiet:"+key,prefs.getBoolean("quiet:"+id,false))
+      .putLong("warned:"+key,prefs.getLong("warned:"+id,0))
+      .remove("quiet:"+id).remove("warned:"+id);
+ }
  void scan(){
   if(a.resumed)QuickRecovery.resume(a.prefs);
   a.h.removeCallbacks(poll);
@@ -65,6 +72,7 @@ final class SendRecovery {
   String draft=a.ws.get("draft"+id),hash=item.optString("draftHash");
   boolean same=outcome.clearDraft(hash,digest(draft),active,!active||
    (a.handoff.ready()&&draft.contentEquals(a.editor.getText())&&!a.handoff.composing()));
+  if(ok)created(a.prefs,done,id,reply);
   if(same)done.remove("draft"+id).putBoolean("dirty:"+id,true);
   done.apply();
   if(!active){if(ok&&same)a.clearExtras(id,item.optString("files"),item.optString("outgoingHash"),draft);return;}
@@ -79,7 +87,7 @@ final class SendRecovery {
   String message=ok?"已送达电脑":"未发送，已保留草稿";
   a.status.setText(message);a.studio.ack(message);
   if(ok&&id.startsWith("new:")&&!reply.optString("id").isEmpty()&&same&&a.composer!=null&&a.composer.files.isEmpty()){
-   a.chat(Workspace.obj("id",reply.optString("id"),"projectKey",id.substring(4),"title",item.optString("title")));
+   a.chat(Workspace.obj("id",reply.optString("id"),"projectKey",id.equals("new:")?"none":id.substring(4),"title",item.optString("title")));
   }else{a.etag="";a.signal();}
  }
  static String files(List<Composer.Part> parts){

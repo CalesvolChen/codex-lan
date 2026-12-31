@@ -124,15 +124,23 @@ public class Main extends Activity {
   gap(b,2);
   if(status==null){status=txt("正在连接…",12,GREY,false);one(status);}
   else if(status.getParent()!=null)((ViewGroup)status.getParent()).removeView(status);
-  b.addView(status);
+  if(back){
+   LinearLayout details=box(false);
+   projectLabel=txt("",13,GREY,true);one(projectLabel);showProject();
+   fill(details,projectLabel);fill(details,status);b.addView(details);
+  }else b.addView(status);
 
   if(back){
    boolean draft=thread.startsWith("new:");
    ui.trail(t,"down",GREY,13);
    b.setTooltipText(draft?"选择项目":"查看会话信息");
+   b.setOnLongClickListener(v->{
+    new Prompt(this).setTitle("会话归属").setMessage(projectLabel.getText()).setPositiveButton("关闭",null).show();
+    return true;
+   });
    Ui.click(b,v->ui.from(v,()->{if(sending&&!transit.active.isEmpty())transit.show();else if(draft)Composer.pick(this);else ws.conversationInfo();}));
    if(mobile.wide()&&!tablet.split())add(bar,ui.action("columns","调整分栏",23,INK,mobile::layout),46,48);
-   if(sidebar==null&&!thread.startsWith("new:"))add(bar,mobile.newChat=ui.action("compose","新对话",22,INK,()->Composer.fromConversation(this)),44,48);
+   if(!thread.startsWith("new:")&&!mobile.viewOnly)add(bar,mobile.newChat=ui.action("compose","新对话",22,INK,()->Composer.fromConversation(this)),44,48);
   }else{
    b.setBackground(null);
    add(bar,new QuotaBadge(this,true),-2,48);space(bar,3);
@@ -151,6 +159,13 @@ public class Main extends Activity {
    .setPositiveButton("关闭",null)
    .setNegativeButton("解除配对",(d,i)->{Watch.stop(this);Link old=link;io.execute(()->{try{old.post("/unpair",new JSONObject());}catch(Exception ignored){h.post(()->toast("电脑暂时不可达，请在托盘撤销此设备"));}});ws.profiles().edit().remove(old.pin).apply();prefs.edit().clear().apply();link=null;list=new JSONArray();hasSnapshot=false;pair();}).show();
  }
+ // Retain only unsent draft parts in memory across configuration changes.
+ // A send in flight is owned by the receipt journal.
+ public Object onRetainNonConfigurationInstance(){
+  if(composer==null||!thread.startsWith("new:")||sending||prefs.contains("check:"+thread)||
+     !Workspace.current(this).equals(prefs))return null;
+  return new Composer.Extras(composer);
+ }
  public void onCreate(Bundle b){
   palette();super.onCreate(b);tablet.init();
   io.execute(ws::discardLegacyAlerts);
@@ -168,6 +183,12 @@ public class Main extends Activity {
   ChatHeight.install(this);
   setContentView(frame);if(!ws.get("lock").isEmpty()){ws.locked=true;frame.setVisibility(View.INVISIBLE);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);}
   try{link=new Link(prefs.getString("host",""),prefs.getString("pin",""));link.token=prefs.getString("key","");
+   Object retained=getLastNonConfigurationInstance();
+   if(retained instanceof Composer.Extras){
+    if(b!=null&&link.pin.equals(b.getString("profile"))&&b.getString("last","").startsWith("new:"))
+     extras.put(b.getString("last"),(Composer.Extras)retained);
+    else ((Composer.Extras)retained).discard();
+   }
    if(tablet.split()&&b!=null&&link.pin.equals(b.getString("profile"))&&b.containsKey("last"))
     folded.addAll(prefs.getStringSet("folded",java.util.Collections.emptySet()));
    else home();
@@ -264,10 +285,20 @@ public class Main extends Activity {
   l.addView(txt(caption(s),12,color(s),true));return l;
  }
 
+ int pickerRequest;
+ TextView projectLabel;
+ void showProject(){
+  boolean pending=thread.equals("new:")&&!"none".equals(conversationProject);
+  boolean general=!pending&&ProjectGuard.ordinary(thread,conversationProject);
+  String label=pending?"选择会话归属":general?"未关联项目":projectName.isEmpty()?"归属待确认":projectName;
+  projectLabel.setText(label);projectLabel.setTextColor(general?AMBER:INK);
+  ui.lead(projectLabel,general?"dot":"folder",general?AMBER:GREY,general?10:14,4);
+  projectLabel.setContentDescription(label);
+ }
  void chat(JSONObject o){
   long opened=SystemClock.elapsedRealtime();
   reset("chat");activity="";thread=o.optString("id");
-  conversationProject=o.optString("projectKey","");
+  conversationProject=thread.startsWith("new:")&&thread.length()>4?thread.substring(4):o.optString("projectKey","");
   if(resumed){Watch.visible=thread;banners.poll();}Watch.clearNotice(Watch.manager(this),prefs,thread);if(sidebar!=null){if(thread.startsWith("new:"))sidebar.refreshOnOpen();else sidebar.update();}title=o.optString("title");turn="";phase="";header(title,true);
   if(!thread.startsWith("new:"))timeline=new Timeline(this);
   tablet.remember();mobile.attach(o);
@@ -296,7 +327,7 @@ public class Main extends Activity {
   LinearLayout.LayoutParams lp=ui.inset(-2,12,2);lp.bottomMargin=dp(12);root.addView(surface,lp);
   composer.restoreExtras();composer.state();if(files.shared!=null&&!ws.locked)files.applyShare();
   if(thread.startsWith("new:")){
-   status.setText(projectName);new Welcome(this).chat();
+   status.setText("");new Welcome(this).chat();
   }
   composer.layoutDock();tablet.entered();
   if(timeline!=null)timeline.opened=opened;ui.intro(root,tablet.split()?8:18,0);
@@ -326,7 +357,7 @@ public class Main extends Activity {
  }
  void submit(){
   if(restricted&&composer!=null&&!composer.files.isEmpty()){toast("协作设备暂仅支持发送文字");return;}
-  if(restricted&&thread.equals("new:")){Composer.pick(this);return;}
+  if(!ProjectGuard.selected(thread,conversationProject,restricted)){Composer.pick(this);return;}
   if(mobile.readonly){toast("只读模式");return;}
   if(questions.form!=null){if(questions.offline)toast("正在核对问题状态，请稍候");else questions.sendText();return;}
   if("approval".equals(activity)&&approvals.requests.length()>0)return;
@@ -337,6 +368,7 @@ public class Main extends Activity {
   if(!create&&studio.selection!=null&&studio.selection.writing){toast("正在同步模型，请稍候");return;}
   if(!create&&turn.isEmpty()){toast("请先在电脑打开并加载此会话");return;}
   if(studio.text(editor.getText().toString()).length()>32000){toast("单条消息最多 32000 字");return;}
+  if(composer.remind(this::submit))return;
   boolean fast=create&&"1".equals(ws.get("fast"+thread));String model=create?ws.get("model"+thread):"",effort=create?ws.get("effort"+thread):"";String s=editor.getText().toString(),id=thread,prev=turn,st=phase;int rev=version;Link l=link;
   SharedPreferences journal=prefs;
   String caption=title;
@@ -347,8 +379,10 @@ public class Main extends Activity {
   sending=true;composer.state();status.setOnClickListener(null);status.setClickable(false);status.setText("正在发送…");save();
   boolean syncSent=handoff.enabled()&&!journal.contains("conflict:"+id)&&s.equals(outgoing)&&!s.isEmpty();
   io.execute(()->{
-   String error=null;boolean retryable=false;JSONObject result=null;
+   String error=null;boolean retryable=false,invalid=false;JSONObject result=null;
    try{
+    if(create&&!ProjectPicker.available(l.post("/projects",Workspace.obj()),id.substring(4)))
+     throw new java.io.IOException("project");
     JSONArray files=Transfers.upload(this,l,parts);
     JSONObject body=new JSONObject().put("id",id).put("model",model).put("effort",effort).put("fast",fast).put("project",create?id.substring(4):"").put("turn",prev).put("status",st).put("text",outgoing.trim().isEmpty()?"":outgoing).put("files",files);
     String hash=android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)),2);
@@ -389,7 +423,9 @@ public class Main extends Activity {
 
    }catch(Exception e){String m=e.getMessage();
     if(e instanceof Refused)journal.edit().remove("check:"+id).remove("receipt"+id).apply();
+    invalid="project".equals(m)||"HTTP403".equals(m)||"HTTP400".equals(m);
     switch(m==null?"":m){
+     case "project":error="项目不可用，请重新选择。";break;
      case "notSent":
       String reason=e instanceof Refused?((Refused)e).reason:"";
       retryable="unavailable".equals(reason)||"connection".equals(reason);
@@ -404,9 +440,10 @@ public class Main extends Activity {
     }
    }
    l.progress=null;JSONObject response=result;
-   String msg=error;boolean retry=retryable;h.post(()->{sending=false;if(msg==null){
+   String msg=error;boolean retry=retryable,reselect=invalid;h.post(()->{sending=false;if(msg==null){
      SharedPreferences.Editor done=journal.edit().remove("check:"+id).remove("receipt"+id);
      if(composer!=c)clearExtras(id,SendRecovery.files(parts),SendRecovery.digest(outgoing),s);
+     SendRecovery.created(journal,done,id,response);
      long cleared=response.optLong("clearedRev",-1);
      if(cleared>journal.getLong("base:"+id,0))done.putLong("base:"+id,cleared);
      if(journal.getString("draft"+id,"").equals(s))done.remove("draft"+id).putBoolean("dirty:"+id,cleared<0);
@@ -418,6 +455,9 @@ public class Main extends Activity {
     }
     if(msg!=null&&journal.contains("check:"+id)){delivery.scan();QuickRecovery.resume(journal);}
     if(composer!=null)composer.state();if(version!=rev)return;if(msg!=null){
+     if(create&&reselect&&!journal.contains("check:"+id)){
+      status.setText("请重新选择");toast("会话归属不可用，输入已保留");if(resumed)Composer.pick(this);return;
+     }
      status.setTextColor(AMBER);
      if(journal.contains("check:"+id)){
       status.setText("正在发送…");
@@ -441,7 +481,7 @@ public class Main extends Activity {
        if(create){
         String key=response.optString("id");ws.put("model"+key,response.optString("model",model));ws.put("effort"+key,response.optString("effort",effort));ws.put("fast"+key,fast?"1":"");ws.put("fast"+id,"");ws.put("model"+id,"");ws.put("effort"+id,"");
         prefs.edit().putString("draft"+key,editor.getText().toString()).apply();
-        try{chat(new JSONObject().put("id",key).put("projectKey",id.substring(4)).put("title",s.isEmpty()?"附件":s));timeline.receipts.add(outgoing,parts.size(),-1).delivered=true;timeline.renderReceipts();}catch(Exception ex){home();}
+        try{chat(new JSONObject().put("id",key).put("projectKey",id.equals("new:")?"none":id.substring(4)).put("title",s.isEmpty()?"附件":s));timeline.receipts.add(outgoing,parts.size(),-1).delivered=true;timeline.renderReceipts();}catch(Exception ex){home();}
         return;
        }
        etag="";bottom();}refresh();});
@@ -528,6 +568,10 @@ public class Main extends Activity {
       if(!signature.equals(etag)){signature=etag;sideTag="";projectRows=data.optJSONArray("sidebar");list=data.optJSONArray("threads");renderList();}
      }else{
       if(!data.optBoolean("same")){
+       if(before==0&&data.has("projectKey")&&(!conversationProject.equals(data.optString("projectKey"))||!projectName.equals(data.optString("project")))){
+        conversationProject=data.optString("projectKey");projectName=data.optString("project");
+        showProject();tablet.remember();
+       }
        turn=data.optString("turn");phase=data.optString("status");activity=state(data);approvals.update(data);questions.update(data);liveKnown=data.optBoolean("live");
        if(before==0){etag=data.optString("etag");messageTag=data.optString("messageTag");expectedRev=data.optLong("handoff");}
       }
@@ -538,7 +582,7 @@ public class Main extends Activity {
       if(!sending){
        boolean idle=liveKnown&&"idle".equals(activity)&&!turn.isEmpty();
        status.setOnClickListener(null);status.setClickable(false);
-       status.setText(idle&&!projectName.isEmpty()?projectName:hint+(projectName.isEmpty()?"":"  ·  "+projectName));
+       status.setText(hint);
        status.setTextColor(idle?GREY:color(activity));ui.lead(status,"dot",idle?GREEN:color(activity),9,5);handoff.status(data);
       }
       composer.refresh(liveKnown&&"idle".equals(activity)&&"completed".equals(phase));if(!metadata&&!data.optBoolean("same"))timeline.receive(data,before,stamps);timeline.connect();studio.update(data);ws.refreshInfo();mobile.update(studio.last);if(!mobile.readonly&&studio.last!=null&&!studio.last.optBoolean("inherited"))ws.read();ws.locate();

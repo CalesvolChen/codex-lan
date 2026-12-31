@@ -188,7 +188,7 @@ final class SideList extends TabSwipe {
        if(a.thread.equals("new:"+a.key(row))&&!row.optBoolean("viewOnly"))writable=true;
       }
       a.mobile.readonly=!writable;a.composer.state();
-      a.status.setText(writable?a.projectName:ProjectAccess.canCreate(a)?"请选择可协作的项目":"暂无可协作项目");
+      a.showProject();a.status.setText(writable?"":ProjectAccess.canCreate(a)?"请选择可协作的项目":"暂无可协作项目");
       Welcome.refreshAccess(a);
      }
      a.hasSnapshot=true;a.lastList=android.os.SystemClock.elapsedRealtime();

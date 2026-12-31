@@ -200,7 +200,7 @@ final class Mobile {
   if(newChat!=null)newChat.setVisibility(viewOnly?View.GONE:View.VISIBLE);
   if(viewOnly){
    String state="running".equals(a.activity)?"执行中 · 仅查看":"仅查看";
-   a.status.setText(state+(a.projectName.isEmpty()?"":" · "+a.projectName));
+   a.status.setText(state);
   }
   a.composer.state();
   if(continuity!=null)continuity.update();

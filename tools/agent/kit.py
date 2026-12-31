@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 OUT = ROOT / "work" / "agent-kit"
-JAVA = "AnswerState EnterGate FileFilter HandoffText Handover KeyboardSwipe PanelText PopupBounds ReceiptPolicy RoutePolicy SkillQuery TextHead".split()
+JAVA = "AnswerState EnterGate FileFilter HandoffText Handover KeyboardSwipe PanelText PopupBounds ProjectGuard ReceiptPolicy RoutePolicy SkillQuery TextHead".split()
 # Explicit fast paths for small leaves. Unknown changes run the full portable suite.
 LEAVES = {
     "desktop/continuity.mjs": ("continuity", "HandoffText"),
