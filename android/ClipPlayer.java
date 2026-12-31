@@ -15,7 +15,7 @@ final class ClipPlayer extends Dialog {
  final File file;
  final VideoView video;
  android.media.MediaPlayer player;
- final FrameLayout root,overlay;
+ final FrameLayout root,stage,overlay;
  final LinearLayout bar,deck;
  final ImageView toggle,full;
  final TextView elapsed,total,preview;
@@ -38,24 +38,26 @@ final class ClipPlayer extends Dialog {
   this.media=media;this.file=file;a=media.a;
   if(!a.ws.get("lock").isEmpty())getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   root=new FrameLayout(a);root.setBackgroundColor(dark?0xff191a1e:0xfff8f9fb);
-  video=new VideoView(a);root.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+  stage=new FrameLayout(a);root.addView(stage,-1,-1);
+  video=new VideoView(a);stage.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
   overlay=new FrameLayout(a);root.addView(overlay,-1,-1);
   preview=clock(Color.WHITE);preview.setTextSize(17);a.pad(preview,18,11);
   preview.setBackground(a.bg(0xd91c1c20,24));preview.setVisibility(View.GONE);
   overlay.addView(preview,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
-  overlay.setContentDescription("播放或暂停，左右滑动调整进度");
-  Ui.click(overlay,v->toggle());
+  overlay.setContentDescription("单击显示或隐藏控件，双击播放或暂停，左右滑动调整进度");
+  Ui.click(overlay,v->showControls(!shown));
   overlay.setOnTouchListener(new Scrub());
   overlay.setOnApplyWindowInsetsListener((v,i)->{
    v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
   });
   bar=a.box(false);a.pad(bar,4,0);bar.setBackground(a.bg(dark?0xf02a2b30:0xf7ffffff,26));
   bar.setElevation(a.dp(3));overlay.addView(bar,place(Gravity.TOP,52));
+  bar.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->fitVideo());
   a.add(bar,a.ui.action("back","返回",21,INK,this::dismiss),44,46);
   TextView title=a.txt(name,15,INK,true);a.one(title);title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);a.fill(bar,title);
   if(album!=null){
    title.setText((album.indexOf(source)+1)+" / "+album.size());
-   overlay.setContentDescription("播放或暂停，左右滑动切换媒体，拖动进度条快进快退");
+   overlay.setContentDescription("单击显示或隐藏控件，双击播放或暂停，左右滑动切换媒体，拖动进度条快进快退");
    a.add(bar,a.ui.action("chat","定位原消息",20,INK,()->Album.locate(a,source)),44,46);
   }
   if(file.length()<=16777216)a.add(bar,a.ui.action("share","分享",19,INK,()->{
@@ -66,7 +68,8 @@ final class ClipPlayer extends Dialog {
   }),44,46);
   a.add(bar,a.ui.action("save","保存",21,INK,()->{pause();media.pendingFile=file;media.save(name,null);}),44,46);
 
-  deck=a.box(false);deck.setPadding(a.dp(9),0,a.dp(4),0);
+  bar.setClickable(true);
+  deck=a.box(false);deck.setClickable(true);deck.setPadding(a.dp(9),0,a.dp(4),0);
   deck.setBackground(a.bg(0xeb24252a,31));deck.setElevation(a.dp(5));overlay.addView(deck,place(Gravity.BOTTOM,60));
   toggle=a.ui.action("play","播放",20,0xff1a1b1f,this::toggle);toggle.setBackground(a.ui.touch(Color.WHITE,24));
   a.add(deck,toggle,42,42);a.space(deck,11);
@@ -127,15 +130,29 @@ final class ClipPlayer extends Dialog {
  }
  final class Scrub implements View.OnTouchListener {
   final int slop=ViewConfiguration.get(a).getScaledTouchSlop();
+  final GestureDetector taps=new GestureDetector(a,new GestureDetector.SimpleOnGestureListener(){
+   public boolean onDown(MotionEvent e){
+    // Keep auto-hide from reversing a pending single tap during double-tap detection.
+    if(shown&&playing)showControls(true);
+    return true;
+   }
+   public boolean onSingleTapConfirmed(MotionEvent e){
+    return isShowing()&&a.resumed&&!dragging&&overlay.performClick();
+   }
+   public boolean onDoubleTapEvent(MotionEvent e){
+    if(e.getActionMasked()==MotionEvent.ACTION_UP&&!ignore&&!horizontal
+       &&Math.hypot(e.getX()-x,e.getY()-y)<slop&&isShowing()&&a.resumed)toggle();
+    return true;
+   }
+  });
   float x,y;
   int origin,target;
   boolean horizontal,ignore,resume;
   public boolean onTouch(View view,MotionEvent event){
    int action=event.getActionMasked();
-   if(action==MotionEvent.ACTION_DOWN){
-    x=event.getX();y=event.getY();horizontal=false;ignore=!ready||dragging;
-    return true;
-   }
+   if(action==MotionEvent.ACTION_DOWN){x=event.getX();y=event.getY();horizontal=false;ignore=!ready||dragging;}
+   taps.onTouchEvent(event);
+   if(action==MotionEvent.ACTION_DOWN)return true;
    if(album!=null){
     if(event.getPointerCount()>1)ignore=true;
     if(action==MotionEvent.ACTION_UP&&!ignore){
@@ -146,7 +163,7 @@ final class ClipPlayer extends Dialog {
        org.json.JSONObject item=album.get(next);
        dismiss();media.fetch("/media",item,item.optString("name"),true,album);
       }
-     }else if(Math.hypot(dx,dy)<slop)view.performClick();
+     }
     }
     return true;
    }
@@ -172,7 +189,7 @@ final class ClipPlayer extends Dialog {
      horizontal=dragging=false;preview.setVisibility(View.GONE);
      if(commit)jump(target);else position(origin);
      if(resume&&ready&&a.resumed&&isShowing())start();
-    }else if(commit)view.performClick();
+    }
    }
    return true;
   }
@@ -193,6 +210,11 @@ final class ClipPlayer extends Dialog {
   toggle.setImageDrawable(a.ui.icon(finished?"refresh":run?"pause":"play",0xff1a1b1f,20));
   showControls(true);
  }
+ // Keep the frame still during normal auto-hide. Only immersive playback uses the entire window.
+ void fitVideo(){
+  int top=immersive&&bar.getVisibility()==View.INVISIBLE?0:bar.getBottom()+a.dp(8);
+  stage.setPadding(0,top,0,0);
+ }
  void showControls(boolean visible){
   a.h.removeCallbacks(fade);a.h.removeCallbacks(tick);
   if(shown!=visible){
@@ -200,9 +222,10 @@ final class ClipPlayer extends Dialog {
    for(View v:new View[]{bar,deck}){
     v.animate().cancel();v.setVisibility(View.VISIBLE);
     v.animate().alpha(visible?1:0).translationY(visible?0:(v==deck?1:-1)*a.dp(9)).setDuration(180)
-     .withEndAction(()->{if(!shown)v.setVisibility(View.INVISIBLE);});
+     .withEndAction(()->{if(!shown){v.setVisibility(View.INVISIBLE);if(v==bar)fitVideo();}});
    }
   }
+  fitVideo();
   if(visible&&playing&&!dragging){
    a.h.post(tick);
    if(!a.getSystemService(android.view.accessibility.AccessibilityManager.class).isTouchExplorationEnabled())a.h.postDelayed(fade,3000);
