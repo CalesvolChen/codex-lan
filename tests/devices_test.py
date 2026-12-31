@@ -84,14 +84,18 @@ class Bindings(unittest.TestCase):
     def deploy(self, n, *options):
         self.cli("deploy", "--dist", str(self.root), "--transport", str(n), "--sha256", self.sha, *options)
 
-    def test_discovery_redacts_serial_and_requires_choice(self):
+    def test_unconfigured_status_is_passive_and_discovery_redacts_serial(self):
+        with patch.object(d, "scan", side_effect=AssertionError("Unexpected device scan")):
+            status = json.loads(self.cli("devices", "--offline"))
+        self.assertFalse(status["configured"])
+        self.assertNotIn("online", status)
+        self.assertNotIn("choices", status)
         out = self.cli("devices")
         self.assertNotIn("test-one", out)
         self.assertNotIn("private", out)
         report = json.loads(out)
         self.assertEqual(len(report["online"]), 4)
-        self.assertIn("primary", report["choices"]["devices"][self.pick[11]])
-        self.assertNotIn("primary", report["choices"]["devices"][self.pick[44]])
+        self.assertNotIn("choices", report)
         self.assertFalse(d.home().exists())
         with self.assertRaises(SystemExit):
             self.cli("init")

@@ -171,11 +171,6 @@ def describe(args):
             result["online"] = [dict(summary(d), transport=n) for n, d in scan(adb).items()]
         except SystemExit as exc:
             result["discoveryError"] = str(exc)
-    if not result["configured"] and not args.offline:
-        result["choices"] = {"mode": ["contributor", "offline", "restore maintainer"],
-                             "devices": {item["pick"]: ["ignore", "test"] + ([] if item["emulator"] else ["primary"])
-                                         for item in result.get("online", [])},
-                             "order": "select required tests in order; one optional protected primary"}
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

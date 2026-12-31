@@ -508,16 +508,16 @@ pwsh -File ./build-tray.ps1
 
 ## 开发与发布
 
-首次开发时对 Agent 说 **「初始化这台电脑的 Codex LAN 开发环境」**。Agent 先检查工具、SDK、已有签名、Git 目标和 ADB 已授权设备，再按检测结果给出选项。选择协作者开发、只编译和自动测试，或恢复已有维护者环境。每台设备可以忽略、列入必测清单或指定为受保护的主力机。多台测试设备按选择顺序验收。可以只用模拟器，也可以先不绑定。无需手写配置或提供设备序列号。普通安装和日常使用不触发该流程。
+未配置设备也可以直接编译和运行自动测试。首次开发不会自动扫描设备或弹出配置问题。需要真机测试时，手动绑定本机设备。
 
-配置保存在当前 Windows 用户的 `%LOCALAPPDATA%\CodexLAN\development\`。同一台 PC 上的项目克隆、工作树和隔离快照共用 `profile.json`、可选的 `AGENTS.local.md` 及 `acceptance\`。更换电脑后重新检测。SDK 先使用显式参数、环境变量，再查本机配置、仓库本地提示和 Android Studio 默认目录。实际配置、验收记录和签名均留在本机。[示例](tools/agent/profile.example.json) 仅用于了解结构。
+配置保存在当前 Windows 用户的 `%LOCALAPPDATA%\CodexLAN\development\`。同一台 PC 上的项目克隆、工作树和隔离快照共用 `profile.json`、可选的 `AGENTS.local.md` 及 `acceptance\`。SDK 先使用显式参数、环境变量，再查本机配置、仓库本地提示和 Android Studio 默认目录。实际配置、验收记录和签名均留在本机。[示例](tools/agent/profile.example.json) 仅用于了解结构。
 
-以下命令使用 `python tools/agent/kit.py` 前缀。Agent 也可以按[初始化说明](AGENTS.md#首次开发初始化)代为操作。
+以下命令使用 `python tools/agent/kit.py` 前缀。
 
 | 操作 | 命令 |
 |---|---|
 | 检测或查看配置 | `devices` 显示短选择码和当前 transport。加 `--offline` 跳过 ADB。每台设备仅保留一条连接 |
-| 绑定设备 | `init --test PICK1 --test PICK2 --primary PICK3`，按需要省略参数或增加测试机。只编译用 `init --none`。变更需列出完整选择并加 `--replace REVISION` |
+| 绑定设备 | `init --test PICK1 --test PICK2 --primary PICK3`，使用 devices 返回的短码。测试机按参数顺序验收，主力机可选。变更需列出完整选择并加 `--replace REVISION` |
 | 查看候选 | `acceptance` 核对构建版本、包名和哈希，显示各项结果。下列 HASH 使用完整 SHA-256，N 使用当前 transport |
 | 测试与登记 | `deploy --transport N --sha256 HASH` 保留数据安装。实际交互验收通过后用 `acceptance --transport N --sha256 HASH --passed`，失败改用 `--failed` 撤销该项和后续结果 |
 | 更新主力机 | `deploy --primary --transport N --sha256 HASH`。只有同一配置下全部必测设备依次通过同一个包才允许 |

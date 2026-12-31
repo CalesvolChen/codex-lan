@@ -68,13 +68,9 @@ if ($LASTEXITCODE) { throw 'APK install failed' }
 
 ## 本地开发
 
-以下命令使用 `python tools/agent/kit.py` 前缀。在目标 Windows 用户环境执行。每次开发或真机更新前运行 `devices --offline`，读取 `%LOCALAPPDATA%\CodexLAN\development\AGENTS.local.md`（如有）及仓库根未跟踪的旧版 `AGENTS.local.md`（如有）。同一用户的克隆、工作树、快照共用该 PC 的 profile.json。沙箱缺失配置、签名或 ADB 时先在实际用户下复查，勿重置、猜测设备或放宽限制。纯阅读、普通用户安装不引导开发初始化。
+以下命令使用 `python tools/agent/kit.py` 前缀。在目标 Windows 用户环境执行。每次开发或真机更新前运行 `devices --offline`，读取 `%LOCALAPPDATA%\CodexLAN\development\AGENTS.local.md`（如有）及仓库根未跟踪的旧版 `AGENTS.local.md`（如有）。同一用户的克隆、工作树、快照共用该 PC 的 profile.json。沙箱缺失配置、签名或 ADB 时先在实际用户下复查，勿重置、猜测设备或放宽限制。
 
-### 首次开发初始化
-
-1. 用户要求初始化开发环境或首次开发未配置时，Agent 先运行 `devices`。自动核对本机工具、SDK、已有签名、Git 目标和已授权设备。不要要求用户编写环境描述、粘贴序列号、路径或 JSON。SDK 未命中先检查常规安装目录，必要时用 `--sdk` 指定选择的 SDK。探测失败先修复或选离线开发。已有配置在用户要求变更前直接复用。
-2. 用交互选择题展示检测结果。优先使用宿主选择控件，缺失时给编号选项。询问用途（默认协作者开发、只编译和自动测试、恢复已有维护者环境），对每个候选按商品名和必要的短标识让用户选「不使用 / 测试机或模拟器 / 受保护主力机」。主力机至多一台且不允许模拟器。多个测试设备让用户选择顺序。无设备可选「暂不绑定 / 连接后重扫」。只问未确定的选择，不按在线次序分配，不索取密钥。
-3. 汇总选择后由 Agent 运行 `init --test PICK1 --test PICK2 --primary PICK3`，按实际选项省略或重复参数。PICK 是本次 devices 的 pick，不是 transport。无设备用 `init --none`。仅明确恢复可信官方维护者时加 `--maintainer`，要求官方 main 推送预检、原签名与已知可信 APK 匹配。不要为新协作者创建官方身份。替换配置需用户明确要求，保留原本要继续使用的选项，带上 `--replace 当前revision`。重读 `devices --offline` 核对。只存本机，不提交个人信息。旧规则迁移前保留原限制。
+未配置时直接进行可用的编译和自动测试，不主动扫描设备、询问环境或创建配置。只有用户明确要求时才按 [README](README.md#开发与发布) 绑定设备或替换配置。仅在明确恢复已有维护者环境时使用 `--maintainer`，核对原签名与已知可信 APK。配置只存本机。
 
 ### 真机验收
 
