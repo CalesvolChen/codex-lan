@@ -137,9 +137,11 @@ final class Composer {
   if(a.send==null||a.composer!=this)return;
   boolean answering=answering();
   boolean reviewing=a.approvals!=null&&a.approvals.banner.getVisibility()==View.VISIBLE;
-  surface.setVisibility(reviewing||answering&&(!a.questions.customAllowed()||a.questions.listening!=null)?View.GONE:View.VISIBLE);
+  boolean blocked=a.mobile.viewOnly||a.restricted&&a.thread.startsWith("new:")&&(!ProjectAccess.canCreate(a)||a.mobile.readonly);
+  if(blocked&&a.editor.hasFocus()){a.hide();a.editor.clearFocus();}
+  surface.setVisibility(blocked||reviewing||answering&&(!a.questions.customAllowed()||a.questions.listening!=null)?View.GONE:View.VISIBLE);
   if(directory!=null)directory.setVisibility(answering?View.GONE:View.VISIBLE);
-  plus.setVisibility(answering?View.GONE:View.VISIBLE);
+  plus.setVisibility(answering||a.restricted?View.GONE:View.VISIBLE);
   row.setVisibility(answering?View.GONE:View.VISIBLE);
   if(voice!=null)voice.refreshMode();
   boolean running="running".equals(a.activity);
@@ -246,6 +248,7 @@ final class Composer {
   a.editor.requestLayout();
  }
  void choose(){
+  if(a.restricted||a.mobile.viewOnly){a.toast("协作设备仅支持文字消息");return;}
   if(a.sending)return;
   if(files.size()>=10){a.toast("最多选择 10 项");return;}
   AttachMenu.show(a,plus,index->{int i=new int[]{2,0,1}[index];if(i==2){a.media.camera();return;}
@@ -309,6 +312,7 @@ final class Composer {
   return arr;
  }
  static void fromConversation(Main a){
+  if(a.mobile.viewOnly){pick(a);return;}
   // Prefer the latest assignment, with a fallback for newly created or restored threads.
   JSONObject row=a.ws.row(a.thread);
   String key=row.optString("projectKey",a.conversationProject);
@@ -348,7 +352,6 @@ final class Composer {
   if(key.equals(a.thread))return;
   String saved=a.ws.get("draft"+key);
   if(!saved.isEmpty()&&a.editor.length()>0&&!saved.contentEquals(a.editor.getText())){a.toast("目标已有草稿，请先清空当前输入再切换");return;}
-  if(a.editor.length()>0)a.ws.put("draft"+a.thread,"");
   if(a.restricted){
    boolean allowed=false;
    for(int j=0;a.projectRows!=null&&j<a.projectRows.length();j++){
@@ -358,6 +361,7 @@ final class Composer {
    if(!allowed){a.toast("请先选择可协作项目");return;}
    a.mobile.readonly=false;a.composer.state();
   }
+  if(a.editor.length()>0)a.ws.put("draft"+a.thread,"");
   a.composer.id=a.thread=key;a.composer.picker.changed();a.projectName=name;a.status.setText(name);
   if(!saved.isEmpty()){a.editor.setText(saved);a.editor.setSelection(saved.length());}
   a.studio.updateModel(a.ws.row(key));a.save();a.body.removeAllViews();new Welcome(a).chat();

@@ -46,12 +46,21 @@ final class Welcome {
   a.gap(b,18);a.status=ui.center("配对码仅限使用一次，5 分钟内有效",13,GREY);a.add(b,a.status,-1,-2);
   ui.intro(b,0,8);
  }
+ static void refreshAccess(Main a){
+  if(a.body==null||!a.thread.startsWith("new:"))return;
+  TextView title=a.body.findViewWithTag("welcomeTitle");
+  View project=a.body.findViewWithTag("welcomeProject");
+  boolean can=ProjectAccess.canCreate(a);
+  if(title!=null)title.setText(can?"今天想做点什么？":a.projectRows!=null&&a.projectRows.length()>0?"仅查看 · 请从左侧选择会话":"暂无授权项目，请联系管理员");
+  if(project!=null)project.setVisibility(can?View.VISIBLE:View.GONE);
+ }
  void chat(){
   LinearLayout b=center(320);
   ImageView logo=new ImageView(a);logo.setImageResource(a.getApplicationInfo().icon);logo.setBackground(a.bg(INK,18));logo.setClipToOutline(true);
   a.add(b,logo,56,56);a.gap(b,20);TextView title=ui.heading("今天想做点什么？",25);title.setGravity(Gravity.CENTER);b.addView(title);a.gap(b,10);
   TextView project=a.button(a.thread.equals("new:")?"选择项目":a.projectName,LIGHT,INK,()->Composer.pick(a));
   project.setMaxLines(2);project.setEllipsize(TextUtils.TruncateAt.END);ui.trail(project,"down",GREY,15);a.pad(project,16,10);a.add(b,project,-2,44);a.gap(b,28);
+  title.setTag("welcomeTitle");project.setTag("welcomeProject");refreshAccess(a);
   if(a.thread.equals("new:"))return;
   suggestion(b,"folder","了解项目结构","请梳理这个项目的目录结构、核心模块和启动方式。",a.BLUE);
   suggestion(b,"code","审查最近的改动","请审查当前工作区的改动，按严重程度列出问题和测试建议。",dark?0xffba96fb:0xff8754d6);

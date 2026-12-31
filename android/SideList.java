@@ -11,6 +11,7 @@ final class SideList extends TabSwipe {
  final LinearLayout rows;
  final EditText search;
  final TextView fold,heading;
+ final View newChat;
  final List<String> sections=Arrays.asList("","recent","tasks");
  String view="";
  boolean syncing;
@@ -84,7 +85,7 @@ final class SideList extends TabSwipe {
   }
   fold=a.button("",0,a.GREY,this::toggleAll);fold.setTextSize(13);a.pad(fold,9,0);
   fold.setVisibility(GONE);a.add(bar,fold,-2,44);a.space(bar,4);
-  a.add(bar,a.ui.action("compose","新对话",22,a.INK,()->{close();Composer.projects(a);}),44,44);
+  a.add(bar,newChat=a.ui.action("compose","新对话",22,a.INK,()->{close();Composer.projects(a);}),44,44);
   a.add(this,bar,-1,50);a.gap(this,6);
   boolean split=a.tablet.split();
   viewKey=split?"tablet.sideView":"phone.sideView";
@@ -188,7 +189,8 @@ final class SideList extends TabSwipe {
        if(a.thread.equals("new:"+a.key(row))&&!row.optBoolean("viewOnly"))writable=true;
       }
       a.mobile.readonly=!writable;a.composer.state();
-      a.status.setText(writable?a.projectName:"请选择可协作的项目");
+      a.status.setText(writable?a.projectName:ProjectAccess.canCreate(a)?"请选择可协作的项目":"暂无可协作项目");
+      Welcome.refreshAccess(a);
      }
      a.hasSnapshot=true;a.lastList=android.os.SystemClock.elapsedRealtime();
      if(isAttachedToWindow())update();
@@ -200,6 +202,7 @@ final class SideList extends TabSwipe {
  }
  void close(){if(a.ws.drawer!=null&&a.ws.drawer.isShowing())a.ws.drawer.dismiss();}
  void update(){
+  newChat.setVisibility(ProjectAccess.canCreate(a)?VISIBLE:GONE);
   String next=System.identityHashCode(a.list)+":"+a.thread+a.hasSnapshot;
   if(next.equals(sig))return;sig=next;rows.removeAllViews();
   if(a.restricted&&a.hasSnapshot&&a.list.length()==0&&(a.projectRows==null||a.projectRows.length()==0)&&!archived()){

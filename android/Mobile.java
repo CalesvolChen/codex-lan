@@ -16,14 +16,15 @@ final class Mobile {
  TextView stepStatus;
  String shownCard="";
  View divider;LinearLayout panel;TextView summary,rail,railHeader;
- boolean expanded,readonly;
+ View newChat;
+ boolean expanded,readonly,viewOnly;
  String stamp="";
  long changed;
  Continuity continuity;
  void detach(){
-  continuity=null;
+  newChat=null;continuity=null;
   remember();
-  removeRail();summary=null;expanded=readonly=false;stamp="";shownCard="";activityBox=details=null;stepStatus=null;
+  removeRail();summary=null;expanded=readonly=viewOnly=false;stamp="";shownCard="";activityBox=details=null;stepStatus=null;
  }
  void removeRail(){
   if(divider!=null){a.frame.removeView(divider);divider=null;}
@@ -210,7 +211,13 @@ final class Mobile {
    JSONObject row=w.row(a.thread);
    if(row.optBoolean("archived")!=archived)row.put("archived",archived).put("folder",archived?"archive":"");
   }catch(JSONException ignored){}
-  readonly=r.optBoolean("readonly");a.composer.state();
+  viewOnly=r.optBoolean("viewOnly");readonly=r.optBoolean("readonly");
+  if(newChat!=null)newChat.setVisibility(viewOnly?View.GONE:View.VISIBLE);
+  if(viewOnly){
+   String state="running".equals(a.activity)?"执行中 · 仅查看":"仅查看";
+   a.status.setText(state+(a.projectName.isEmpty()?"":" · "+a.projectName));
+  }
+  a.composer.state();
   if(continuity!=null)continuity.update();
   JSONObject card=r.optJSONObject("card");if(card==null){activityBox.setVisibility(View.GONE);return;}
   if(!stamp.equals(card.toString())){changed=System.currentTimeMillis();stamp=card.toString();}
@@ -218,7 +225,7 @@ final class Mobile {
   boolean run="running".equals(a.activity);
   if(!run&&("completed".equals(r.optString("status"))||r.optBoolean("replyReady")))fail=0;
   String badge=(files>0?files+" 个文件  +"+card.optInt("plus")+"  −"+card.optInt("minus")+"   ":"")+(fail>0?fail+" 步异常   ":"")+(card.optInt("agents")>0?card.optInt("agents")+" 次协作":"");
-  String header=archived?"已归档 · 取消归档后可继续对话":r.optBoolean("viewOnly")?"仅查看 · 请联系管理员调整项目权限":readonly?"只读 · 请检查桌面版本":r.optBoolean("inherited")?"分支 · 已继承源会话上下文":run?timedHeader(card):badge.isEmpty()?"本轮动态  ·  "+count+" 步":badge.trim();
+  String header=archived?"已归档 · 取消归档后可继续对话":r.optBoolean("viewOnly")?"仅查看 · 问题目录":readonly?"只读 · 请检查桌面版本":r.optBoolean("inherited")?"分支 · 已继承源会话上下文":run?timedHeader(card):badge.isEmpty()?"本轮动态  ·  "+count+" 步":badge.trim();
 
   if(rail!=null){
    railHeader.setText(header);railHeader.setTextColor(run?a.GREEN:a.GREY);a.ui.lead(railHeader,run?"running":"tasks",run?a.GREEN:a.GREY,18,8);
@@ -230,7 +237,7 @@ final class Mobile {
    if(!card.optString("plan").isEmpty())b.append("\n\n").append(card.optString("plan"));
    rail.setText(b.toString().trim());
   }
-  summary.setOnClickListener(v->{if(archived)w.mark(a.thread,"folder","");else if(readonly)w.info();
+  summary.setOnClickListener(v->{if(viewOnly&&a.timeline!=null)a.timeline.directory.show();else if(archived)w.mark(a.thread,"folder","");else if(readonly)w.info();
    else{expanded=!expanded;update(r);}});
   a.ui.show(activityBox,readonly||r.optBoolean("inherited")||rail==null&&(fail>0||run));
   boolean special=readonly;

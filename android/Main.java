@@ -125,7 +125,7 @@ public class Main extends Activity {
    b.setTooltipText(draft?"选择项目":"查看会话信息");
    b.setOnClickListener(v->ui.from(v,()->{if(sending&&!transit.active.isEmpty())transit.show();else if(draft)Composer.pick(this);else ws.conversationInfo();}));
    if(mobile.wide()&&!tablet.split())add(bar,ui.action("columns","调整分栏",23,INK,mobile::layout),46,48);
-   if(sidebar==null&&!thread.startsWith("new:"))add(bar,ui.action("compose","新对话",22,INK,()->Composer.fromConversation(this)),44,48);
+   if(sidebar==null&&!thread.startsWith("new:"))add(bar,mobile.newChat=ui.action("compose","新对话",22,INK,()->Composer.fromConversation(this)),44,48);
   }else{
    b.setBackground(null);
    add(bar,new QuotaBadge(this,true),-2,48);space(bar,3);

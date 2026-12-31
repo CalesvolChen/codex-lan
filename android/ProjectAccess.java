@@ -16,6 +16,38 @@ final class ProjectAccess extends CenterPanel {
  final int[] levels;
  int selected=-1;
  boolean saving;
+ TextView apply,clear;
+ static boolean canCreate(Main a){
+  if(!a.restricted)return true;
+  for(int j=0;a.projectRows!=null&&j<a.projectRows.length();j++){
+   JSONObject p=a.projectRows.optJSONObject(j);
+   if(p!=null&&!p.optBoolean("viewOnly",true))return true;
+  }
+  return false;
+ }
+ boolean dirty(){
+  if(selected>=0)for(int i=0;i<count();i++)if(levels[i]!=level(i))return true;
+  return false;
+ }
+ void leave(Runnable next){
+  if(saving){a.toast("正在保存权限");return;}
+  if(!dirty()){next.run();return;}
+  Panel confirm=new Panel(a,"权限尚未保存");
+  note(confirm.box,"离开会放弃这次修改。");
+  a.add(confirm.box,a.button("保存权限",INK,WHITE,()->{confirm.dismiss();save();}),-1,48);
+  a.add(confirm.box,a.button("继续编辑",0,INK,confirm::dismiss),-1,48);
+  a.add(confirm.box,a.button("放弃修改",0,a.AMBER,()->{confirm.dismiss();next.run();}),-1,48);
+  confirm.showList();
+ }
+ void refreshActions(){
+  if(apply==null)return;
+  boolean changed=dirty();
+  apply.setEnabled(changed&&!saving);apply.setAlpha(changed&&!saving?1f:.45f);
+  apply.setText(saving?"正在保存…":changed?"保存权限":"权限未变化");
+  boolean any=false;
+  for(int i=0;i<count();i++)if(levels[i]!=0)any=true;
+  clear.setVisibility(any?View.VISIBLE:View.GONE);
+ }
  static void open(Main a,String project){
   a.hide();
   a.ws.api("/access",obj(),r->{
@@ -51,41 +83,42 @@ final class ProjectAccess extends CenterPanel {
   if(index>=0)for(int j=0;j<count();j++)levels[j]=level(j);
   draw();
  }
- @Override public void onBackPressed(){if(selected>=0)select(-1);else cancel();}
+ @Override public void onBackPressed(){if(selected>=0)leave(()->select(-1));else cancel();}
+ @Override public void cancel(){leave(this::dismiss);}
  void note(LinearLayout rows,String text){
   TextView info=a.txt(text,13,GREY,false);a.pad(info,10,9);a.add(rows,info,-1,-2);
  }
  void render(int next){
-  selected=-1;
-  page=next;draw();
+  leave(()->{selected=-1;page=next;draw();});
  }
  void draw(){
-  box.removeAllViews();
+  apply=clear=null;box.removeAllViews();
   if(wide||selected<0){
    LinearLayout nav=pane("项目共享",true,false);
    category(nav,0,"按项目","folder",page==0);
    category(nav,1,"按设备","monitor",page==1);
    a.gap(nav,8);a.line(nav);
-   a.add(nav,a.button("添加协作者",0,a.BLUE,this::invite),-1,48);
+   a.add(nav,a.button("添加协作者",0,a.BLUE,()->leave(this::invite)),-1,48);
    if(!wide)a.line(nav);
    if(selected<0)catalog(wide?pane(page==0?"选择项目":"选择协作设备",false,false):nav);
   }
   if(selected<0)return;
   LinearLayout rows=pane(page==0?"项目权限":"设备权限",false,true);
   TextView name=a.ui.heading(label(page==1,selected),16);a.pad(name,10,4);rows.addView(name);
-  note(rows,"仅查看可读项目内已有和新增会话。可协作还能发消息、发起电脑任务，仅授权可信设备。");
+  note(rows,"仅查看可阅读已有和新增会话。可协作还能发文字、发起电脑任务，不能上传附件或审批。仅授权可信设备。");
   if(count()==0)note(rows,page==0?"暂无协作者，请先添加设备。":"暂无本地项目");
   for(int i=0;i<count();i++){
    int index=i;
    LinearLayout row=a.box(false);a.pad(row,10,0);row.setMinimumHeight(a.dp(54));
    TextView title=a.txt(label(page==0,i),15,INK,false);a.fill(row,title);
    TextView value=a.button(roles[levels[i]],0,levels[i]==0?GREY:a.BLUE,()->{
+    if(saving)return;
     Panel choices=new Panel(a,label(page==0,index));
     for(int k=0;k<roles.length;k++){
      int choice=k;
      a.add(choices.box,a.button(roles[k]+(levels[index]==k?"  ✓":""),0,k==levels[index]?a.BLUE:INK,()->{
       levels[index]=choice;choices.dismiss();
-      TextView v=(TextView)row.getChildAt(1);v.setText(roles[choice]);v.setTextColor(choice==0?GREY:a.BLUE);
+      TextView v=(TextView)row.getChildAt(1);v.setText(roles[choice]);v.setTextColor(choice==0?GREY:a.BLUE);refreshActions();
      }),-1,50);
     }
     choices.showList();
@@ -94,12 +127,16 @@ final class ProjectAccess extends CenterPanel {
    row.setOnClickListener(v->value.performClick());rows.addView(row);a.line(rows);
   }
   if(count()>0){
-   a.gap(rows,12);a.add(rows,a.button("保存权限",INK,WHITE,this::save),-1,46);
-   a.add(rows,a.button(page==0?"停止共享此项目":"清空项目权限",0,GREY,()->{Arrays.fill(levels,0);draw();}),-1,48);
+   clear=a.button(page==0?"全部设为无权限":"清空项目权限",0,GREY,()->{if(!saving){Arrays.fill(levels,0);draw();a.toast("保存后生效");}});
+   a.add(rows,clear,-1,48);
+   LinearLayout col=(LinearLayout)rows.getParent().getParent();
+   apply=a.button("保存权限",INK,WHITE,this::save);
+   a.gap(col,8);a.add(col,apply,-1,46);refreshActions();
   }
-  if(page==1)a.add(rows,a.button("移除此设备",0,a.AMBER,()->new Prompt(a).setTitle("移除协作者")
-   .setMessage(label(true,selected)+" 将断开连接，再次使用需要重新配对。")
-   .setNegativeButton("取消",null).setPositiveButton("移除",(d,i)->submit("remove",devices.optJSONObject(selected).optString("id"),null)).show()),-1,48);
+  if(page==1)a.add(rows,a.button("移除此设备",0,a.AMBER,()->leave(()->{ Panel remove=new Panel(a,"移除协作者"); note(remove.box,label(true,selected)+" 将断开连接，再次使用需要重新配对。");
+   a.add(remove.box,a.button("移除",0,a.AMBER,()->{remove.dismiss();submit("remove",devices.optJSONObject(selected).optString("id"),null);}),-1,48);
+   a.add(remove.box,a.button("取消",0,INK,remove::dismiss),-1,48);remove.showList();
+  })),-1,48);
  }
  void catalog(LinearLayout rows){
   if(page==1&&devices.length()==0)note(rows,"暂无协作设备。管理员身份只能在电脑托盘修改。");
@@ -121,11 +158,11 @@ final class ProjectAccess extends CenterPanel {
   submit("save","",changes);
  }
  void submit(String action,String id,JSONArray changes){
-  if(saving||!isShowing())return;saving=true;
+  if(saving||!isShowing())return;saving=true;refreshActions();
   w.api("/access",obj("action",action,"device",id,"revision",data.optString("revision"),"changes",changes),r->{
    dismiss();a.toast(changes==null?"已移除设备":"权限已保存");a.etag=a.sideTag="";a.refresh();
    if(a.sidebar!=null)a.sidebar.refreshOnOpen();
-  },()->saving=false);
+  },()->{saving=false;refreshActions();});
  }
  void invite(){
   if(saving)return;saving=true;

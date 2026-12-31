@@ -13,7 +13,7 @@ final class Library {
  final Creators creators=new Creators();
  final Ui ui;
  LinearLayout tabs,pinned;
- TextView fold;
+ TextView fold,newChat;
  int page;boolean canFold;
  HomePager pager;
  final Set<String> searchFolds=new HashSet<>();
@@ -31,7 +31,7 @@ final class Library {
   strip.pages(3,()->pager!=null&&pager.animation==null&&a.ws.folder.isEmpty()?page:-1,i->pager.settle(i),null);
   section.addView(tabs);a.fill(section,new Space(a));
   fold=a.button("",0,GREY,a::toggleAll);fold.setTextSize(13);a.add(section,fold,-2,44);
-  TextView create=a.button("新对话",INK,WHITE,()->Composer.projects(a));
+  TextView create=newChat=a.button("新对话",INK,WHITE,()->Composer.projects(a));
   ui.lead(create,"compose",WHITE,20,8);create.setTextSize(15);a.pad(create,wide?18:24,0);a.one(create);
   if(wide){
    LinearLayout line=a.box(false);a.add(line,section,304,46);a.space(line,12);
@@ -60,7 +60,7 @@ final class Library {
    viewport.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
     if(a.eSearch!=e)return;
     boolean compact=a.root.getHeight()<a.dp(465);
-    create.setVisibility(compact&&e.hasFocus()?View.GONE:View.VISIBLE);
+    create.setVisibility(!ProjectAccess.canCreate(a)||compact&&e.hasFocus()?View.GONE:View.VISIBLE);
     section.setVisibility(compact&&e.hasFocus()?View.GONE:View.VISIBLE);
    });
   }
@@ -146,6 +146,7 @@ final class Library {
  }
  void render(){
   if(tabs==null)return;
+  if(newChat!=null)newChat.setVisibility(ProjectAccess.canCreate(a)&&!(a.root.getHeight()<a.dp(465)&&a.eSearch.hasFocus())?View.VISIBLE:View.GONE);
   renderPage(pager.bodies[0],false);
   renderPage(pager.bodies[1],true);
   if(a.ws.folder.isEmpty())a.board.render(pager.bodies[2],a.query,false);
@@ -188,7 +189,7 @@ final class Library {
      (parent,g)->group(parent,g,filtered));
    updateFoldButton();
   }
-  if(!filtered&&!recent&&prefix.isEmpty())a.add(body,a.button("已归档",0,a.GREY,()->a.ws.filter("archive")),-1,46);
+  if(!filtered&&!recent&&prefix.isEmpty()&&(!a.restricted||a.list.length()>0))a.add(body,a.button("已归档",0,a.GREY,()->a.ws.filter("archive")),-1,46);
   if(flat.isEmpty()&&map.isEmpty()){
    a.gap(body,60);
    a.add(body,ui.glyph(query.isEmpty()?"chat":"search",ui.hint,32),-1,48);
@@ -246,6 +247,7 @@ final class Library {
   TextView create=a.button("新对话",LIGHT,INK,()->{
    sheet.dismiss();if(a.ws.drawer!=null)a.ws.drawer.dismiss();Composer.destination(a,id,name);
   });
+  if(project.optBoolean("viewOnly"))create.setVisibility(View.GONE);
   create.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(create,14,0);a.ui.lead(create,"plus",INK,19,9);create.setTextSize(15);a.add(sheet.box,create,-1,46);a.gap(sheet.box,10);
   LinearLayout list=a.box(true);
   List<JSONObject> rows=new ArrayList<>(items);
