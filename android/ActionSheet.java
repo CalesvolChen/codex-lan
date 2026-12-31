@@ -89,8 +89,7 @@ final class ActionSheet {
     t.setCompoundDrawablePadding(a.dp(10));
    }else if(!key.isEmpty())ui.lead(t,key,destructive?color:key.equals("folder")?a.BLUE:INK,19,10);
    if(branch)t.setCompoundDrawablesRelativeWithIntrinsicBounds(t.getCompoundDrawablesRelative()[0],null,ui.icon("right",GREY,15),null);
-   t.setOnClickListener(v->{
-    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+   Ui.click(t,v->{
     d.pick(page,v,()->pick.accept(i));
    });
    a.add(rows,t,-1,-2);

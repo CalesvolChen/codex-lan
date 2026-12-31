@@ -84,7 +84,7 @@ final class QuestionIndex {
  }
  void load(Panel p,LinearLayout rows,TextView more,JSONObject query,long selected){
   more.setEnabled(false);more.setText("正在加载…");
-  more.setOnClickListener(v->load(p,rows,more,query,selected));
+  Ui.click(more,v->load(p,rows,more,query,selected));
   a.ws.api("/find",query,r->{
    if(page!=a.timeline||!p.isShowing())return;
    JSONArray items=r.optJSONArray("matches");
@@ -102,7 +102,7 @@ final class QuestionIndex {
     labels.addView(title);a.fill(line,labels);a.space(line,10);
     a.add(line,a.ui.glyph("right",active?a.BLUE:GREY,15),18,20);
     line.setFocusable(true);line.setSelected(active);
-    line.setOnClickListener(v->{p.dismiss();jump(key);});
+    Ui.click(line,v->{p.dismiss();jump(key);});
     rows.addView(line,rows.getChildCount()-1);
    }
    JSONObject next=r.optJSONObject("next");
@@ -110,7 +110,7 @@ final class QuestionIndex {
     more.setText(rows.getChildCount()==1?"暂无提问":"已到最早的提问");return;
    }
    more.setText("更早的问题");more.setEnabled(true);
-   more.setOnClickListener(v->load(p,rows,more,obj("id",a.thread,"directory",true,
+   Ui.click(more,v->load(p,rows,more,obj("id",a.thread,"directory",true,
     "cursor",next.optString("cursor"),"before",next.optLong("before")),selected));
   },()->{more.setEnabled(true);more.setText("重新加载");});
  }

@@ -73,7 +73,7 @@ public class Main extends Activity {
   if(bold)v.setTypeface(Typeface.create("sans-serif-medium",0));return v;
  }
  TextView button(String s,int bg,int color,Runnable r){
-  TextView v=txt(s,16,color,true);v.setGravity(17);v.setBackground(ui.touch(bg,24));v.setOnClickListener(x->{x.performHapticFeedback(1);ui.from(x,r);});return v;
+  TextView v=txt(s,16,color,true);v.setGravity(17);v.setBackground(ui.touch(bg,24));Ui.click(v,x->ui.from(x,r));return v;
  }
  EditText input(String hint){
   EditText e=new EditText(this);e.setBackground(null);e.setTextColor(INK);e.setHintTextColor(ui.hint);e.setTextSize(16);e.setHint(hint);e.setPadding(0,0,0,0);return e;
@@ -130,7 +130,7 @@ public class Main extends Activity {
    boolean draft=thread.startsWith("new:");
    ui.trail(t,"down",GREY,13);
    b.setTooltipText(draft?"选择项目":"查看会话信息");
-   b.setOnClickListener(v->ui.from(v,()->{if(sending&&!transit.active.isEmpty())transit.show();else if(draft)Composer.pick(this);else ws.conversationInfo();}));
+   Ui.click(b,v->ui.from(v,()->{if(sending&&!transit.active.isEmpty())transit.show();else if(draft)Composer.pick(this);else ws.conversationInfo();}));
    if(mobile.wide()&&!tablet.split())add(bar,ui.action("columns","调整分栏",23,INK,mobile::layout),46,48);
    if(sidebar==null&&!thread.startsWith("new:"))add(bar,mobile.newChat=ui.action("compose","新对话",22,INK,()->Composer.fromConversation(this)),44,48);
   }else{
@@ -142,7 +142,7 @@ public class Main extends Activity {
  void connection(){
   boolean alert=liveKnown&&Watch.warning(this);
   status.setText(alert?"通知异常 · 点此检查":liveKnown?"已连接":"实时状态暂不可用");
-  status.setOnClickListener(alert?v->ws.notifications():null);status.setClickable(alert);
+  Ui.click(status,alert?v->ws.notifications():null);status.setClickable(alert);
   status.setTextColor(liveKnown&&!alert?GREY:AMBER);
   ui.lead(status,"dot",liveKnown&&!alert?GREY:AMBER,7,5);
  }
@@ -557,7 +557,7 @@ public class Main extends Activity {
      renderList();
     }
     if(!prefs.contains("offlineSince"))prefs.edit().putLong("offlineSince",System.currentTimeMillis()).putString("lastDisconnect",new java.text.SimpleDateFormat("MM/dd HH:mm",java.util.Locale.CHINA).format(new java.util.Date())+" · "+e.getClass().getSimpleName()).apply();
-    if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);status.setOnClickListener(null);status.setClickable(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.disconnected();if(composer!=null)composer.state();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 点此诊断");status.setOnClickListener(v->ws.connection());});}
+    if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);status.setOnClickListener(null);status.setClickable(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.disconnected();if(composer!=null)composer.state();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 点此诊断");Ui.click(status,v->ws.connection());});}
   });
  }
  int retryStep;

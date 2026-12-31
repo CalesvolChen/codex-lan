@@ -35,7 +35,7 @@ final class ReplyRow extends LinearLayout {
    disclosure.setGravity(Gravity.CENTER_VERTICAL);
    if(first>=0){
     disclosure.setFocusable(true);disclosure.setBackground(a.ui.touch(0,8));
-    disclosure.setOnClickListener(v->timeline.toggleWork(this));
+    Ui.click(disclosure,v->timeline.toggleWork(this));
    }
    a.add(this,disclosure,-2,36);
   }

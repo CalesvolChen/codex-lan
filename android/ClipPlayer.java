@@ -44,7 +44,7 @@ final class ClipPlayer extends Dialog {
   preview.setBackground(a.bg(0xd91c1c20,24));preview.setVisibility(View.GONE);
   overlay.addView(preview,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
   overlay.setContentDescription("播放或暂停，左右滑动调整进度");
-  overlay.setOnClickListener(v->toggle());
+  Ui.click(overlay,v->toggle());
   overlay.setOnTouchListener(new Scrub());
   overlay.setOnApplyWindowInsetsListener((v,i)->{
    v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;

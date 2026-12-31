@@ -122,7 +122,7 @@ final class Media {
   if(bytes!=null)worker.execute(()->{try(OutputStream s=a.getContentResolver().openOutputStream(it.getData(),"wt")){s.write(bytes);a.h.post(()->a.toast("已保存"));}catch(Exception e){a.h.post(()->a.toast("保存失败"));}});
  }
  void thumbnail(FrameLayout row,Composer.Part p){
-  ImageView v=new ImageView(a);v.setContentDescription("编辑图片");v.setOnClickListener(x->{if(!a.sending)new Picture(a,p).open();});v.setBackground(a.bg(a.LIGHT,15));v.setClipToOutline(true);
+  ImageView v=new ImageView(a);v.setContentDescription("编辑图片");Ui.click(v,x->{if(!a.sending)new Picture(a,p).open();});v.setBackground(a.ui.touch(a.LIGHT,15));v.setClipToOutline(true);
   v.setImageDrawable(a.ui.icon("image",a.GREY,24));v.setScaleType(ImageView.ScaleType.CENTER);
   row.addView(v,new FrameLayout.LayoutParams(a.dp(74),a.dp(74),Gravity.START|Gravity.BOTTOM));
   worker.execute(()->{try{
@@ -179,7 +179,7 @@ final class Media {
  void loadPhoto(ImageView thumb,JSONObject item,java.util.List<JSONObject> images,boolean compact,boolean inline,Link link,int rev,int attempt){
   if(a.version!=rev||a.link!=link||worker.isShutdown())return;
   String name=item.optString("name");
-  thumb.setOnClickListener(v->fetch("/media",item,name,true,images));
+  Ui.click(thumb,v->fetch("/media",item,name,true,images));
   worker.execute(()->{
    if(a.version!=rev||a.link!=link)return;
    try{
@@ -209,7 +209,7 @@ final class Media {
      thumb.setImageDrawable(a.ui.icon("refresh",a.GREY,24));
      CharSequence label=thumb.getContentDescription();
      thumb.setContentDescription("重新加载图片");thumb.setTooltipText("重新加载图片");
-     thumb.setOnClickListener(v->{
+     Ui.click(thumb,v->{
       thumb.setContentDescription(label);thumb.setTooltipText(null);
       thumb.setImageDrawable(a.ui.icon("image",a.GREY,24));
       loadPhoto(thumb,item,images,compact,inline,link,rev,0);
@@ -329,7 +329,7 @@ final class Media {
      return v;
     }
    });
-   list.setOnItemClickListener((p,v,i,id)->full.dismiss());full.setContentView(list);full.setOnDismissListener(x->{list.setAdapter(null);pdf.close();});
+   list.setOnItemClickListener((p,v,i,id)->{Ui.tap(v);full.dismiss();});full.setContentView(list);full.setOnDismissListener(x->{list.setAdapter(null);pdf.close();});
    full.show();list.setSelection(first);owner.setOnDismissListener(x->{full.dismiss();file.delete();});
   }catch(Exception e){a.toast("无法连续阅读");}
  }

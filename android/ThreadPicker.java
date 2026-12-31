@@ -63,7 +63,7 @@ final class ThreadPicker {
    TextView title=a.txt(o.optString("title"),15,INK,true);a.one(title);labels.addView(title);
    TextView project=a.txt(o.optString("project"),13,GREY,false);a.one(project);labels.addView(project);
    if(o.optString("id").equals(a.thread))line.addView(a.txt("当前",12,a.GREEN,true));
-   line.setBackground(a.ui.touch(0,12));line.setOnClickListener(v->open(index));a.add(rows,line,-1,60);
+   line.setBackground(a.ui.touch(0,12));Ui.click(line,v->open(index));a.add(rows,line,-1,60);
    if(matches.size()==60)break;
   }
   if(matches.isEmpty())a.add(rows,a.ui.center(source.isEmpty()?"暂无会话，请返回列表同步":"没有匹配的会话",15,GREY),-1,86);

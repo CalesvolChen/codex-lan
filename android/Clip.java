@@ -178,7 +178,7 @@ final class Clip {
    time.setGravity(Gravity.CENTER);time.setSingleLine(true);
    FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams((int)time.getPaint().measureText("000:00")+a.dp(15),a.dp(23),Gravity.BOTTOM|Gravity.END);
    lp.setMargins(0,0,a.dp(9),a.dp(9));stage.addView(time,lp);
-   stage.setContentDescription("播放视频 "+label);stage.setOnClickListener(v->open.run());
+   stage.setContentDescription("播放视频 "+label);Ui.click(stage,v->open.run());
    a.add(row,stage,-1,185);tile=stage;
    java.util.function.Consumer<Poster> present=p->{
     picture.frame=p.bitmap;picture.invalidate();

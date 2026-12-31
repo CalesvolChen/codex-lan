@@ -29,6 +29,7 @@ final class FileBrowser {
   list=new ListView(a);list.setDivider(null);list.setAdapter(adapter);a.fill(pane.body,list);
   list.setEmptyView(empty);
   list.setOnItemClickListener((v,row,i,id)->{
+   Ui.tap(row);
    JSONObject f=project.get(i);
    if(f.optBoolean("dir")){folder=name(f);if(query.isEmpty())reset();else search.setText("");}
    else previewProject(f);

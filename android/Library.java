@@ -93,7 +93,7 @@ final class Library {
    title.setGravity(Gravity.CENTER);a.add(tab,title,64,43);
    View marker=new View(a);a.add(tab,marker,26,3);
    tab.setFocusable(true);a.ui.paintUnderline(tab,title,marker,on);tab.setBackground(ui.touch(0,12));
-   tab.setOnClickListener(v->{
+   Ui.click(tab,v->{
     a.hide();
     if(pager.dragging)return;
     if(!a.ws.folder.isEmpty()){
@@ -260,7 +260,7 @@ final class Library {
    a.one(label);a.fill(line,label);a.space(line,10);
    String status=a.state(item);
    if(!status.equals("idle"))line.addView(a.badge(status));else line.addView(a.txt(a.time(item),12,GREY,false));
-   line.setOnClickListener(v->{sheet.dismiss();a.ws.open(item);});a.add(list,line,-1,52);
+   Ui.click(line,v->{sheet.dismiss();a.ws.open(item);});a.add(list,line,-1,52);
   }
   if(list.getChildCount()==0)a.add(list,a.ui.center("还没有对话",14,GREY),-1,70);
   ScrollView sc=new ScrollView(a);sc.addView(list);a.add(sheet.box,sc,-1,-2);
@@ -298,7 +298,7 @@ final class Library {
     for(List<JSONObject> g:groups)project.accept(box,g);
    });
    content.sectionChanged=open->a.prefs.edit().putBoolean(pref,!open).apply();
-   bar.setOnClickListener(v->{
+   Ui.click(bar,v->{
     content.toggle(!content.open);changed.run();
    });
    a.add(rows,bar,-1,44);a.add(rows,content,-1,-2);
@@ -327,7 +327,7 @@ final class Library {
    TextView empty=a.txt("暂无对话",13,GREY,false);empty.setGravity(Gravity.CENTER_VERTICAL);
    a.pad(empty,compact?34:42,0);a.add(box,empty,-1,36);
   });
-  toggle.setOnClickListener(v->{
+  Ui.click(toggle,v->{
    boolean expand=folds.remove(id);
    if(!expand)folds.add(id);
    if(folds==a.folded)a.saveFold();
@@ -372,7 +372,7 @@ final class Library {
    a.add(box,older,-1,-2);a.add(box,more,-2,42);
    boolean full=a.expanded.contains(id);
    text.setText(full?"收起较早会话":label);older.showRows(full,false);
-   more.setOnClickListener(v->{
+   Ui.click(more,v->{
     boolean expand=!a.expanded.remove(id);
     if(expand)a.expanded.add(id);
     text.setText(expand?"收起较早会话":label);
@@ -398,7 +398,7 @@ final class Library {
   row.setMinimumHeight(a.dp(withProject?66:46));
   a.tablet.row(row,o);
   if(!a.restricted)row.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
-  row.setOnClickListener(v->{a.returnY=a.scroll.getScrollY();a.projectName=o.optString("project");a.chat(o);});a.add(box,row,-1,-2);
+  Ui.click(row,v->{a.returnY=a.scroll.getScrollY();a.projectName=o.optString("project");a.chat(o);});a.add(box,row,-1,-2);
  }
  static void markers(Main a,LinearLayout row,JSONObject o,boolean unread){
   if(unread&&o.optBoolean("unread")){a.add(row,a.ui.glyph("dot",a.BLUE,9),10,20);a.space(row,5);}

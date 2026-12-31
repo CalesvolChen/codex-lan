@@ -57,7 +57,7 @@ final class VoicePanel {
   if(question==null){panel.showBody(b,true);return;}
   // Occupy the composer slot. The live question remains in its own scroll view.
   panel.close.setVisibility(View.VISIBLE);
-  panel.close.setOnClickListener(v->session.cancel());
+  Ui.click(panel.close,v->session.cancel());
   panel.box.addView(b);
   dock=new ScrollView(a);
   panel.box.setBackground(null);

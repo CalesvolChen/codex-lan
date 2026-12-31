@@ -115,7 +115,7 @@ final class ContentPane {
     a.gap(row,4);a.add(row,detail,-1,-2);
    }
    group.setBackground(a.ui.touch(0,12));
-   group.setOnClickListener(v->{if(live())a.ui.from(v,()->pick.accept(i));});
+   Ui.click(group,v->{if(live())a.ui.from(v,()->pick.accept(i));});
    a.add(group,row,-1,-2);a.add(list,group,-1,-2);
   }
   FrameLayout area=new FrameLayout(a);area.addView(sc,-1,-1);

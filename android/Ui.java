@@ -43,6 +43,19 @@ final class Ui {
   int ripple=(fill==INK?WHITE:INK)&0xffffff;
   return new RippleDrawable(ColorStateList.valueOf(ripple|0x22000000),a.bg(fill,radius),a.bg(Color.WHITE,radius));
  }
+ // Bind feedback to the accepted click, never DOWN, so scrolling and cancelled taps stay quiet.
+ static void tap(View view){
+  if(view.isEnabled())view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+ }
+ static void click(View view,View.OnClickListener action){
+  if(action==null){view.setOnClickListener(null);return;}
+  if(view.getBackground()==null&&view.getContext() instanceof Main)
+   view.setBackground(((Main)view.getContext()).ui.touch(0,12));
+  view.setOnClickListener(v->{
+   if(!v.isEnabled())return;
+   tap(v);action.onClick(v);
+  });
+ }
  static final int MOTION_MS=160;
  static final android.view.animation.Interpolator EASE=new android.view.animation.PathInterpolator(.2f,.65f,.2f,1);
  void intro(View view,int dx,int dy){
@@ -64,7 +77,7 @@ final class Ui {
   v.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(v,15,10);
   v.setMinHeight(a.dp(54));v.setBackground(touch(0,16));lead(v,glyph,color,23,17);
   v.setFocusable(true);
-  v.setOnClickListener(x->{x.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);from(x,pick);});
+  Ui.click(v,x->from(x,pick));
   return v;
  }
  void paintUnderline(View tab,TextView label,View mark,boolean selected){
@@ -97,7 +110,7 @@ final class Ui {
  }
  ImageView action(String name,String description,int size,int color,Runnable click){
   ImageView v=glyph(name,color,size);v.setContentDescription(description);v.setTooltipText(description);
-  v.setBackground(touch(0,24));v.setOnClickListener(x->from(x,click));v.setFocusable(true);return v;
+  v.setBackground(touch(0,24));Ui.click(v,x->from(x,click));v.setFocusable(true);return v;
  }
  Icon projectIcon(int hash,int size){
   int[] colors=dark?new int[]{0xff84acff,0xff65d3b6,0xffc7a2ff,0xfff2ae72,0xff86bfda}:

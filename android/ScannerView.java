@@ -15,7 +15,7 @@ class ScannerView {
   frame.addView(s);TextView hint=a.txt("对准电脑上的配对码  ·  轻触退出",16,Main.WHITE,true);
   hint.setBackgroundColor(0x99101010);hint.setGravity(17);
   frame.addView(hint,new FrameLayout.LayoutParams(-1,a.dp(80),Gravity.BOTTOM));d.setContentView(frame);
-  frame.setOnClickListener(v->d.dismiss());
+  frame.setOnClickListener(v->{Ui.tap(v);d.dismiss();});
   s.getHolder().addCallback(new SurfaceHolder.Callback(){
    Camera c;boolean done;
    public void surfaceCreated(SurfaceHolder h){

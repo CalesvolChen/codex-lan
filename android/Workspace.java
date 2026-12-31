@@ -190,7 +190,7 @@ final class Workspace {
    public void onViewAttachedToWindow(View v){prefs.registerOnSharedPreferenceChangeListener(listener);}
    public void onViewDetachedFromWindow(View v){prefs.unregisterOnSharedPreferenceChangeListener(listener);}
   });
-  toggle.setOnClickListener(v->a.ui.from(v,()->{
+  Ui.click(toggle,v->a.ui.from(v,()->{
    action.run();toggle.setChecked(a.prefs.getBoolean(key,fallback));
   }));
   a.add(rows,toggle,-1,-2);

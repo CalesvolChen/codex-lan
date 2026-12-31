@@ -31,7 +31,7 @@ final class DictationMode extends LinearLayout {
    a.add(this,icon,18,18);gap=new Space(a);a.add(this,gap,7,1);
    label=a.txt(text,14,INK,true);label.setGravity(Gravity.CENTER);a.pad(label,0,6);
    addView(label,-2,-2);
-   setOnClickListener(v->choose(immediate));
+   Ui.click(this,v->choose(immediate));
   }
   void tint(float weight){
    int color=a.ui.mix(GREY,INK,weight);

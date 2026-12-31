@@ -399,7 +399,7 @@ final class Timeline {
     if(!progress){
      LinearLayout actions=a.box(false);a.gap(row,5);
      ImageView copy=a.ui.action("copy","复制回复",18,a.GREY,()->a.copyText(s));
-     copy.setOnClickListener(v->{a.copyText(s);copy.setImageDrawable(a.ui.icon("check",a.GREEN,19));
+     Ui.click(copy,v->{a.copyText(s);copy.setImageDrawable(a.ui.icon("check",a.GREEN,19));
       a.ui.intro(copy,0,2);copy.postDelayed(()->copy.setImageDrawable(a.ui.icon("copy",a.GREY,18)),1400);});
      a.add(actions,copy,36,40);
      if(!a.mobile.viewOnly)a.add(actions,a.ui.action("quote","引用回复",19,a.GREY,()->{a.studio.quote(s);a.editor.requestFocus();a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(a.editor,0);}),36,40);
@@ -476,7 +476,7 @@ final class Timeline {
     ref.setCompoundDrawablePadding(a.dp(6));
     ref.setContentDescription((open?"收起引用，":"展开引用，")+ref.getText());
    };
-   ref.setOnClickListener(v->{
+   Ui.click(ref,v->{
     stick=false;
     if(full.length()==0)full.setText(QuotedText.plain(part.quote));
     full.setVisibility(full.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);

@@ -33,7 +33,7 @@ final class Visualization extends LinearLayout {
   status=a.txt("正在加载交互原型…",14,a.GREY,true);a.fill(bar,status);
   expand=a.txt("全屏",15,a.GREEN,true);expand.setGravity(Gravity.CENTER);
   expand.setVisibility(GONE);a.add(bar,expand,64,46);
-  expand.setOnClickListener(v->fullscreen());
+  Ui.click(expand,v->fullscreen());
  }
  protected void onAttachedToWindow(){
   super.onAttachedToWindow();
@@ -54,7 +54,7 @@ final class Visualization extends LinearLayout {
  }
  void failed(){
   release();status.setText("原型暂不可用 · 点此重试");
-  status.setOnClickListener(v->load());
+  Ui.click(status,v->load());
  }
  void load(){
   int token=++generation;
@@ -129,7 +129,7 @@ final class Visualization extends LinearLayout {
    v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
   });
   TextView close=a.txt("收起全屏",16,a.GREEN,true);close.setGravity(Gravity.CENTER);
-  close.setOnClickListener(v->d.dismiss());a.add(box,close,-1,48);
+  Ui.click(close,v->d.dismiss());a.add(box,close,-1,48);
   removeView(web);a.fill(box,web);dialog=d;d.setContentView(box);
   d.setOnDismissListener(x->{
    dialog=null;

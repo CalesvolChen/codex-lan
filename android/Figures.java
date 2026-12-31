@@ -117,8 +117,8 @@ final class Figures {
     if(lp.width!=width||lp.height!=height){lp.width=width;lp.height=height;art.setLayoutParams(lp);}
    };
    viewport.addOnLayoutChangeListener((v,x,y,z,b,ox,oy,oz,ob)->{if(z-x!=oz-ox)size.run();});viewport.post(size);
-   zoom.setEnabled(true);toggle.setEnabled(true);zoom.setOnClickListener(v->expand(r,text,diagram));art.setOnClickListener(v->expand(r,text,diagram));
-   toggle.setOnClickListener(v->{boolean source=raw.getVisibility()!=View.VISIBLE;raw.setVisibility(source?View.VISIBLE:View.GONE);viewport.setVisibility(source?View.GONE:View.VISIBLE);toggle.setText(source?"预览":"源码");});
+   zoom.setEnabled(true);toggle.setEnabled(true);Ui.click(zoom,v->expand(r,text,diagram));Ui.click(art,v->expand(r,text,diagram));
+   Ui.click(toggle,v->{boolean source=raw.getVisibility()!=View.VISIBLE;raw.setVisibility(source?View.VISIBLE:View.GONE);viewport.setVisibility(source?View.GONE:View.VISIBLE);toggle.setText(source?"预览":"源码");});
   });
  }
  void expand(Result r,String text,boolean diagram){
@@ -151,7 +151,7 @@ final class Figures {
    drag=new GestureDetector(a,new GestureDetector.SimpleOnGestureListener(){
     public boolean onDown(MotionEvent e){return true;}
     public boolean onFling(MotionEvent e,MotionEvent f,float vx,float vy){if(!horizontal||pulling||multi||flip==null||scale>1f||e==null||Math.abs(vx)<600||Math.abs(vx)<Math.abs(vy)*2||Math.abs(e.getX()-f.getX())<a.dp(55))return false;flip.accept(vx<0?1:-1);return true;}
-    public boolean onSingleTapConfirmed(MotionEvent e){if(tap==null)return false;tap.run();return true;}
+    public boolean onSingleTapConfirmed(MotionEvent e){if(tap==null)return false;Ui.tap(Zoom.this);tap.run();return true;}
     public boolean onDoubleTap(MotionEvent e){eligible=false;animateZoom(e.getX(),e.getY());return true;}
     public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy){if(!pulling&&!multi&&!pinch.isInProgress()&&motion==null){x-=dx;y-=dy;bound();}return true;}
    });

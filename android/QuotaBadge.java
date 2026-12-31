@@ -30,7 +30,7 @@ final class QuotaBadge extends LinearLayout {
   setBackground(header?new android.graphics.drawable.InsetDrawable(a.ui.touch(a.LIGHT,18),0,a.dp(7),0,a.dp(7)):a.ui.touch(0,18));
   a.pad(this,header?11:14,0);setMinimumWidth(a.dp(header?(compact?72:100):116));
   setTooltipText("账号额度");
-  setOnClickListener(v->a.ui.from(v,()->new QuotaPanel(a).open()));
+  Ui.click(this,v->a.ui.from(v,()->new QuotaPanel(a).open()));
   int size=header?16:19;meter=new Ring();a.add(this,meter,size,size);a.space(this,header?6:8);
   quotaValue=a.txt("",header?13:14,a.GREEN,true);a.one(quotaValue);addView(quotaValue);
   renderQuota(a.quota.current(),null);

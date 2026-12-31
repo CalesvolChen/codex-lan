@@ -182,7 +182,7 @@ final class QuestionPanel {
    String desc=option.optString("description");
    if(!desc.isEmpty()){a.gap(card,3);card.addView(a.txt(desc,13,a.GREY,false));}
    card.setSelected(selected);card.setFocusable(true);card.setFilterTouchesWhenObscured(true);
-   card.setOnClickListener(v->choose(v,label));card.setEnabled(!posting&&!offline);
+   Ui.click(card,v->choose(v,label));card.setEnabled(!posting&&!offline);
    a.gap(content,5);a.add(content,card,-1,-2);
   }
   a.composer.hint();a.composer.state();

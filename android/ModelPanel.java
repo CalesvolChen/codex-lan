@@ -91,7 +91,7 @@ final class ModelPanel {
     TextView badge=a.txt("默认",12,GREY,false);a.pad(badge,9,3);badge.setBackground(a.bg(ui.soft,10));line.addView(badge);
    }
    a.space(line,10);a.add(line,ui.glyph("check",INK,19),21,32);
-   line.setOnClickListener(v->{if(!id.equals(slug)){slug=id;bind();save();ui.intro(level,0,2);}expand(false);});
+   Ui.click(line,v->{if(!id.equals(slug)){slug=id;bind();save();ui.intro(level,0,2);}expand(false);});
    line.setFocusable(true);rows.addView(line);
   }
   LinearLayout box=a.box(true);box.setBackground(a.bg(WHITE,25));a.pad(box,12,8);
@@ -99,7 +99,7 @@ final class ModelPanel {
   LinearLayout header=a.box(false);a.add(header,fast,48,48);
   LinearLayout toggle=a.box(true);toggle.setGravity(Gravity.CENTER);toggle.setMinimumHeight(a.dp(52));
   toggle.setBackground(ui.touch(0,16));toggle.setFocusable(true);
-  toggle.setOnClickListener(v->expand(list.getVisibility()!=View.VISIBLE));
+  Ui.click(toggle,v->expand(list.getVisibility()!=View.VISIBLE));
   toggle.addView(level,-2,-2);toggle.addView(model,-2,-2);a.fill(header,toggle);
   a.add(header,ui.action("reset","恢复默认强度",20,GREY,()->{
    preferred=w.get("baseEffort");bind();save();

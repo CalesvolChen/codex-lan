@@ -115,7 +115,7 @@ final class Board {
   };
   card.setTooltipText("长按查看任务操作");
   a.tablet.row(card,t);card.setOnContextClickListener(v->{a.ui.from(v,actions);return true;});
-  card.setOnClickListener(v->open(t));card.setOnLongClickListener(v->{a.ui.from(v,actions);return true;});
+  Ui.click(card,v->open(t));card.setOnLongClickListener(v->{a.ui.from(v,actions);return true;});
   a.add(root,card,-1,-2);
  }
 }

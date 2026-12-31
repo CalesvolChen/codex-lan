@@ -58,7 +58,7 @@ final class CompletionBanner {
   TextView title=a.txt(row.optString("title"),15,INK,true);a.one(title);a.add(lines,title,-1,-2);
   a.add(bar,a.ui.action("clear","关闭提醒",17,GREY,this::dismiss),44,44);
   bar.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-  bar.setOnClickListener(v->{
+  Ui.click(bar,v->{
    if(card!=bar||!active()||!eligible(row))return;
    if(a.sending||a.composer!=null&&a.composer.queueing){a.toast("请等待发送完成");return;}
    a.mobile.remember();a.save();a.projectName=row.optString("project");a.chat(row);a.ws.notice=row.optString("id");

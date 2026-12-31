@@ -17,7 +17,7 @@ final class SearchPanel {
  void option(LinearLayout box,String title,String[] names,int selected,java.util.function.IntConsumer chosen){
   LinearLayout choices=a.box(true);choices.setVisibility(View.GONE);
   TextView v=a.button(title+"    "+names[selected],0,a.INK,()->{});
-  v.setOnClickListener(clicked->{
+  Ui.click(v,clicked->{
    boolean open=choices.getVisibility()!=View.VISIBLE;
    if(expanded!=null)expanded.setVisibility(View.GONE);
    if(open){

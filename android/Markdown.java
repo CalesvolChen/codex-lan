@@ -263,12 +263,12 @@ final class Markdown {
       org.json.JSONObject b=Workspace.obj("id",a.thread,"pos",message.optLong("pos"),"index",index,"name",name,"size",f.optLong("size"));
       style=new ClickableSpan(){
        public void updateDrawState(TextPaint p){p.setColor(accent);p.setUnderlineText(false);}
-       public void onClick(View v){a.media.fetch("/media",b,name,true);}
+       public void onClick(View v){Ui.tap(v);a.media.fetch("/media",b,name,true);}
       };
      }else if(("https".equals(uri.getScheme())||"http".equals(uri.getScheme()))&&uri.getHost()!=null){
       style=new ClickableSpan(){
        public void updateDrawState(TextPaint p){p.setColor(accent);p.setUnderlineText(true);}
-       public void onClick(View v){new Prompt(a).setTitle("在浏览器中打开？").setMessage(url)
+       public void onClick(View v){Ui.tap(v);new Prompt(a).setTitle("在浏览器中打开？").setMessage(url)
         .setNegativeButton("取消",null).setPositiveButton("打开",(d,i)->{try{a.startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(Exception e){a.toast("无法打开链接");}}).show();}
       };
      }else style=new ForegroundColorSpan(accent);
@@ -283,13 +283,14 @@ final class Markdown {
   LinearLayout card=a.box(true);card.setBackground(a.ui.border(a.ui.soft,a.ui.line,16));a.pad(card,14,4);
   LinearLayout header=a.box(false);
   TextView label=a.txt(lang.isEmpty()?"代码":lang,13,muted,true);a.one(label);a.fill(header,label);
-  a.add(header,a.ui.action("expand","全屏阅读代码",18,muted,()->{
+  Runnable expandCode=()->{
    android.app.Dialog d=new android.app.Dialog(a,android.R.style.Theme_Material_NoActionBar);
    if(!a.ws.get("lock").isEmpty())d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
    LinearLayout full=a.box(true);full.setBackgroundColor(a.WHITE);a.pad(full,12,24);
    a.add(full,a.button("返回",a.LIGHT,a.INK,d::dismiss),72,44);
    new TextPreview(a,full,value,false);d.setContentView(full);d.show();
-  }),40,40);
+  };
+  a.add(header,a.ui.action("expand","全屏阅读代码",18,muted,expandCode),40,40);
   ImageView copy=a.ui.action("copy","复制代码",18,muted,()->a.copyText(value));a.add(header,copy,40,40);
   a.add(card,header,-1,40);a.line(card);a.gap(card,12);
   HorizontalScrollView sc=new HorizontalScrollView(a);
@@ -302,7 +303,7 @@ final class Markdown {
    Matcher m=tokens.matcher(value);
    while(m.find())sb.setSpan(new ForegroundColorSpan(Main.dark?(m.group(1)!=null?0xffa9b0ba:m.group(2)!=null?0xff86d9bd:m.group(3)!=null?0xffd0adff:0xff91bcff):m.group(1)!=null?0xff697971:m.group(2)!=null?0xff067455:m.group(3)!=null?0xff8144a2:0xff2258ad),m.start(),m.end(),33);
   }
-  body.setText(sb);sc.addView(body);a.add(card,sc,-1,-2);if(longCode)a.add(card,a.button("查看完整代码",0,a.BLUE,()->header.getChildAt(1).performClick()),-1,44);a.gap(card,10);a.add(l,card,-1,-2);
+  body.setText(sb);sc.addView(body);a.add(card,sc,-1,-2);if(longCode)a.add(card,a.button("查看完整代码",0,a.BLUE,expandCode),-1,44);a.gap(card,10);a.add(l,card,-1,-2);
  }
  void table(LinearLayout l,Node node){
   HorizontalScrollView sc=new HorizontalScrollView(a);sc.setFillViewport(true);

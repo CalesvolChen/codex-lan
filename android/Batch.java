@@ -71,7 +71,7 @@ final class Batch extends BaseAdapter {
   CheckBox row=old instanceof CheckBox?(CheckBox)old:new CheckBox(a);
   row.setText(t.optString("project")+" · "+t.optString("title"));row.setTextColor(a.INK);row.setTextSize(15);
   row.setMaxLines(2);row.setEllipsize(TextUtils.TruncateAt.END);row.setMinHeight(a.dp(64));row.setChecked(selected.contains(t));
-  row.setOnClickListener(v->{if(row.isChecked())selected.add(t);else selected.remove(t);update();});
+  Ui.click(row,v->{if(row.isChecked())selected.add(t);else selected.remove(t);update();});
   return row;
  }
  void execute(){

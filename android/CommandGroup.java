@@ -26,7 +26,7 @@ final class CommandGroup extends LinearLayout {
   a.add(this,header,-2,36);
   list=a.box(true);list.setBackground(a.ui.border(a.ui.soft,a.ui.line,12));
   a.pad(list,6,4);a.add(this,list,-1,-2);
-  header.setOnClickListener(v->{
+  Ui.click(header,v->{
    preservePosition();
    setExpanded(!expanded);
   });
@@ -73,7 +73,7 @@ final class CommandGroup extends LinearLayout {
   info.setTextSize(13);info.setEnabled(false);a.add(box,info,-1,36);
   Runnable more=()->{box.removeView(info);load(box,offset,detail);};
   Runnable retry=()->{
-   info.setText("加载失败，点按重试");info.setEnabled(true);info.setOnClickListener(v->more.run());
+   info.setText("加载失败，点按重试");info.setEnabled(true);Ui.click(info,v->more.run());
   };
   a.ws.api("/tasks",b,response->{
    if(a.timeline!=owner.timeline||!isAttachedToWindow())return;
@@ -98,7 +98,7 @@ final class CommandGroup extends LinearLayout {
    }
    if(response.optBoolean("more")&&next>offset){
     TextView button=a.button(detail==null?"显示更多命令":"继续查看输出",0,a.BLUE,()->{});
-    button.setTextSize(13);button.setOnClickListener(v->{box.removeView(button);load(box,next,detail);});
+    button.setTextSize(13);Ui.click(button,v->{box.removeView(button);load(box,next,detail);});
     a.add(box,button,-1,38);
    }
   },retry);
@@ -118,7 +118,7 @@ final class CommandGroup extends LinearLayout {
     a.ui.icon(failed?"clear":done?"check":"terminal",failed?a.ui.danger:done?a.GREEN:a.GREY,14),
     null,a.ui.icon(open?"down":"right",a.GREY,12),null);
   };
-  line.setOnClickListener(v->{
+  Ui.click(line,v->{
    preservePosition();
    boolean open=details.getVisibility()!=VISIBLE;
    details.setVisibility(open?VISIBLE:GONE);render.run();

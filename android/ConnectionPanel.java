@@ -25,9 +25,14 @@ final class ConnectionPanel extends CenterPanel {
   panel.reveal(panel.box,null);
  }
  @Override public void onBackPressed(){
-  if(!wide&&!pairing&&page!=HOME)render(HOME);else cancel();
+  if(!wide&&!pairing&&page!=HOME)navigate(HOME,true);else cancel();
  }
- void render(int next){
+ void navigate(int next,boolean back){
+  int previous=page;
+  draw(next);
+  if(previous!=page)transition(back);
+ }
+ void draw(int next){
   generation++;box.removeAllViews();
   page=wide&&next==HOME?PAIRS:next;
   if(wide||page==HOME){
@@ -71,7 +76,7 @@ final class ConnectionPanel extends CenterPanel {
    });update.run();
    text(body,"仅用于当前电脑，留空恢复系统名称。"+(alias.isEmpty()?"":"电脑端已设置备注，清空备注后才会显示本机名称。"),GREY);
    TextView save=a.button("保存名称",INK,WHITE,()->{});a.add(body,save,-1,48);
-   save.setOnClickListener(v->{
+   Ui.click(save,v->{
     save.setEnabled(false);a.hide();
     w.api("/device-name",obj("name",field.getText().toString().trim()),result->{
      a.toast("已保存 · "+result.optString("display"));
@@ -103,7 +108,7 @@ final class ConnectionPanel extends CenterPanel {
   });
  }
  void summary(LinearLayout body){
-  LinearLayout card=a.box(true);card.setBackground(a.bg(a.ui.soft,12));a.pad(card,4,6);
+  LinearLayout card=a.box(true);card.setBackground(a.ui.touch(a.ui.soft,12));a.pad(card,4,6);
   a.add(body,card,-1,-2);a.gap(body,8);
   TextView host=text(card,a.link.base,INK);a.ui.lead(host,"monitor",INK,18,10);
   TextView state=text(card,"正在检查连接…",GREY);
@@ -115,7 +120,7 @@ final class ConnectionPanel extends CenterPanel {
    state.setText((r.optBoolean("connected")?"已连接":"电脑在线，Codex 不可用")+" · "+route+" · "+ms+" ms");
    state.setTextColor(r.optBoolean("connected")?GREEN:a.AMBER);
   });
-  card.setOnClickListener(v->render(page));
+  Ui.click(card,v->render(page));
  }
  void paired(LinearLayout body){
   if(!pairing){w.remember(a.link);summary(body);}
@@ -133,6 +138,7 @@ final class ConnectionPanel extends CenterPanel {
   all.setTextSize(14);a.pad(all,10,10);all.setMinimumHeight(a.dp(54));
   all.setChecked(Watch.allHosts(a,a.prefs));
   all.setOnCheckedChangeListener((v,on)->{
+   Ui.tap(v);
    a.getSharedPreferences("alerts-global",0).edit().putBoolean("allHosts",on).apply();
    a.stopService(new Intent(a,Watch.class));Watch.launch(a);
    a.toast(on?"已开启多电脑提醒，请确保各电脑分别开启通知":"只接收当前电脑提醒");

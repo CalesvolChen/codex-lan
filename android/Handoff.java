@@ -23,7 +23,7 @@ final class Handoff {
   if(label.isEmpty())return;
   a.status.setText(label);a.status.setTextColor(a.AMBER);a.ui.lead(a.status,"dot",a.AMBER,9,5);
   if(pending){a.status.setOnClickListener(null);a.status.setClickable(false);return;}
-  a.status.setOnClickListener(v->a.ui.from(v,()->{
+  Ui.click(a.status,v->a.ui.from(v,()->{
    if(!a.resumed||a.ws.locked||!id.equals(a.thread))return;
    if(conflict||"blocked".equals(issue))remote(id,false);
    else if(failed==a.version){persist(true);a.refresh();}

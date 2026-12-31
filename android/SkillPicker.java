@@ -111,7 +111,7 @@ final class SkillPicker {
    TextView title=a.txt("$"+name,15,a.INK,true);a.one(title);row.addView(title);
    String desc=skills.get(name);
    if(!desc.isEmpty()){TextView detail=a.txt(desc,12,a.GREY,false);a.one(detail);row.addView(detail);}
-   row.setOnClickListener(v->choose(name));a.add(rows,row,-1,52);
+   Ui.click(row,v->choose(name));a.add(rows,row,-1,52);
   }
   show();selected=0;highlight();panel.scrollTo(0,0);
  }

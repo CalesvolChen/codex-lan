@@ -32,7 +32,7 @@ final class Welcome {
   a.add(b,ui.center("让此设备和电脑连上同一局域网。\n打开电脑托盘里的 Codex LAN，\n选择「添加设备」。",15,GREY),-1,-2);a.gap(b,36);
   TextView scan=a.button("扫描配对码",INK,WHITE,a::scan);ui.lead(scan,"scan",WHITE,21,10);a.pad(scan,18,0);
   LinearLayout scanBar=a.box(false);scanBar.setGravity(Gravity.CENTER);scanBar.setBackground(ui.touch(INK,28));
-  scan.setBackground(null);scanBar.setOnClickListener(v->a.scan());a.add(scanBar,scan,-2,54);a.add(b,scanBar,-1,54);
+  scan.setBackground(null);Ui.click(scanBar,v->a.scan());a.add(scanBar,scan,-2,54);a.add(b,scanBar,-1,54);
   a.gap(b,8);
   LinearLayout manual=a.box(false);manual.setBackground(a.bg(LIGHT,21));manual.setPadding(a.dp(16),0,a.dp(5),0);
   EditText e=a.input("粘贴完整配对串");e.setSingleLine();e.setInputType(129);e.setImeOptions(EditorInfo.IME_ACTION_DONE);a.fill(manual,e);
@@ -41,7 +41,7 @@ final class Welcome {
   TextView submit=a.button("连接",INK,WHITE,connect);submit.setTextSize(14);a.add(manual,submit,66,42);
   TextView paste=a.button("手动输入配对串",0,INK,()->{});paste.setTextSize(15);
   a.add(b,paste,-1,48);a.add(b,manual,-1,52);manual.setVisibility(View.GONE);
-  paste.setOnClickListener(v->{v.setVisibility(View.GONE);ui.show(manual,true);e.requestFocus();e.post(()->a.getSystemService(InputMethodManager.class).showSoftInput(e,0));});
+  Ui.click(paste,v->{v.setVisibility(View.GONE);ui.show(manual,true);e.requestFocus();e.post(()->a.getSystemService(InputMethodManager.class).showSoftInput(e,0));});
   if(a.ws.profiles().getAll().keySet().stream().anyMatch(k->!k.equals("active")))a.add(b,a.button("已配对电脑",0,a.BLUE,a.ws::computers),-1,46);
   a.gap(b,18);a.status=ui.center("配对码仅限使用一次，5 分钟内有效",13,GREY);a.add(b,a.status,-1,-2);
   ui.intro(b,0,8);
@@ -69,7 +69,7 @@ final class Welcome {
  void suggestion(LinearLayout b,String symbol,String label,String prompt,int color){
   LinearLayout row=a.box(false);a.pad(row,16,0);row.setBackground(ui.touch(ui.soft,16));
   a.add(row,ui.glyph(symbol,color,20),22,32);a.space(row,13);a.fill(row,a.txt(label,15,INK,false));
-  a.add(row,ui.glyph("right",GREY,16),16,24);row.setOnClickListener(v->a.ws.insert(prompt));a.add(b,row,-1,54);a.gap(b,10);
+  a.add(row,ui.glyph("right",GREY,16),16,24);Ui.click(row,v->a.ws.insert(prompt));a.add(b,row,-1,54);a.gap(b,10);
  }
 
  // Original vector illustration of the two ends of the connection.

@@ -13,7 +13,12 @@ abstract class CenterPanel extends PopupDialog {
  final LinearLayout box;
  int page;
 
- abstract void render(int next);
+ abstract void navigate(int next,boolean back);
+ void render(int next){navigate(next,false);}
+ void transition(boolean back){
+  if(!isShowing()||box.getChildCount()==0)return;
+  a.ui.intro(box.getChildAt(box.getChildCount()-1),wide?0:back?-10:10,0);
+ }
  CenterPanel(Main a){
   super(a);this.a=a;w=a.ws;
   int width=a.getResources().getConfiguration().screenWidthDp;
@@ -60,6 +65,6 @@ abstract class CenterPanel extends PopupDialog {
   if(!wide)t.setCompoundDrawablesRelativeWithIntrinsicBounds(t.getCompoundDrawablesRelative()[0],null,a.ui.icon("right",GREY,15),null);
   t.setSelected(selected);t.setFocusable(true);t.setGravity(Gravity.CENTER_VERTICAL);a.pad(t,11,8);
   t.setBackground(a.ui.touch(selected?a.ui.mix(WHITE,INK,.09f):0,10));
-  t.setOnClickListener(v->render(id));t.setMinHeight(a.dp(wide?46:54));a.add(nav,t,-1,-2);
+  Ui.click(t,v->navigate(id,false));t.setMinHeight(a.dp(wide?46:54));a.add(nav,t,-1,-2);
  }
 }

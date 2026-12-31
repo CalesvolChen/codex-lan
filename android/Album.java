@@ -46,7 +46,7 @@ final class Album extends BaseAdapter {
     cell.setBackground(a.ui.touch(0,12));tabs[i]=cell;rail.addView(cell,new LinearLayout.LayoutParams(0,-1,1));
    }
    tabs[i].setFocusable(true);if(!wide)tabs[i].setContentDescription(categories[i]);
-   tabs[i].setOnClickListener(v->{if(!multi&&!saving)change(i,true);});
+   Ui.click(tabs[i],v->{if(!multi&&!saving)change(i,true);});
   }
   if(!wide)a.line(pages);
   list=new ListView(a);list.setDivider(null);list.setVerticalScrollBarEnabled(false);
@@ -177,7 +177,7 @@ final class Album extends BaseAdapter {
     badge(cell,checked?"✓":"○",Gravity.END|Gravity.TOP).setBackground(a.bg(checked?a.BLUE:0x85000000,13));
     picture.setAlpha(checked?.68f:1f);
    }
-   cell.setOnClickListener(v->{if(saving)return;if(multi)toggle(f);else preview(f);});
+   Ui.click(cell,v->{if(saving)return;if(multi)toggle(f);else preview(f);});
    cell.setOnLongClickListener(v->{if(!saving){multi=true;toggle(f);}return true;});
    if(previewOnly){
     Bitmap cached=a.media.thumbnails.get(key(f,a.version));

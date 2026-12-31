@@ -30,18 +30,23 @@ final class SettingsPanel extends CenterPanel {
   status=null;
  }
  @Override public void onBackPressed(){
-  if(page==KEYS&&returnPage!=Integer.MIN_VALUE)render(returnPage);
-  else if(!wide&&page!=HOME)render(HOME);
+  if(page==KEYS&&returnPage!=Integer.MIN_VALUE)navigate(returnPage,true);
+  else if(!wide&&page!=HOME)navigate(HOME,true);
   else cancel();
  }
  @Override public boolean onKeyDown(int key,KeyEvent e){
   if(a.tablet.tablet&&key==KeyEvent.KEYCODE_SLASH&&e.hasModifiers(KeyEvent.META_CTRL_ON)){
-   if(e.getRepeatCount()==0){if(page==KEYS)onBackPressed();else render(KEYS);}
+   if(e.getRepeatCount()==0){if(page==KEYS)onBackPressed();else navigate(KEYS,false);}
    return true;
   }
   return super.onKeyDown(key,e);
  }
- void render(int next){
+ void navigate(int next,boolean back){
+  int previous=page;
+  draw(next);
+  if(previous!=page)transition(back);
+ }
+ void draw(int next){
   if(next==KEYS&&!direct)returnPage=page;
   direct=false;
   releaseStatus();box.removeAllViews();
@@ -62,7 +67,7 @@ final class SettingsPanel extends CenterPanel {
      a.tablet.settings.edit().putInt("mode",i).apply();a.tablet.refresh();
     });
     status=a.tablet.connection=a.txt("",14,GREY,false);a.pad(status,10,12);rows.addView(status);a.tablet.paint();
-    a.line(rows);row(rows,"键盘快捷键","Ctrl + /","right",()->render(KEYS));break;
+    a.line(rows);row(rows,"键盘快捷键","Ctrl + /","right",()->navigate(KEYS,false));break;
    case KEYS:a.pad(rows,10,0);a.tablet.shortcuts(rows);break;
    case SYNC:
     choice(rows,"执行中发送消息",new String[]{"追加到当前轮次","排队","每次询问"},w.followUp().ordinal(),w::setFollowUp);
@@ -82,19 +87,19 @@ final class SettingsPanel extends CenterPanel {
   boolean danger=icon.equals("trash");
   a.fill(line,a.txt(title,15,danger?a.ui.danger:INK,false));
   TextView label=a.txt(value,14,GREY,false);a.ui.trail(label,icon,danger?a.ui.danger:GREY,16);
-  line.addView(label);line.setOnClickListener(v->pick.run());a.add(rows,line,-1,-2);
+  line.addView(label);Ui.click(line,v->pick.run());a.add(rows,line,-1,-2);
   return line;
  }
  void choice(LinearLayout rows,String title,String[] names,int current,IntConsumer apply){
   LinearLayout line=row(rows,title,names[current],"down",()->{});
-  line.setOnClickListener(v->{
+  Ui.click(line,v->{
    PopupMenu menu=new PopupMenu(a,v,Gravity.END);
    for(int i=0;i<names.length;i++)menu.getMenu().add(0,i,0,names[i]);
    menu.getMenu().setGroupCheckable(0,true,true);
    menu.getMenu().getItem(current).setChecked(true);
    menu.setOnMenuItemClickListener(item->{
     int id=item.getItemId();
-    if(id!=current){apply.accept(id);if(page!=LOOK)render(page);}
+    if(id!=current){Ui.tap(v);apply.accept(id);if(page!=LOOK)render(page);}
     return true;
    });
    menu.show();

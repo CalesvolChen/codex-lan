@@ -81,7 +81,7 @@ final class SideList extends TabSwipe {
   LinearLayout bar=a.box(false);a.pad(bar,6,0);heading=a.ui.heading("会话",a.tablet.split()?19:22);a.one(heading);a.fill(bar,heading);
   if(a.tablet.split()){
    a.ui.trail(heading,"down",a.GREY,16);heading.setMinimumHeight(a.dp(44));heading.setGravity(Gravity.CENTER_VERTICAL);
-   heading.setTooltipText("会话视图");heading.setOnClickListener(v->a.ui.from(v,this::chooseFilter));
+   heading.setTooltipText("会话视图");Ui.click(heading,v->a.ui.from(v,this::chooseFilter));
   }
   fold=a.button("",0,a.GREY,this::toggleAll);fold.setTextSize(13);a.pad(fold,9,0);
   fold.setVisibility(GONE);a.add(bar,fold,-2,44);a.space(bar,4);
@@ -124,8 +124,7 @@ final class SideList extends TabSwipe {
   a.add(this,footer,-1,54);
   LinearLayout home=a.box(false);a.pad(home,14,0);
   home.setBackground(a.ui.touch(0,18));
-  home.setOnClickListener(v->{
-   v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+  Ui.click(home,v->{
    if(a.tablet.split()){a.ui.from(v,a.ws::libraryOptions);return;}
    close();a.save();a.ws.folder="";a.query="";a.returnY=0;a.home();
   });
@@ -280,7 +279,7 @@ final class SideList extends TabSwipe {
      TextView source=a.txt(Creators.caption(o),12,a.GREY,false);a.one(source);col.addView(source);
     }else a.fill(line,title);
     if(a.priority(a.state(o))<3)line.addView(a.badge(a.state(o)));
-    line.setOnClickListener(v->{
+    Ui.click(line,v->{
      if(!open)a.ws.open(o);
      else{close();if(a.tablet.active)a.tablet.focusEditor();}
     });

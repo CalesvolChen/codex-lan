@@ -81,15 +81,19 @@ final class ProjectAccess extends CenterPanel {
  void select(int index){
   selected=index;
   if(index>=0)for(int j=0;j<count();j++)levels[j]=level(j);
-  draw();
+  draw();transition(index<0);
  }
  @Override public void onBackPressed(){if(selected>=0)leave(()->select(-1));else cancel();}
  @Override public void cancel(){leave(this::dismiss);}
  void note(LinearLayout rows,String text){
   TextView info=a.txt(text,13,GREY,false);a.pad(info,10,9);a.add(rows,info,-1,-2);
  }
- void render(int next){
-  leave(()->{selected=-1;page=next;draw();});
+ void navigate(int next,boolean back){
+  leave(()->{
+   boolean changed=selected>=0||page!=next;
+   selected=-1;page=next;draw();
+   if(changed)transition(back);
+  });
  }
  void draw(){
   apply=clear=null;box.removeAllViews();
@@ -124,7 +128,7 @@ final class ProjectAccess extends CenterPanel {
     choices.showList();
    });
    a.ui.trail(value,"down",GREY,14);a.add(row,value,104,48);
-   row.setOnClickListener(v->value.performClick());rows.addView(row);a.line(rows);
+   row.setBackground(a.ui.touch(0,12));row.setOnClickListener(v->value.performClick());rows.addView(row);a.line(rows);
   }
   if(count()>0){
    clear=a.button(page==0?"全部设为无权限":"清空项目权限",0,GREY,()->{if(!saving){Arrays.fill(levels,0);draw();a.toast("保存后生效");}});
@@ -147,7 +151,7 @@ final class ProjectAccess extends CenterPanel {
    TextView title=a.txt(label(page==1,i),15,INK,false);a.fill(line,title);
    String summary=page==0?(n==0?"未共享":n+" 台设备"):n+" 个项目";
    TextView sub=a.txt(summary,13,n==0?GREY:a.BLUE,false);a.ui.trail(sub,"right",GREY,14);line.addView(sub);
-   line.setBackground(a.ui.touch(0,12));line.setFocusable(true);line.setOnClickListener(v->select(index));rows.addView(line);a.line(rows);
+   line.setBackground(a.ui.touch(0,12));line.setFocusable(true);Ui.click(line,v->select(index));rows.addView(line);a.line(rows);
   }
  }
  void save(){

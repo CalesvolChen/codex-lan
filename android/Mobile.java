@@ -240,7 +240,7 @@ final class Mobile {
    if(!card.optString("plan").isEmpty())b.append("\n\n").append(card.optString("plan"));
    rail.setText(b.toString().trim());
   }
-  summary.setOnClickListener(v->{if(viewOnly&&a.timeline!=null)a.timeline.directory.show();else if(archived)w.mark(a.thread,"folder","");else if(readonly)w.info();
+  Ui.click(summary,v->{if(viewOnly&&a.timeline!=null)a.timeline.directory.show();else if(archived)w.mark(a.thread,"folder","");else if(readonly)w.info();
    else{expanded=!expanded;update(r);}});
   a.ui.show(activityBox,readonly||r.optBoolean("inherited")||rail==null&&(fail>0||run));
   boolean special=readonly;
