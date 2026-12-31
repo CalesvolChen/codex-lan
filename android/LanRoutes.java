@@ -15,17 +15,33 @@ public final class LanRoutes extends Application {
  public void onCreate(){
   super.onCreate();app=this;cm=getSystemService(ConnectivityManager.class);
   try{cm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback(){
-   public void onAvailable(Network n){changed();Watch.networkAvailable();}
-   public void onLost(Network n){changed();}
-   public void onLinkPropertiesChanged(Network n,LinkProperties p){changed();}
+   boolean seen;
+   Network active;
+   public void onAvailable(Network n){
+    boolean switching=seen&&!n.equals(active);
+    seen=true;active=n;changed(switching);Watch.networkAvailable();}
+   public void onLost(Network n){if(n.equals(active)){active=null;changed(true);}}
+   public void onLinkPropertiesChanged(Network n,LinkProperties p){changed(false);}
   });}catch(RuntimeException ignored){} // polling still selects a route per connection
  }
  static volatile long generation;
- static synchronized void changed(){
+ static volatile long transition;
+ static final Handover.Network network=new Handover.Network(){
+  public long generation(){return generation;}
+  public boolean settling(){return transition!=0&&SystemClock.elapsedRealtime()-transition<6000;}
+  public boolean ready(){
+   try{return SystemClock.elapsedRealtime()-transition>=250&&cm.getActiveNetwork()!=null;}
+   catch(RuntimeException ignored){return true;}
+  }
+ };
+ static void changed(){changed(false);}
+ static synchronized void changed(boolean switching){
+  if(switching)transition=SystemClock.elapsedRealtime();
   generation++;
   fallback.clear();Iroh.clear();
   Main a=Watch.front;
   if(a!=null){
+   if(switching)a.h.post(()->NetworkNotice.start(a));
    a.h.removeCallbacks(a.routeRefresh);a.h.postDelayed(a.routeRefresh,300);
   }
  }

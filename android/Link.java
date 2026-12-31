@@ -80,8 +80,16 @@ final class Link {
   this.base=host;this.pin=pin;
  }
  JSONObject post(String path,JSONObject body)throws Exception{
-  // Only media reads are safe to replay at the same offset.
-  if(!"/media".equals(path))return request(path,body,null);
+  if(!"/media".equals(path))return Handover.run(path,LanRoutes.network,()->{
+   long epoch=LanRoutes.generation;
+   JSONObject response=request(path,body,null);
+   Main a=Watch.front;
+   if(a!=null&&LanRoutes.network.settling())a.h.post(()->{
+    if(a.link==this&&epoch==LanRoutes.generation)NetworkNotice.connected(a);
+   });
+   return response;
+  });
+  // Media reads resume at the same offset independently of network changes.
   for(int attempt=0;;attempt++){
    try{return request(path,body,null);}
    catch(javax.net.ssl.SSLProtocolException|java.io.EOFException|java.net.SocketException interrupted){
