@@ -119,7 +119,7 @@ final class Link {
   String address=token.isEmpty()?primary:LanRoutes.endpoint(primary,pin);
   String peer=token.isEmpty()||localOnly?"":Iroh.peer(pin);
   boolean remote=false;
-  int tunnel=0;
+  int tunnel=0;String profile="";
   boolean overlay=!address.equals(primary);
   android.net.Network wifi=overlay?null:LanRoutes.preferred(address);
   HttpsURLConnection c;
@@ -147,7 +147,7 @@ final class Link {
   }
   if(c==null){
    if(LanRoutes.vpn()||generation!=LanRoutes.generation)throw new SocketException("Network changed");
-   tunnel=Iroh.tunnel(peer);
+   profile=Iroh.profile(pin);tunnel=Iroh.tunnel(peer,profile,token);
    if(tunnel==0)throw new IOException("Iroh 连接失败");
    if(LanRoutes.vpn()||generation!=LanRoutes.generation)throw new SocketException("Network changed");
    c=connect(path,"127.0.0.1:"+Math.abs(tunnel),bytes.length,null);
@@ -155,7 +155,7 @@ final class Link {
    if(!backoff&&generation==LanRoutes.generation)Iroh.connected(pin);
   }
   if(wifi!=null&&generation==LanRoutes.generation)LanRoutes.remember(address);
-  route=remote?(tunnel<0?"Iroh · 官方中继":"Iroh · P2P 直连"):address+" · "+(wifi!=null?"Wi-Fi 直连":LanRoutes.vpn()?"系统 VPN":"系统默认");
+  route=remote?(tunnel<0?(profile.isEmpty()?"Iroh · 官方中继":"Iroh · 自建中继"):"Iroh · P2P 直连"):address+" · "+(wifi!=null?"Wi-Fi 直连":LanRoutes.vpn()?"系统 VPN":"系统默认");
   try{
    try(OutputStream s=c.getOutputStream()){for(int i=0;i<bytes.length;i+=65536){
     int length=Math.min(bytes.length-i,65536);s.write(bytes,i,length);
@@ -178,7 +178,7 @@ final class Link {
      }
     }
     JSONObject result=new JSONObject(buf.toString("UTF-8"));
-    if(!remote&&!overlay&&("/info".equals(path)||"/pair".equals(path)))Iroh.learn(pin,result.optString("iroh",""));
+    if(!remote&&!overlay&&("/info".equals(path)||"/pair".equals(path)))Iroh.learn(pin,result.optString("iroh",""),result.optString("relayProfile",""));
     return result;
    }
   }finally{c.disconnect();}

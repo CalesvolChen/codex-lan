@@ -1,0 +1,13 @@
+[package]
+name="codex-lan-relay"
+version="0.1.0"
+edition="2024"
+
+[dependencies]
+iroh-relay={version="=1.6.0",default-features=false,features=["server","tls-ring"]}
+rustls={version="0.23",default-features=false,features=["ring","std"]}
+tokio={version="1",features=["macros","rt-multi-thread"]}
+anyhow="1"
+[profile.dev]
+debug=0
+strip="symbols"

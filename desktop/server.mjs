@@ -274,7 +274,7 @@ async function route(q,b,reply,r){
   if(!code||Date.now()>expires||b.code!==code)return reply(403);
   clearCode();const token=secret();
   devices.add(token,b.model,test||grantReview,b.deviceName);
-  return reply(200,{token,iroh});
+  return reply(200,{token,iroh,relayProfile});
  }
  const auth=q.headers.authorization||'';
  const device=devices.find(auth);
@@ -351,7 +351,7 @@ async function route(q,b,reply,r){
   try{connected=known&&storage&&!!await liveState(threads().map(t=>t.id))}catch{}
   const issues=[issue,mirror.unsupported()&&'桌面输入框接口不兼容，已暂停该会话的电脑回显',!storage&&'会话数据库不可用或结构不兼容',known&&!connected&&'实时状态不可用',
    known&&missing(features).length&&('缺少接口 · '+missing(features).join('、')),!apk&&'安装包未构建或校验失败'].filter(Boolean);
-  return reply(200,{...build,iroh,code:apk?build.code:0,desktop:process.env.CODEX_LAN_DESKTOP_VERSION||'未知',issues,
+  return reply(200,{...build,iroh,relayProfile,code:apk?build.code:0,desktop:process.env.CODEX_LAN_DESKTOP_VERSION||'未知',issues,
    admin:!guest,defaultModel:defaultModel(),features,readonly:!compatible,models:models(),review:canReview(),connected,compatible});
  }
  if(!known)return reply(412);
@@ -837,12 +837,19 @@ const server=createServer({key,cert:key,minVersion:'TLSv1.2',requestTimeout:3500
 server.maxConnections=48;
 return server;
 }
-let iroh='';
+let iroh='',relayProfile='';
 function startIroh(){
+ try{
+  const path=file('relay-profile.pem');
+  if(fs.existsSync(path)){
+   relayProfile=fs.readFileSync(path,'utf8');
+   if(Buffer.byteLength(relayProfile)>8192)throw Error();
+  }
+ }catch{relayProfile='';console.error('Invalid private relay profile');return}
  const loop=listener(ip=>ip==='127.0.0.1',true);
  loop.on('error',()=>console.error('Iroh loopback unavailable'));
  loop.listen(0,'127.0.0.1',()=>{
-  const child=spawn('../dist/codex-iroh.exe',[String(loop.address().port)],{windowsHide:true,stdio:['pipe','pipe','ignore']});
+  const child=spawn('../dist/codex-iroh.exe',[String(loop.address().port)],{windowsHide:true,env:{...process.env,CODEX_LAN_RELAY_PROFILE:relayProfile},stdio:['pipe','pipe','ignore']});
   child.on('error',()=>console.error('Iroh helper unavailable'));
   child.stdin.on('error',()=>{});
   child.once('close',()=>{iroh='';loop.close()});

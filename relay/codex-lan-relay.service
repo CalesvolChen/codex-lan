@@ -1,0 +1,26 @@
+[Unit]
+Description=Codex LAN private Iroh relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=codexrelay
+Group=codexrelay
+WorkingDirectory=/etc/codex-lan-relay
+ExecStart=/opt/codex-lan-relay/relay 0.0.0.0:28528
+Restart=on-failure
+RestartSec=10
+MemoryMax=192M
+CPUQuota=30%
+TasksMax=32
+LimitNOFILE=512
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

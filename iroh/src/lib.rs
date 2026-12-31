@@ -6,7 +6,7 @@ use iroh::{
 use std::{collections::HashMap, sync::OnceLock, time::Duration};
 use tokio::{
     net::{TcpListener, TcpStream},
-    sync::{Mutex, OnceCell},
+    sync::Mutex,
     time::timeout,
 };
 
@@ -21,21 +21,75 @@ pub async fn bridge(
     Ok(())
 }
 
-static ENDPOINT: OnceCell<Endpoint> = OnceCell::const_new();
-type Pool = Mutex<HashMap<EndpointId, std::sync::Arc<Mutex<Option<Connection>>>>>;
+pub fn builder(profile: &str) -> Result<iroh::endpoint::Builder> {
+    if profile.is_empty() {
+        return Ok(Endpoint::builder(presets::N0));
+    }
+    use rustls::pki_types::{CertificateDer, pem::PemObject};
+    let (url, pem) = profile
+        .split_once('\n')
+        .ok_or_else(|| anyhow::anyhow!("invalid relay profile"))?;
+    let url: iroh::RelayUrl = url.trim().parse()?;
+    anyhow::ensure!(url.scheme() == "https" && url.domain().is_some());
+    let quic = iroh_relay::RelayQuicConfig::new(url.port_or_known_default().unwrap());
+    let relay = iroh_relay::RelayConfig::new(url, Some(quic));
+    let root = CertificateDer::from_pem_slice(pem.as_bytes())?;
+    Ok(Endpoint::builder(presets::Minimal)
+        .ca_tls_config(iroh_relay::tls::CaTlsConfig::embedded().with_extra_roots([root]))
+        .relay_mode(iroh::RelayMode::Custom(relay.into())))
+}
+
+#[derive(Default)]
+struct Peer {
+    endpoint: Option<Endpoint>,
+    connection: Option<Connection>,
+    config: [u8; 32],
+}
+type Pool = Mutex<HashMap<EndpointId, std::sync::Arc<Mutex<Peer>>>>;
 static POOL: OnceLock<Pool> = OnceLock::new();
 
 pub async fn tunnel(id: EndpointId) -> Result<i32> {
-    let ep = ENDPOINT
-        .get_or_try_init(|| Endpoint::bind(presets::N0))
-        .await?;
+    configured(id, "", "").await
+}
+
+async fn configured(id: EndpointId, profile: &str, device_hash: &str) -> Result<i32> {
+    use sha2::{Digest, Sha256};
     let slot = {
         let mut pool = POOL.get_or_init(Default::default).lock().await;
         pool.entry(id).or_default().clone()
     };
     let mut guard = slot.lock().await;
-    if guard.as_ref().is_none_or(|c| c.close_reason().is_some()) {
-        let connection = ep.connect(id, ALPN).await?;
+    let config: [u8; 32] = Sha256::new()
+        .chain_update(profile)
+        .chain_update(device_hash)
+        .finalize()
+        .into();
+    if guard.endpoint.is_none() || guard.config != config {
+        let mut b = builder(profile)?;
+        if !profile.is_empty() {
+            anyhow::ensure!(device_hash.len() == 64);
+            let seed = Sha256::new()
+                .chain_update(b"codex-lan-mobile-v1")
+                .chain_update(device_hash)
+                .finalize();
+            b = b.secret_key(iroh::SecretKey::from_bytes(&seed.into()));
+        }
+        *guard = Peer {
+            endpoint: Some(b.bind().await?),
+            connection: None,
+            config,
+        };
+    }
+    if guard
+        .connection
+        .as_ref()
+        .is_none_or(|c| c.close_reason().is_some())
+    {
+        let mut addr = iroh::EndpointAddr::new(id);
+        if !profile.is_empty() {
+            addr = addr.with_relay_url(profile.lines().next().unwrap().trim().parse()?);
+        }
+        let connection = guard.endpoint.as_ref().unwrap().connect(addr, ALPN).await?;
         // Allow direct path validation before opening the first application stream.
         for _ in 0..8 {
             if connection
@@ -47,9 +101,9 @@ pub async fn tunnel(id: EndpointId) -> Result<i32> {
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        *guard = Some(connection);
+        guard.connection = Some(connection);
     }
-    let conn = guard.as_ref().unwrap().clone();
+    let conn = guard.connection.as_ref().unwrap().clone();
     drop(guard);
     let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
     let port = listener.local_addr()?.port();
@@ -65,16 +119,25 @@ pub async fn tunnel(id: EndpointId) -> Result<i32> {
 }
 
 // Four Java longs encode the 32-byte public key, big endian. No JVM objects retained.
+#[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_lan_codex_mobile_Iroh_open(
-    _: usize,
-    _: usize,
+    mut env: jni::JNIEnv,
+    _: jni::objects::JClass,
     a: i64,
     b: i64,
     c: i64,
     d: i64,
+    profile: jni::objects::JString,
+    hash: jni::objects::JString,
 ) -> i32 {
     static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+    let Ok(profile) = env.get_string(&profile).map(String::from) else {
+        return 0;
+    };
+    let Ok(hash) = env.get_string(&hash).map(String::from) else {
+        return 0;
+    };
     std::panic::catch_unwind(|| {
         let mut key = [0; 32];
         for (out, v) in key.chunks_exact_mut(8).zip([a, b, c, d]) {
@@ -91,7 +154,7 @@ pub extern "system" fn Java_lan_codex_mobile_Iroh_open(
                 .unwrap()
         })
         .block_on(async {
-            timeout(Duration::from_secs(14), tunnel(id))
+            timeout(Duration::from_secs(14), configured(id, &profile, &hash))
                 .await
                 .ok()
                 .and_then(Result::ok)
