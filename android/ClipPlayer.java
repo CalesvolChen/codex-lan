@@ -175,7 +175,7 @@ final class ClipPlayer extends Dialog {
      if(Math.abs(dx)<=Math.abs(dy)){ignore=true;return true;}
      horizontal=dragging=true;resume=playing;
      origin=finished?seek.getMax():video.getCurrentPosition();
-     pause();showControls(true);preview.setVisibility(View.VISIBLE);
+     pause();preview.setVisibility(View.VISIBLE);
     }
     int range=Math.min(120000,seek.getMax());
     target=(int)Math.max(0,Math.min(seek.getMax(),origin+dx/view.getWidth()*range));
@@ -208,17 +208,18 @@ final class ClipPlayer extends Dialog {
   playing=run;
   toggle.setContentDescription(finished?"重新播放":run?"暂停":"播放");
   toggle.setImageDrawable(a.ui.icon(finished?"refresh":run?"pause":"play",0xff1a1b1f,20));
-  showControls(true);
+  showControls(shown);
  }
- // Keep the frame still during normal auto-hide. Only immersive playback uses the entire window.
+ // Equal vertical insets keep the video centered even when the title needs space.
  void fitVideo(){
-  int top=immersive&&bar.getVisibility()==View.INVISIBLE?0:bar.getBottom()+a.dp(8);
-  stage.setPadding(0,top,0,0);
+  int inset=immersive&&bar.getVisibility()==View.INVISIBLE?0:bar.getBottom()+a.dp(4);
+  stage.setPadding(0,inset,0,inset);
  }
  void showControls(boolean visible){
   a.h.removeCallbacks(fade);a.h.removeCallbacks(tick);
   if(shown!=visible){
    shown=visible;
+   if(visible&&ready&&!playing&&!finished&&!dragging)position(video.getCurrentPosition());
    for(View v:new View[]{bar,deck}){
     v.animate().cancel();v.setVisibility(View.VISIBLE);
     v.animate().alpha(visible?1:0).translationY(visible?0:(v==deck?1:-1)*a.dp(9)).setDuration(180)
