@@ -14,6 +14,12 @@ final class Visualization extends LinearLayout {
  final TextView status,expand;
  WebView web;
  Dialog dialog;
+ int inlineHeight;
+
+ // Let the timeline intercept vertical drags even when Chromium asks to own them.
+ @Override public void requestDisallowInterceptTouchEvent(boolean disallow){
+  super.requestDisallowInterceptTouchEvent(false);
+ }
  int generation;
 
  static void add(Main a,LinearLayout row,JSONObject msg,String marker){
@@ -67,8 +73,29 @@ final class Visualization extends LinearLayout {
    s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setBlockNetworkLoads(true);
    s.setCacheMode(WebSettings.LOAD_NO_CACHE);s.setJavaScriptEnabled(true);
    String policy="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-src 'self' about:";
+   // Only a bounded numeric height crosses the sandbox. No native JS interface.
+   String frame="<!doctype html><meta charset=utf-8><style>body{margin:0;display:flow-root;overflow-wrap:anywhere}"
+    +"html.inline{overflow-y:clip!important}html.inline ::-webkit-scrollbar{width:0}</style>"
+    +"<script>document.documentElement.classList.add('inline');"
+    +"addEventListener('message',e=>{if(e.source===parent)document.documentElement.classList.toggle('inline',e.data==='inline')});"
+    +"addEventListener('DOMContentLoaded',()=>{const b=document.body;"
+    +"const report=()=>parent.postMessage(Math.ceil(Math.max(b.scrollHeight,b.getBoundingClientRect().height)),'*');"
+    +"new ResizeObserver(report).observe(b);addEventListener('load',report);report()});</script>"+html;
+   String measure="<script>addEventListener('message',e=>{if(e.source===frames[0]&&Number.isFinite(e.data)&&e.data>0)"
+    +"document.title='height-'+Math.min(65536,Math.ceil(e.data*devicePixelRatio))});</script>";
    String doc="<!doctype html><meta name=viewport content='width=device-width, initial-scale=1'><meta http-equiv=\"Content-Security-Policy\" content=\""+policy+"\"><style>html,body,iframe{border:0;margin:0;width:100%;height:100%;display:block}body{overflow:hidden}</style>"
-    +"<iframe sandbox='allow-scripts' srcdoc=\"<!doctype html><meta charset=utf-8><style>body{margin:0;overflow-wrap:anywhere}</style>"+android.text.TextUtils.htmlEncode(html)+"\"></iframe>";
+    +measure+"<iframe sandbox='allow-scripts' srcdoc=\""+android.text.TextUtils.htmlEncode(frame)+"\"></iframe>";
+   web.setWebChromeClient(new WebChromeClient(){
+    public void onReceivedTitle(WebView w,String title){
+     if(w!=web||title==null||!title.matches("height-[0-9]{1,5}"))return;
+     int height=Math.max(a.dp(24),Math.min(65536,Integer.parseInt(title.substring(7))));
+     inlineHeight=height;
+     if(dialog==null&&w.getLayoutParams().height!=height){
+      ViewGroup.LayoutParams lp=w.getLayoutParams();
+      lp.height=height;w.setLayoutParams(lp);
+     }
+    }
+   });
    String url="https://prototype.invalid/index.html";
    web.setWebViewClient(new WebViewClient(){
     public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
@@ -81,18 +108,18 @@ final class Visualization extends LinearLayout {
      if(w==web){if(dialog!=null)dialog.dismiss();failed();}return true;
     }
    });
-   web.setOnTouchListener((v,e)->{
-    if(e.getActionMasked()==MotionEvent.ACTION_DOWN)v.getParent().requestDisallowInterceptTouchEvent(true);
-    return false;
-   });
+   web.setVerticalScrollBarEnabled(false);
+   web.setOverScrollMode(OVER_SCROLL_NEVER);
    attachInline();
    web.loadUrl(url);
    status.setText("交互原型");expand.setVisibility(VISIBLE);
   }catch(RuntimeException e){failed();}
  }
  void attachInline(){
-  int height=Math.max(a.dp(265),Math.min(a.dp(620),a.getResources().getDisplayMetrics().heightPixels*2/3));
-  addView(web,-1,height);
+  addView(web,-1,inlineHeight>0?inlineHeight:a.dp(265));
+ }
+ void mode(String mode){
+  web.evaluateJavascript("frames[0]?.postMessage('"+mode+"','*')",null);
  }
  void fullscreen(){
   if(web==null||dialog!=null)return;
@@ -106,8 +133,8 @@ final class Visualization extends LinearLayout {
   removeView(web);a.fill(box,web);dialog=d;d.setContentView(box);
   d.setOnDismissListener(x->{
    dialog=null;
-   if(web!=null&&web.getParent()==box){box.removeView(web);attachInline();}
+   if(web!=null&&web.getParent()==box){box.removeView(web);attachInline();mode("inline");}
   });
-  d.show();
+  d.show();mode("fullscreen");
  }
 }
