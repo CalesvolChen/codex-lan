@@ -7,7 +7,7 @@ AGENTS.md[SG7S]: F:规定安装、协作占用、认知维护和验收后发布�
 Install-LAN.ps1[OV6T]: F:检查桌面运行依赖并注册托盘登录启动 | R:code:desktop/Tray.cs | A:VerifyOnly,Rollback | S:仅验证时在注册前返回
 Install.cmd[EV4T]: F:转发参数到安装脚本并在失败时暂停 | R:code:Install-LAN.ps1 | A:- | S:-
 LICENSE[SG4T]: F:授予项目代码的 MIT 使用许可并声明免责 | R:code:README.md | A:- | S:-
-README.md[SG6L]: F:介绍双端功能、连接条件、构建部署与开发索引 | R:code:AGENTS.md,code:使用说明.md | A:- | S:第三方组件各自保留许可
+README.md[SG6L]: F:介绍双端功能、连接条件、构建部署与交接实验 | R:code:AGENTS.md,code:使用说明.md | A:- | S:第三方组件各自保留许可
 Start-LAN.ps1[OV5T]: F:启动托盘或执行隔离生命周期检查 | R:code:desktop/Tray.cs | A:SandboxCheck | S:-
 build-iroh.ps1[OV5T]: F:按锁定依赖编译安卓原生库与电脑隧道进程 | R:code:iroh/Cargo.toml,code:build.ps1 | A:Offline | S:安卓目标为 arm64
 build-tray.ps1[OV5T]: F:编译托盘和设备窗体为桌面程序 | R:code:desktop/Tray.cs,code:desktop/DeviceWindow.cs | A:Output | S:-
@@ -187,7 +187,7 @@ registry.mjs[PC5T]: F:按规范化项目路径登记和查找管家存储 | R:co
 ===/<repository>/experiments/kite/===
 Plain.java[TQ3T]: F:用标准输入输出调用手机交接纯文本处理 | R:code:android/HandoffText.java | A:main | S:-
 compare.py[XA4T]: F:离线比较交接基线与补充检索结果 | R:code:experiments/kite/Plain.java | A:baseline,compare,augment | S:-
-demand.py[KA4T]: F:按问题分词并回放交接检索实验 | R:code:experiments/kite/sample.json | A:terms,replay | S:中文按重叠双字切分
+demand.py[KA4S]: F:判断近期回复覆盖范围并按题筛选历史交接证据 | R:code:experiments/kite/compare.py | A:terms,signals,covered,choose,replay | S:实验只接收脱敏材料，旧回复按题号隔离且每批最多六条
 sample.json[FQ3T]: F:提供离线检索的合成问题和对话样本 | R:code:experiments/kite/demand.py | A:- | S:-
 
 ===/<repository>/iroh/===

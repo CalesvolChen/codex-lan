@@ -427,14 +427,14 @@ Get-Content -Raw experiments/kite/sample.json | work/kite-eval/venv/Scripts/pyth
 
 ### 按需检索回放
 
-完成上面的环境准备后，可用同一批脱敏 rows 和新增的 questions 字符串数组测试 [按需检索](experiments/kite/demand.py)。基础交接不预载旧笔记。较早摘录按连续两个汉字、英文词和版本号建立本地索引，不读取答案表或预设关键词。每题最多补一条，每批最多六条。问题与基础文本匹配充分时跳过，重复命中不重复加入。按题序处理，限额用尽后后续问题可能遗漏，适合同时跑单题对照。
+完成上面的环境准备后，可用同一批脱敏 rows 和新增的 questions 字符串数组测试 [按需检索](experiments/kite/demand.py)。基础交接不预载旧笔记。较早摘录按连续两个汉字、英文词和版本号建立本地索引，不读取答案表或预设关键词。常见操作指令和近期回复已覆盖的问题可跳过检索。指定三段及以上版本时要求旧回复包含对应版本。每题最多补一条，每批按相关性选取最多六条，仅附带标明适用题号的旧回复。非版本问题会隐藏旧版本号，减少不同问题之间的干扰。
 
 ```powershell
 Get-Content -Raw experiments/kite/sample.json | work/kite-eval/venv/Scripts/python.exe experiments/kite/demand.py work/kite-eval
 work/kite-eval/venv/Scripts/python.exe experiments/kite/test_demand.py work/kite-eval
 ```
 
-输出 base、demand、decisions 和 stored 分别表示基础交接、补充后的交接、各题检索决策和写入条数。相似词命中不能保证事实或版本一致。此入口仅做本地回放，不改变正式客户端。
+输出 base、demand、decisions 和 stored 分别表示基础交接、补充后的交接、各题检索决策和写入条数。calls 统计实际调用 KITE recall 的次数，同批相同查询复用结果。跳过和排序均采用启发式规则，仍可能漏掉历史信息或选错相似记录。此入口仅做本地回放，不改变正式客户端。
 
 ## AOCI-CODE 代码索引
 

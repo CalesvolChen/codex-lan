@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-31T10:46:19Z",
-  "updated_at": "2026-12-31T10:52:15Z",
+  "updated_at": "2026-12-31T10:56:24Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -41,9 +41,9 @@
     },
     "README.md": {
       "role": "index",
-      "sha256": "5fa6f9ab824904a1a8ad235f4f6aadb126b2d88e194f4edfac5777fabd232640",
-      "size": 46905,
-      "normalized_sha256": "13580c8e4a038738cd3437c553547d522850c736bb594039ec2d8a792f9988f7"
+      "sha256": "cbfc537d78bf1749432c6e07913ed84e08c33b3419d3761f39cd9dc3f2e7591c",
+      "size": 46687,
+      "normalized_sha256": "cbfc537d78bf1749432c6e07913ed84e08c33b3419d3761f39cd9dc3f2e7591c"
     },
     "Start-LAN.ps1": {
       "role": "index",
@@ -743,9 +743,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "29e6a5a672ac86fbd11de051c9d2bb33cffe394bdf123ac6a25338a2e3a4b2ae",
-      "size": 30425,
-      "normalized_sha256": "29e6a5a672ac86fbd11de051c9d2bb33cffe394bdf123ac6a25338a2e3a4b2ae"
+      "sha256": "0eb628bd879f3f7d5f80db2647eb69d3a738fc0e1948818c7419d037e8770a56",
+      "size": 30516,
+      "normalized_sha256": "0eb628bd879f3f7d5f80db2647eb69d3a738fc0e1948818c7419d037e8770a56"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1055,9 +1055,9 @@
     },
     "experiments/kite/demand.py": {
       "role": "index",
-      "sha256": "b29df3d3b0686008b886b64982667ed68ed8403ed6f044f4f6ef6dd00400703a",
-      "size": 2817,
-      "normalized_sha256": "2d7ceec165af761c884aab7098fc1809e44829d8428ef061a78201efa607ffcb"
+      "sha256": "ab2ba40d62985aed06a8cc44d9d00c72fc950e511f9dc3df6784050bf5df8edc",
+      "size": 6413,
+      "normalized_sha256": "ab2ba40d62985aed06a8cc44d9d00c72fc950e511f9dc3df6784050bf5df8edc"
     },
     "experiments/kite/sample.json": {
       "role": "index",
@@ -1067,9 +1067,9 @@
     },
     "experiments/kite/test_demand.py": {
       "role": "observe",
-      "sha256": "1a3e99d8ee642ec4a336a07ea566e0b82d99a9dfd332196517ecabcd8bd1436d",
-      "size": 1264,
-      "normalized_sha256": "c709a108cc324f2600ea8d11c50366cfcb90d7cc291bb43b40e6f0c8367e0080"
+      "sha256": "0d7ef42cc90fe7af1e8115ac19b4bff1a5d01a8cc5f44d453fff8639243b65a2",
+      "size": 2210,
+      "normalized_sha256": "0d7ef42cc90fe7af1e8115ac19b4bff1a5d01a8cc5f44d453fff8639243b65a2"
     },
     "iroh/Cargo.lock": {
       "role": "observe",

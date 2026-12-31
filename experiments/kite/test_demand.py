@@ -20,9 +20,24 @@ class DemandTest(unittest.TestCase):
 
     def test_limit(self):
         topics = ["天空颜色", "河流长度", "花园面积", "房屋高度", "风力等级", "历史年份", "星球质量"]
-        older = [dict(question=q, answer="样例") for q in topics]
+        older = [dict(question=q, answer=f"样例{i}") for i, q in enumerate(topics)]
         result = replay(older + self.rows[-2:], topics, classes)
-        self.assertEqual(result["decisions"], ["add"] * 6 + ["limit"])
+        self.assertEqual(result["decisions"].count("add"), 6)
+        self.assertEqual(result["decisions"].count("limit"), 1)
+        reverse = replay(older + self.rows[-2:], topics[::-1], classes)
+        self.assertEqual(result["decisions"], reverse["decisions"][::-1])
+
+    def test_version_and_actions(self):
+        rows = [dict(question="发布版本更新", answer="发布版本 2.3.1 使用红色"),
+                dict(question="发布版本更新", answer="发布版本 2.4.0 使用绿色"),
+                self.rows[-1]]
+        result = replay(rows, ["发布版本号？", "请更新发布版本", "把发布版本改成新版"], classes)
+        self.assertEqual(result["calls"], 0)
+        self.assertNotIn("红色", result["demand"])
+        prior = replay(rows, ["发布版本 2.3.1 使用什么颜色？"], classes)
+        self.assertIn("红色", prior["demand"])
+        absent = replay(rows, ["发布版本 2.3.10 使用什么颜色？"], classes)
+        self.assertEqual(absent["base"], absent["demand"])
 
 
 if __name__ == "__main__":
