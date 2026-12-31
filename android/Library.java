@@ -10,6 +10,7 @@ import static lan.codex.mobile.Main.*;
 
 final class Library {
  final Main a;
+ final Creators creators=new Creators();
  final Ui ui;
  LinearLayout tabs,pinned;
  TextView fold;
@@ -154,6 +155,7 @@ final class Library {
   body.removeAllViews();a.pad(body,12,0);
   boolean filtered=!a.query.trim().isEmpty();
   String prefix=collection();
+  creators.filter(a,body,this::render);
   if(filtered)a.add(body,a.button("在消息正文中搜索",0,a.BLUE,()->a.ws.search("")),-1,46);
 
   Map<String,List<JSONObject>> map=new LinkedHashMap<>();
@@ -161,14 +163,14 @@ final class Library {
   List<JSONObject> flat=new ArrayList<>();
   for(int i=0;i<a.list.length();i++){
    JSONObject o=a.list.optJSONObject(i);
-   if(!a.ws.show(o)||!(o.optString("title")+" "+o.optString("project")).toLowerCase(Locale.ROOT).contains(query))continue;
+   if(!creators.matches(o)||!a.ws.show(o)||!(o.optString("title")+" "+o.optString("project")+" "+o.optString("creator")).toLowerCase(Locale.ROOT).contains(query))continue;
    if(recent)flat.add(o);else map.computeIfAbsent(a.key(o),k->new ArrayList<>()).add(o);
   }
   if(!recent){
   int left=pinned.getChildCount()>1?pinned.getChildAt(1).getScrollX():0;
   pinned.removeAllViews();
   if(!recent&&!filtered&&prefix.isEmpty()){
-   extras(a,pinned,map);
+   extras(a,pinned,map,creators);
    if(pinned.getChildCount()>1){
     View strip=pinned.getChildAt(1);strip.post(()->strip.scrollTo(left,0));a.line(pinned);
    }
@@ -204,12 +206,13 @@ final class Library {
   return Comparator.comparingInt((JSONObject o)->o.optBoolean("pin")?o.optInt("threadPinOrder",-1):Integer.MAX_VALUE)
    .thenComparingInt(o->a.priority(a.state(o)));
  }
- static void extras(Main a,LinearLayout parent,Map<String,List<JSONObject>> map){
+ static void extras(Main a,LinearLayout parent,Map<String,List<JSONObject>> map,Creators creators){
   ArrayList<JSONObject> pins=new ArrayList<>();
   for(List<JSONObject> group:map.values())for(JSONObject row:group)
    if(row.has("id")&&row.optBoolean("pin"))pins.add(row);
   for(int i=0;a.projectRows!=null&&i<a.projectRows.length();i++){
    JSONObject p=a.projectRows.optJSONObject(i);String id=a.key(p);
+   if(!creators.matches(p)&&!map.containsKey(id))continue;
    if(p.has("pinOrder"))pins.add(p);
    if(!map.containsKey(id))map.put(id,new ArrayList<>(Collections.singletonList(p)));
   }
@@ -385,6 +388,7 @@ final class Library {
   LinearLayout heading=a.box(false);a.add(col,heading,-1,-2);
   markers(a,heading,o,withProject);
   TextView t=a.txt(o.optString("title"),15,INK,o.optBoolean("unread"));a.one(t);a.fill(heading,t);
+  if(o.has("creator")){TextView source=a.txt(Creators.caption(o),12,GREY,false);a.one(source);col.addView(source);}
   if(!o.optString("legacyFolder").isEmpty())col.addView(a.txt("仅 LAN 隐藏",12,GREY,false));
   if(withProject){a.gap(col,4);TextView p=a.txt(o.optString("project"),13,GREY,false);a.one(p);col.addView(p);}
   a.space(row,10);String s=a.state(o);

@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {annotateCreators} from '../desktop/creators.mjs';
+test('creation survives replies and renames, respects visibility and distinguishes identical names',()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec(`CREATE TABLE sent(id TEXT,result TEXT);
+ CREATE TABLE delivery_owner(request TEXT,device TEXT,creating INTEGER);
+ INSERT INTO sent VALUES('1','{"id":"a"}'),('2','{"id":"a"}'),('3','{"id":"b"}'),('4','invalid');
+ INSERT INTO delivery_owner VALUES('1','p',1),('2','q',0),('3','q',1),('4','q',1)`);
+ const map=new Map([['p',{mobileName:'同名'}],['q',{mobileName:'同名'}]]);
+ const rows=['a','b','c'].map(id=>({id,shared:true}));
+ rows.push({id:'a'});
+ const refresh=()=>annotateCreators(db,{byId:id=>map.get(id)},'p',rows);
+ refresh();
+ assert.equal(rows[0].createdHere,true);
+ assert.notEqual(rows[0].creatorKey,rows[1].creatorKey);
+ assert.equal(rows[2].creator,'来源未知');
+ assert.equal(rows[3].creator,undefined);
+ const key=rows[0].creatorKey;
+ map.get('p').alias='新名称';map.delete('q');refresh();
+ assert.equal(rows[0].creator,'新名称');assert.equal(rows[0].creatorKey,key);
+ assert.equal(rows[1].creator,'已移除设备');
+ db.close();
+});

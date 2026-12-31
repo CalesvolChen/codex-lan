@@ -19,6 +19,7 @@ import {wav} from './dictation.mjs';
 let dictating=false;
 import {projects,prepare,validMessage} from './compose.mjs';
 import {permissions,guestAllowed} from './access.mjs';
+import {annotateCreators} from './creators.mjs';
 import {registry} from './devices.mjs';
 import {overlayConfig} from './overlay.mjs';
 import {createServer} from 'node:https';
@@ -488,6 +489,7 @@ async function route(q,b,reply,r){
     delete entry.pinOnly;delete entry.pinOrder;
    }
   }
+  annotateCreators(record,devices,device.id,page.threads);
   const data=await withReadState(page);
   const order=new Map(pins?.ids?.map((id,i)=>[id,i]));
   sync.annotate(data);

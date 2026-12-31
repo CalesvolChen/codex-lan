@@ -7,6 +7,7 @@ import java.util.*;
 
 final class SideList extends TabSwipe {
  final Main a;
+ final Creators creators=new Creators();
  final LinearLayout rows;
  final EditText search;
  final TextView fold,heading;
@@ -209,12 +210,13 @@ final class SideList extends TabSwipe {
   if(view.equals("tasks")){projects.clear();updateFoldButton();a.board.render(rows,search.getText().toString(),true);return;}
   if(search.length()>0)a.add(rows,a.button("在消息正文中搜索",0,a.BLUE,()->{SearchPanel panel=new SearchPanel(a,"");panel.query=search.getText().toString();panel.show();}),-1,46);
   Map<String,List<JSONObject>> groups=new LinkedHashMap<>();
+  creators.filter(a,rows,()->{sig="";update();});
   List<JSONObject> flat=new ArrayList<>();
   for(int i=0;i<a.list.length();i++){
    JSONObject o=a.list.optJSONObject(i);
    if(archived()?!o.optString("folder").equals("archive"):!o.optString("folder").isEmpty())continue;
    if(view.equals("unread")&&!o.optBoolean("unread"))continue;
-   if(!(o.optString("title")+" "+o.optString("project")).toLowerCase().contains(search.getText().toString().toLowerCase().trim()))continue;
+   if(!creators.matches(o)||!(o.optString("title")+" "+o.optString("project")+" "+o.optString("creator")).toLowerCase().contains(search.getText().toString().toLowerCase().trim()))continue;
    if(filtered()){flat.add(o);continue;}
    groups.computeIfAbsent(a.key(o),k->new ArrayList<>()).add(o);
   }
@@ -226,7 +228,7 @@ final class SideList extends TabSwipe {
    if(flat.isEmpty())a.add(rows,a.ui.center("暂无匹配会话",14,a.GREY),-1,74);
    return;
   }
-  if(search.length()==0)Library.extras(a,rows,groups);
+  if(search.length()==0)Library.extras(a,rows,groups,creators);
   projects.clear();projects.addAll(groups.keySet());
   if(groups.isEmpty())a.add(rows,a.ui.center(search.length()>0?"没有匹配的会话":a.hasSnapshot?"暂无会话":"正在读取会话…",14,a.GREY),-1,86);
   List<List<JSONObject>> ordered=new ArrayList<>(groups.values());Library.order(ordered);
@@ -269,7 +271,11 @@ final class SideList extends TabSwipe {
     LinearLayout line=a.box(false);a.pad(line,10,10);
     boolean open=o.optString("id").equals(a.thread);line.setBackground(a.ui.touch(open?a.ui.shade(a.BLUE):0,13));line.setSelected(open);
     Library.markers(a,line,o,true);
-    TextView title=a.txt(o.optString("title"),15,open?a.BLUE:Main.INK,open);a.one(title);a.fill(line,title);
+    TextView title=a.txt(o.optString("title"),15,open?a.BLUE:Main.INK,open);a.one(title);
+    if(o.has("creator")){
+     LinearLayout col=a.box(true);a.fill(line,col);col.addView(title);
+     TextView source=a.txt(Creators.caption(o),12,a.GREY,false);a.one(source);col.addView(source);
+    }else a.fill(line,title);
     if(a.priority(a.state(o))<3)line.addView(a.badge(a.state(o)));
     line.setOnClickListener(v->{
      if(!open)a.ws.open(o);
