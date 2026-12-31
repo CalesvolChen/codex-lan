@@ -252,8 +252,7 @@ sealed class Tray : ApplicationContext {
         };wait.Start();
     }
     void ShowDevices(){
-        var devices=new ContextMenuStrip();
-        devices.Closed+=(s,e)=>devices.Dispose();
+        var devices=form.PrepareDevices();
         try{
             if(ready&&File.Exists(file("devices.tsv")))
             foreach(string line in File.ReadAllLines(file("devices.tsv"),Encoding.UTF8)){
@@ -278,7 +277,7 @@ sealed class Tray : ApplicationContext {
             }
             if(devices.Items.Count==0)devices.Items.Add("暂无已配对设备").Enabled=false;
         }catch(IOException){
-            devices.Items.Clear();devices.Items.Add("设备列表正在更新，请重试").Enabled=false;
+            form.PrepareDevices().Items.Add("设备列表正在更新，请重试").Enabled=false;
         }
         devices.Show(form.Devices,0,form.Devices.Height);
     }

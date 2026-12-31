@@ -10,6 +10,18 @@ sealed class DeviceWindow : Form {
     internal readonly PictureBox Code=new PictureBox();
     internal readonly Button Primary=new ActionButton(false), CancelCode=new ActionButton(true);
     internal readonly Button Devices=new ActionButton(true){Text="已配对设备与权限",Bounds=new Rectangle(190,190,226,44)};
+    // WinForms still uses the menu after Closed while unwinding a submenu click.
+    // Keep it alive for the window's lifetime, refreshing only the entries.
+    readonly ContextMenuStrip deviceMenu=new ContextMenuStrip();
+    internal ContextMenuStrip PrepareDevices(){
+        if(deviceMenu.Visible)deviceMenu.Close();
+        while(deviceMenu.Items.Count>0)deviceMenu.Items[0].Dispose();
+        return deviceMenu;
+    }
+    protected override void Dispose(bool disposing){
+        if(disposing)deviceMenu.Dispose();
+        base.Dispose(disposing);
+    }
     readonly Label state,caption,detail,hint;
     bool connected,showCode;
 
