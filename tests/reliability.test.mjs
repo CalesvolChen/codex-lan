@@ -89,13 +89,13 @@ test('APK must match manifest and digest',()=>{
  try{
   const data=Buffer.from('fixture');
   writeFileSync(join(dir,'Codex-LAN.apk'),data);
-  assert.equal(verifiedApk(b,dir),null);
+  assert.equal(verifiedApk(b,dir,null),null);
   const digest=createHash('sha256').update(data).digest('hex').toUpperCase();
   writeFileSync(join(dir,'Codex-LAN.sha256'),[b.version,b.code,digest].join(' '));
-  assert.deepEqual(verifiedApk(b,dir),data);
-  assert.equal(verifiedApk({...b,code:b.code+1},dir),null);
+  assert.deepEqual(verifiedApk(b,dir,null),data);
+  assert.equal(verifiedApk({...b,code:b.code+1},dir,null),null);
   writeFileSync(join(dir,'Codex-LAN.apk'),'changed');
-  assert.equal(verifiedApk(b,dir),null);
+  assert.equal(verifiedApk(b,dir,null),null);
  }finally{rmSync(dir,{recursive:true})}
 });
 test('receipt survives dequeue, scoped to device and thread, no replay',async()=>{

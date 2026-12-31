@@ -402,7 +402,7 @@ python tests/long_chat.py --adb "$sdk\platform-tools\adb.exe" --transport N --di
 - 正文搜索可组合筛选项目、时间、消息类型和发送者。会话菜单新增问题目录。首页及平板「更多」提供批量已读、归档和恢复。
 - 同一电脑的配对设备协调任务提醒，可在「通知健康」指定优先设备。平板实体键盘回车先经过输入法，候选词提交不再触发提前发送。
 - 自动化回归可运行 `node --test tests/*.test.mjs`。在空的编译目录中用 `javac --release 11 -encoding UTF-8 -d work/ime android/EnterGate.java tests/EnterGateTest.java` 和 `java -cp work/ime lan.codex.mobile.EnterGateTest` 检查回车处理。
-- 真机回归需要 Python 3 和 ADB。打开手机竖屏首页或平板横屏双栏并关闭弹窗，运行 `python tests/mobile_ui.py --serial <设备序列号> --model "<设备型号>" --layout phone --cycle`，平板改用 `--layout tablet`。可通过 `--adb` 指定程序路径。脚本检查标签、按钮重复、位置、边界及文字可用宽度，轮换三个标签后恢复原标签。宽度检查只能提示截断风险，不能判断所有字体的实际显示效果。
+- 真机回归需要 Python 3 和 ADB，先[配置本机测试设备](#开发与发布)。打开手机竖屏首页或平板横屏双栏并关闭弹窗，运行 `python tests/mobile_ui.py --transport N --layout phone --cycle`，平板改用 `--layout tablet`。可通过 `--adb` 指定程序路径。脚本检查标签、按钮重复、位置、边界及文字可用宽度，轮换三个标签后恢复原标签。宽度检查只能提示截断风险，不能判断所有字体的实际显示效果。
 
 ## 1.6.3 更新
 
@@ -500,7 +500,23 @@ pwsh -File ./build-tray.ps1
 
 ## 开发与发布
 
-维护者的 Agent 每轮修改验收通过后，都会在交付前更新本页、提交相关改动、推送到 GitHub 并核对远端提交号。即使只改文档或配置也执行此流程。这项约束随仓库中的 [AGENTS.md](AGENTS.md#开发验收后的自动提交与推送) 同步，维护者换电脑或新开会话后仍适用。普通用户安装或使用时不会触发推送。
+首次开发时对 Agent 说 **「初始化这台电脑的 Codex LAN 开发环境」**。Agent 先检查工具、SDK、已有签名、Git 目标和 ADB 已授权设备，再按检测结果给出选项。选择协作者开发、只编译和自动测试，或恢复已有维护者环境。每台设备可以忽略、列入必测清单或指定为受保护的主力机。多台测试设备按选择顺序验收。可以只用模拟器，也可以先不绑定。无需手写配置或提供设备序列号。普通安装和日常使用不触发该流程。
+
+配置保存在当前 Windows 用户的 `%LOCALAPPDATA%\CodexLAN\development\`。同一台 PC 上的项目克隆、工作树和隔离快照共用 `profile.json`、可选的 `AGENTS.local.md` 及 `acceptance\`。更换电脑后重新检测。SDK 先使用显式参数、环境变量，再查本机配置、仓库本地提示和 Android Studio 默认目录。实际配置、验收记录和签名均留在本机。[示例](tools/agent/profile.example.json) 仅用于了解结构。
+
+以下命令使用 `python tools/agent/kit.py` 前缀。Agent 也可以按[初始化说明](AGENTS.md#首次开发初始化)代为操作。
+
+| 操作 | 命令 |
+|---|---|
+| 检测或查看配置 | `devices` 显示短选择码和当前 transport。加 `--offline` 跳过 ADB。每台设备仅保留一条连接 |
+| 绑定设备 | `init --test PICK1 --test PICK2 --primary PICK3`，按需要省略参数或增加测试机。只编译用 `init --none`。变更需列出完整选择并加 `--replace REVISION` |
+| 查看候选 | `acceptance` 核对构建版本、包名和哈希，显示各项结果。下列 HASH 使用完整 SHA-256，N 使用当前 transport |
+| 测试与登记 | `deploy --transport N --sha256 HASH` 保留数据安装。实际交互验收通过后用 `acceptance --transport N --sha256 HASH --passed`，失败改用 `--failed` 撤销该项和后续结果 |
+| 更新主力机 | `deploy --primary --transport N --sha256 HASH`。只有同一配置下全部必测设备依次通过同一个包才允许 |
+
+验收和安装可用 `--dist 目录` 指向同版本隔离候选。工具会回读设备已装 APK 的哈希，交互结果由执行者如实登记。UI、长会话和菜单回归脚本只能使用登记的测试设备。已配置开发环境的桌面服务只提供已通过本机验收的 APK 下载，升级服务代码后重启生效，旧包不自动补记。未配置开发环境的普通安装仍按原有版本和哈希检查。上述检查覆盖项目工具，无法限制用户在项目外直接操作 ADB。
+
+协作者使用自己的签名和工作分支，提交 PR 时列明未覆盖的测试。官方发布由维护者在自己的环境重新验收。恢复维护者配置时使用原签名、可信的已签名构建和 `init --maintainer` 加设备选项，正式验收要求真机。维护者在官方 main 上每轮仓库修改验收通过后，Agent 按[发布规则](AGENTS.md#开发验收后的自动提交与推送)自动更新本页、提交、推送并核对远端，包括文档和配置改动。发布前 `publisher` 核对签名、目标和推送预检，本地角色不授予远端权限。仅修改本机私有配置不会触发推送。
 
 ## Iroh 异地连接（可选测试）
 
@@ -612,7 +628,7 @@ work/kite-eval/venv/Scripts/python.exe experiments/kite/test_demand.py work/kite
 | `compare` | 使用 o200k_base 对比 Git 命令原始输出和 RTK 输出，包含错误流，并列出读取调用文件与仅查询位置的大小。首次使用需联网获取词表，缓存限于本项目。只输出计数，属于样本对照，不能推算完整会话账单 |
 | `git status`、`git diff`、`git log` | 显式调用本地 RTK 查看摘要。完整审查用原生 Git |
 | `refs ReceiptPolicy` | 查标识符所在文件和行号，包含同名项与注释。Java 编译失败或查找测试时交叉核对 |
-| `test --plan`、`test`、`test --all` | 默认按未提交变更选测，也可传仓库相对路径。未知或无变更时运行全部 Node 测试和 12 个可独立运行的 Java 测试类。设置 JAVA_HOME，日志在 work/agent-kit。单独的 JSON、设备、Rust、KITE 验收仍按改动执行 |
+| `test --plan`、`test`、`test --all` | 默认按未提交变更选测，也可传仓库相对路径。未知或无变更时运行全部 Node 测试、独立 Java 测试类及 Python 工具和设备策略测试。设置 JAVA_HOME，日志在 work/agent-kit。单独的 JSON、设备、Rust、KITE 验收仍按改动执行 |
 | `ui --transport N --expect "设置"` | N 来自 adb devices -l 的 transport_id。测试手机或平板须已在应用前台。UI Automator 只读检查应用节点，可省略精确文案断言。仅输出计数和旋转，不保存页面，不证明交互流程正确 |
 | `learn 投递` | 检索[已验证经验](tools/agent/lessons.md) |
 | `tokens --limit 3` | 仅读本机 sessions 中本仓最近有记录的会话，按累计事件显示输入、缓存输入、输出和总量。缓存与推理是子项。工具仅统计输出字符，阶段按事件间的输出片段粗分，无法精确分摊，不能作账单。日志格式变化或缺失会影响统计 |

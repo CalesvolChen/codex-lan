@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "role": "contributor",
+  "sdk": null,
+  "devices": [
+    {
+      "role": "test",
+      "id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "marketname": "Example phone",
+      "model": "Example-1",
+      "device": "example",
+      "emulator": false
+    },
+    {
+      "role": "primary",
+      "id": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      "marketname": "Example personal phone",
+      "model": "Example-2",
+      "device": "personal",
+      "emulator": false
+    }
+  ]
+}

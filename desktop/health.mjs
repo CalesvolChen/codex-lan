@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
+import {join} from 'node:path';
 
 export function release(xml){
  const version=/android:versionName="(\d+\.\d+\.\d+)"/.exec(xml)?.[1];
@@ -7,12 +8,26 @@ export function release(xml){
  if(!version||!code)throw Error('Missing LAN version');
  return {version,code,protocol:2};
 }
-export function verifiedApk(build,dir='../dist'){
+function accepted(home,build,hash){
+ // Ordinary installations have no development directory.
+ if(!home)return true;
+ try{fs.statSync(home)}catch(error){if(error.code==='ENOENT')return true;throw error}
+ const bytes=fs.readFileSync(join(home,'profile.json'));
+ const profile=JSON.parse(bytes);
+ const tests=profile.devices.filter(d=>d.role==='test');
+ if(profile.schema!==1||!['maintainer','contributor'].includes(profile.role)||!tests.length)return false;
+ const record=JSON.parse(fs.readFileSync(join(home,'acceptance',hash+'.json')));
+ return record.profile===createHash('sha256').update(bytes).digest('hex').toUpperCase()
+  &&record.apk===hash&&record.version===build.version&&record.code===String(build.code)
+  &&Array.isArray(record.passed)&&record.passed.length===tests.length
+  &&tests.every((d,i)=>d.id===record.passed[i]);
+}
+export function verifiedApk(build,dir='../dist',home=process.env.LOCALAPPDATA&&join(process.env.LOCALAPPDATA,'CodexLAN','development')){
  try{
   const meta=fs.readFileSync(dir+'/Codex-LAN.sha256','ascii').trim();
   const data=fs.readFileSync(dir+'/Codex-LAN.apk');
   const hash=createHash('sha256').update(data).digest('hex').toUpperCase();
-  if(meta===[build.version,build.code,hash].join(' '))return data;
+  if(meta===[build.version,build.code,hash].join(' ')&&accepted(home,build,hash))return data;
  }catch{}
  return null;
 }

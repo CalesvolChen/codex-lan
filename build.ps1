@@ -7,6 +7,10 @@ if((Test-Path -LiteralPath ../snapshot.json) -and (!(Test-Path -LiteralPath $key
  throw 'Isolated builds require the existing signing pair. Verify the primary installation first.'
 }
 if(!$Sdk){$Sdk=$env:ANDROID_SDK_ROOT}
+$profilePath="$env:LOCALAPPDATA\CodexLAN\development\profile.json"
+if(!$Sdk -and (Test-Path -LiteralPath $profilePath)){
+ $Sdk=(Get-Content -LiteralPath $profilePath -Raw -Encoding utf8 | ConvertFrom-Json).sdk
+}
 if(!$Sdk -and (Test-Path .local/android-sdk.txt)){$Sdk=(Get-Content .local/android-sdk.txt -First 1).Trim()}
 if(!$Sdk){$Sdk="$env:LOCALAPPDATA\Android\Sdk"}
 if(!(Test-Path -LiteralPath "$Sdk\platforms\android-36\android.jar")){throw 'Set ANDROID_HOME or pass -Sdk with Android Platform 36 installed.'}

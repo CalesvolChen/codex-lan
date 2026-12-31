@@ -1,14 +1,21 @@
 """Read-only UI checks except for tab navigation and reversible section toggles. Start on the phone home or split tablet view."""
 import argparse
+from pathlib import Path
+import sys
 import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/agent"))
+import devices
+
 parser = argparse.ArgumentParser()
-parser.add_argument("--adb", default="adb")
-parser.add_argument("--serial", required=True)
-parser.add_argument("--model", required=True)
+parser.add_argument("--adb")
+target = parser.add_mutually_exclusive_group(required=True)
+target.add_argument("--serial")
+target.add_argument("--transport", type=int)
+parser.add_argument("--model")
 parser.add_argument("--layout", choices=["phone", "tablet"], required=True)
 parser.add_argument("--cycle", action="store_true", help="Visit tabs and restore initial selection")
 parser.add_argument("--swipe", action="store_true", help="Swipe across the tab strip and list in both directions")
@@ -19,10 +26,12 @@ parser.add_argument("--popups", action="store_true", help="Check keyboard and bu
 parser.add_argument("--drawer", action="store_true", help="Verify tap-only drawer tabs from phone chat (requires Pillow)")
 parser.add_argument("--answer-voice", action="store_true", help="Check an open custom answer without recording or submitting")
 args = parser.parse_args()
+args.adb, number = devices.test_target(args.transport, args.adb, args.serial)
+connection = [args.adb, "-t", str(number)]
 
 
 def adb(*cmd):
-    return subprocess.check_output([args.adb, "-s", args.serial, *cmd], timeout=25).decode("utf-8", "replace")
+    return subprocess.check_output([*connection, *cmd], timeout=25).decode("utf-8", "replace")
 
 
 def require(ok, label):
@@ -87,7 +96,8 @@ def inspect():
     return tabs, selected[0] if len(selected) == 1 else None, bool(options), (x, y, r, bottom)
 
 
-require(adb("shell", "getprop", "ro.product.model").strip() == args.model, "Wrong model")
+if args.model:
+    require(adb("shell", "getprop", "ro.product.model").strip() == args.model, "Wrong model")
 if args.answer_voice:
     def answer_format(nodes):
         controls = [n for n in nodes if n["content-desc"] in ("发送自定义回答", "使用自定义回答并继续")]
@@ -208,7 +218,7 @@ if args.drawer:
         x, _, r, _ = bounds[names.index(name)]
         gesture("tap", (x + r) // 2, y)
         screen = Image.open(BytesIO(subprocess.check_output(
-            [args.adb, "-s", args.serial, "exec-out", "screencap", "-p"], timeout=10)))
+            [*connection, "exec-out", "screencap", "-p"], timeout=10)))
         colors = [screen.getpixel((l + (r-l)//6, y))[:3] for l, _, r, _ in bounds]
         selected = colors.pop(names.index(name))
         require(colors[0] == colors[1] != selected, "Indicator did not move to " + name)

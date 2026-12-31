@@ -1,9 +1,14 @@
 """ADB regression for an already open, long Codex LAN chat. Never writes chat content to disk."""
 import argparse
+from pathlib import Path
+import sys
 import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/agent"))
+import devices
 
 PACKAGE = "lan.codex.mobile"
 
@@ -166,12 +171,12 @@ def anchors(nodes):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", action="store_true")
-    parser.add_argument("--adb", default="adb")
+    parser.add_argument("--adb")
     parser.add_argument("--transport", type=int, required=True)
     parser.add_argument("--swipes", type=int, default=8, choices=range(1, 61))
     parser.add_argument("--rounds", type=int, default=3, choices=range(1, 11))
     args = parser.parse_args()
-    chat = Chat(args.adb, args.transport)
+    chat = Chat(*devices.test_target(args.transport, args.adb))
     if args.directory:
         chat.directory()
     for i in range(args.rounds):

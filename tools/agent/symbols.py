@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess as sp
 import tempfile
+import devices
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / ".local/agent-kit"
@@ -17,10 +18,7 @@ class Unavailable(Exception):
 
 
 def inputs(root):
-    sdk = os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
-    if not sdk:
-        sdk = (root / ".local/android-sdk.txt").read_text(encoding="utf-8-sig").strip()
-    jar = Path(sdk) / "platforms/android-36/android.jar"
+    jar = devices.sdk_path(root) / "platforms/android-36/android.jar"
     if not jar.is_file():
         raise Unavailable("Android SDK 36 not found")
     java = shutil.which("java", path=str(Path(os.environ["JAVA_HOME"]) / "bin")

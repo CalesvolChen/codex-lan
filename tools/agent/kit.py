@@ -9,6 +9,7 @@ import subprocess as sp
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+import devices
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
@@ -61,7 +62,7 @@ def tests(args):
         raise SystemExit("Use paths or --all, not both")
     if not n and not j:
         raise SystemExit("No tests discovered")
-    print("Node:", len(n), "Java:", len(j), "Python: agent_kit_test")
+    print("Node:", len(n), "Java:", len(j), "Python: agent_kit_test, devices_test")
     if args.plan:
         print(" ".join(n + j))
         return
@@ -76,6 +77,7 @@ def tests(args):
             if sp.run([exe, *cmd[1:]], stdout=log, stderr=sp.STDOUT, cwd=ROOT, timeout=180).returncode:
                 raise SystemExit("FAILED: " + cmd[0] + " | " + log.name)
         run(sys.executable, "-B", "tests/agent_kit_test.py")
+        run(sys.executable, "-B", "tests/devices_test.py")
         if n:
             run("node", "--test", "--test-reporter=spec", *(f"tests/{s}.test.mjs" for s in n))
         if j:
@@ -164,16 +166,9 @@ def check_ui(xml, expected):
 
 
 def ui(args):
-    sdk = os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
-    if not sdk:
-        sdk = (ROOT / ".local/android-sdk.txt").read_text(encoding="utf-8-sig").strip()
-    adb = str(Path(sdk) / "platform-tools/adb.exe")
+    adb, number = devices.test_target(args.transport)
     def device(*cmd):
-        return sp.check_output([adb, "-t", str(args.transport), *cmd], timeout=30)
-    def prop(name):
-        return device("shell", "getprop", "ro.product." + name).decode().strip()
-    if (prop("device"), prop("model")) not in (("cmi", "Mi 10 Pro"), ("muyu", "24091RPADC")):
-        raise SystemExit("Not an approved test device")
+        return sp.check_output([adb, "-t", str(number), *cmd], timeout=30)
     if not re.search(rb"mCurrentFocus=.*\blan\.codex\.mobile/", device("shell", "dumpsys", "window")):
         raise SystemExit("Codex LAN must already be in the foreground")
     data = device("exec-out", "uiautomator", "dump", "/dev/tty")
@@ -228,10 +223,11 @@ def assist(args):
 
 
 def main():
-    if not sys.stdout.isatty():
+    if not sys.stdout.isatty() and hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(required=True)
+    devices.register(sub)
     t = sub.add_parser("test")
     t.add_argument("--all", action="store_true")
     t.add_argument("--plan", action="store_true")
@@ -264,7 +260,10 @@ def main():
         if action == "doctor":
             cmd.add_argument("--refresh", action="store_true")
     args = parser.parse_args()
-    args.run(args)
+    try:
+        args.run(args)
+    except (OSError, ValueError, ET.ParseError) as exc:
+        raise SystemExit(f"{type(exc).__name__}: check files and configuration") from None
 
 
 if __name__ == "__main__":
