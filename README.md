@@ -374,6 +374,22 @@ New-Item -ItemType File -Force .local/iroh.enabled | Out-Null
 - 可运行 `cargo test --manifest-path iroh/Cargo.toml --test relay -- --ignored`，使用临时端点和合成数据测试禁用直连后的公共中继。正式客户端已在 5G 下验证 P2P 直连、禁用直连后自动使用专用中继，以及恢复 Wi-Fi 后切回局域网。重启桌面服务期间可能短暂断连。
 - Android 确认只有蜂窝网络且已获取配对电脑的 Iroh 端点时，直接走 Iroh，避免每 20 秒重新尝试不可达的局域网地址。Wi-Fi、以太网、VPN 或网络状态不明确时保留原选路。一次 5G 强制自建中继复测中，18 次连接诊断耗时为 152–200 毫秒，均值 175.5 毫秒。
 
+## 项目管家（可选）
+
+在 Codex LAN 仓库根目录用 Node.js 24 执行以下命令，把最后的路径换成要协作的项目根目录。个人项目和共享项目分别按目录开启。只对可信、允许共享工程摘要的目录开启。本地配置包含绝对路径，请勿提交目标项目的 `.codex/config.toml`。
+
+```powershell
+node desktop/steward/manage.mjs enable "D:\Projects\Example"
+node desktop/steward/manage.mjs status "D:\Projects\Example"
+node desktop/steward/manage.mjs disable "D:\Projects\Example"
+```
+
+开启后进入目标目录，运行 `codex`，用 `/hooks` 审阅并信任指向 `desktop/steward/host.mjs` 的项目钩子。重新加载桌面项目，在新会话用 `/mcp` 检查 `project_steward`。未信任的钩子会跳过，单独连接 MCP 无法自动保护。关闭后同样需要重新加载。无需更新 APK 或重启托盘。
+
+同一台电脑、同一用户、同一项目目录下的 PC 原生会话和安卓接续的桌面会话共用任务表。每轮提示附带近期协作摘要，模型通过 `coordinate` 登记任务、申请或释放文件、汇报进度，通过 `board` 读取交接。任务描述与进度由模型填写，不保证每轮都有。不会自动复制原始提示。目录内各会话可见工程摘要和相对路径，不能用同一目录隔离不同权限组。记录保存在用户目录的 `.codex-lan/steward`，超过一天后在下次访问时清除。
+
+对支持的补丁、部分 PowerShell 直接写入、常用构建安装和 Git 写命令检查占用。冲突会拒绝本次操作，需先做独立工作，再查询、重读和重试。正常结束释放，异常时无活动 30 分钟后过期。外部编辑器、复杂脚本、超长后台命令、未加载钩子的会话和其他工作树仍需自行协调。管家不代为合并、发布或启动额外模型。
+
 ## 许可证
 
 项目原创代码采用 [MIT](LICENSE)。随仓库提供的第三方组件保留各自许可，详见 [ZXing](lib/Apache-2.0.txt)、[CommonMark](lib/CommonMark-LICENSE.txt)、[MathJax](android/assets/mathjax-LICENSE.txt) 和 [Mermaid](android/assets/mermaid-LICENSE.txt)。

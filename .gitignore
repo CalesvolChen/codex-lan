@@ -33,3 +33,4 @@ Thumbs.db
 .DS_Store
 /iroh/target/
 /relay/target/
+/.codex/config.toml
