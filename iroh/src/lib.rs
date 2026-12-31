@@ -52,6 +52,49 @@ pub async fn tunnel(id: EndpointId) -> Result<i32> {
     configured(id, "", "").await
 }
 
+// Keep the deployed per-pair identity identical for dialing and enrollment.
+fn mobile_key(device_hash: &str) -> Result<iroh::SecretKey> {
+    use sha2::{Digest, Sha256};
+    anyhow::ensure!(device_hash.len() == 64 && device_hash.bytes().all(|b| b.is_ascii_hexdigit()));
+    let seed = Sha256::new()
+        .chain_update(b"codex-lan-mobile-v1")
+        .chain_update(device_hash)
+        .finalize();
+    Ok(iroh::SecretKey::from_bytes(&seed.into()))
+}
+
+#[test]
+fn legacy_mobile_identity() {
+    use sha2::{Digest, Sha256};
+    let hash = "ab".repeat(32);
+    let old = Sha256::new()
+        .chain_update(b"codex-lan-mobile-v1")
+        .chain_update(&hash)
+        .finalize();
+    let previous = iroh::SecretKey::from_bytes(&old.into()).public();
+    assert_eq!(previous, mobile_key(&hash).unwrap().public());
+    assert_eq!(previous.to_string().len(), 64);
+    assert!(mobile_key("").is_err());
+}
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_lan_codex_mobile_Iroh_endpoint(
+    mut env: jni::JNIEnv,
+    _: jni::objects::JClass,
+    hash: jni::objects::JString,
+) -> jni::sys::jstring {
+    let Ok(hash) = env.get_string(&hash).map(String::from) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(key) = mobile_key(&hash) else {
+        return std::ptr::null_mut();
+    };
+    env.new_string(key.public().to_string())
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
+
 async fn configured(id: EndpointId, profile: &str, device_hash: &str) -> Result<i32> {
     use sha2::{Digest, Sha256};
     let slot = {
@@ -67,12 +110,7 @@ async fn configured(id: EndpointId, profile: &str, device_hash: &str) -> Result<
     if guard.endpoint.is_none() || guard.config != config {
         let mut b = builder(profile)?;
         if !profile.is_empty() {
-            anyhow::ensure!(device_hash.len() == 64);
-            let seed = Sha256::new()
-                .chain_update(b"codex-lan-mobile-v1")
-                .chain_update(device_hash)
-                .finalize();
-            b = b.secret_key(iroh::SecretKey::from_bytes(&seed.into()));
+            b = b.secret_key(mobile_key(device_hash)?);
         }
         *guard = Peer {
             endpoint: Some(b.bind().await?),

@@ -124,12 +124,12 @@ final class ConnectionPanel extends CenterPanel {
  }
  void paired(LinearLayout body){
   if(!pairing){w.remember(a.link);summary(body);}
-  action(body,"扫码添加电脑","plus",()->{dismiss();a.save();a.pair();});
+  action(body,"扫码添加电脑","plus",()->{if(a.computers.ready()){dismiss();a.save();a.pair();}});
   for(String pin:w.profiles().getAll().keySet()){
    if(pin.equals("active")||!pairing&&pin.equals(a.link.pin))continue;
    try{
     String host=new JSONObject(w.profiles().getString(pin,"")).getString("host");
-    action(body,host,"monitor",()->w.switchTo(pin));
+    if(a.computers.usable(pin))action(body,ComputerPicker.name(a,pin,host),"monitor",()->a.computers.select(pin));
    }catch(JSONException ignored){}
   }
   if(pairing)return;
@@ -146,6 +146,31 @@ final class ConnectionPanel extends CenterPanel {
   a.add(body,all,-1,-2);
  }
  void network(LinearLayout body){
+  String pin=a.link.pin,mode=Iroh.mode(pin);
+  String[] modes={"lan","private","auto"};
+  String[] names={"仅局域网或 VPN","允许专用 Iroh","跟随电脑的 Iroh 设置"};
+  text(body,"当前电脑的连接方式",INK);
+  for(int i=0;i<modes.length;i++){
+   String value=modes[i];
+   action(body,names[i],mode.equals(value)?"check":"monitor",()->{
+    if(mode.equals(value))return;
+    if(a.sending){a.toast("请等待发送结束再修改");return;}
+    String note="auto".equals(value)?"电脑未设置专用中继时可能使用公共发现及公共中继。":
+     "private".equals(value)?"仅允许已配置的专用中继，未配置时仅使用局域网或 VPN。":"下一次连接将不使用 Iroh，异地访问可能中断。";
+    new Prompt(a).over(this).setTitle("更改连接方式").setMessage(note+"不改变配对和项目授权。")
+     .setPositiveButton("确定",(d,j)->{
+      if(a.link==null||!pin.equals(a.link.pin)||a.sending||a.ws.locked)return;
+      Iroh.mode(pin,value);LanRoutes.changed();render(NETWORK);
+     }).setNegativeButton("取消",null).show();
+   });
+  }
+  a.line(body);
+  if(!Iroh.profile(a.link.pin).isEmpty()){
+   text(body,"专用 Iroh 中继",INK);
+   text(body,"已能连接的设备无需操作。新设备可用管理员发放的一次性邀请码生成申请。",GREY);
+   action(body,"使用中继邀请码","plus",this::enroll);
+   a.line(body);
+  }
   text(body,"异地组网地址",INK);
   EditText field=a.input("例如 100.90.10.2:18773");field.setSingleLine();field.setText(w.get("overlay"));
   field.setBackground(a.bg(a.ui.soft,10));a.pad(field,12,10);a.add(body,field,-1,50);
@@ -156,6 +181,31 @@ final class ConnectionPanel extends CenterPanel {
    w.put("overlay",value);LanRoutes.changed();a.toast(value.isEmpty()?"已恢复原地址":"已保存异地组网地址");
    render(HOME);
   });
+ }
+ void enroll(){
+  Link current=a.link;
+  EditText field=a.input("一次性邀请码");field.setSingleLine();field.setSaveEnabled(false);
+  field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+  field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+  field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+  a.pad(field,14,12);
+  new Prompt(a).over(this).setTitle("申请专用中继")
+   .setMessage("将申请串私下交给中继管理员确认。申请只绑定此设备与当前电脑，不会修改项目权限。")
+   .setView(field).setPositiveButton("复制申请串",(dialog,index)->{
+    if(current!=a.link||a.ws.locked||!a.resumed)return;
+    String code=field.getText().toString().trim();field.setText("");
+    String endpoint=Iroh.publicEndpoint(current.token);
+    if(endpoint.isEmpty()){a.toast("无法读取本设备的中继公钥");return;}
+    try{
+     String request=ComputerPolicy.request(code,endpoint);
+     if(request.isEmpty()){a.toast("邀请码格式不正确");return;}
+     ClipData clip=ClipData.newPlainText("中继申请",request);
+     android.os.PersistableBundle extra=new android.os.PersistableBundle();
+     extra.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extra);
+     a.getSystemService(ClipboardManager.class).setPrimaryClip(clip);
+     a.toast("已复制申请串，待管理员确认");
+    }catch(Exception failure){a.toast("无法生成中继申请");}
+   }).setNegativeButton("取消",null).show();
  }
  void report(LinearLayout body){
   text(body,"正在检查…",GREY);

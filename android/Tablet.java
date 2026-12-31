@@ -119,7 +119,7 @@ final class Tablet implements InputManager.InputDeviceListener {
     {"问题目录","Ctrl + J"},{"上一个问题","Ctrl + Shift + J"},{"搜索正文","Ctrl + F"},
     {"翻阅消息","PgUp / PgDn"},{"回到最新消息","Ctrl + End"}});
   shortcutGroup(body,"会话与工具",new String[][]{
-    {"切换会话","Ctrl + P"},{"新对话","Ctrl + N"},{"快捷指令","Ctrl + K"},
+    {"切换会话","Ctrl + P"},{"切换电脑","Ctrl + Shift + P"},{"新对话","Ctrl + N"},{"快捷指令","Ctrl + K"},
     {"聚焦会话搜索","Ctrl + B"},{"显示或收起本轮详情","Ctrl + Shift + B"},{"查看快捷键","Ctrl + /"}});
   shortcutGroup(body,"输入与听写",new String[][]{
     {"聚焦输入框","Ctrl + L"},{"应用预测","Tab"},{"实体键盘发送","Enter"},
@@ -161,6 +161,7 @@ final class Tablet implements InputManager.InputDeviceListener {
   int k=e.getKeyCode();
   if(e.hasModifiers(META_CTRL_ON)&&k==KEYCODE_SLASH){if(fire)show();return true;}
   if(!active)return false;
+  if(k==KEYCODE_P&&e.hasModifiers(META_CTRL_ON|META_SHIFT_ON)){if(fire)a.computers.toggle();return true;}
   if(chat&&k==KEYCODE_TAB)return predictionKey(e);
   if(chat&&a.timeline!=null&&k==KEYCODE_J&&(e.hasModifiers(META_CTRL_ON)||e.hasModifiers(META_CTRL_ON|META_SHIFT_ON))){
    if(a.handoff.composing()||a.composer.answering())return false;

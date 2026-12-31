@@ -372,6 +372,7 @@ dependencies = [
  "anyhow",
  "iroh-relay",
  "rustls",
+ "serde_json",
  "tokio",
 ]
 

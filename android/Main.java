@@ -25,6 +25,7 @@ public class Main extends Activity {
  final Board board=new Board(this);
  final Library library=new Library(this);
  final Workspace ws=new Workspace(this);
+ final ComputerPicker computers=new ComputerPicker(this);
  final Tablet tablet=new Tablet(this);
  final Mobile mobile=new Mobile(this);
  final Studio studio=new Studio(this);
@@ -93,6 +94,7 @@ public class Main extends Activity {
   }
  }
  void reset(String mode){
+  computers.close();computers.heading=null;
   h.removeCallbacks(handoff.saveLater);handoff.resetStatus();messageTag="";expectedRev=0;
 
   banners.clear();
@@ -111,6 +113,7 @@ public class Main extends Activity {
   body=box(true);scroll=mode.equals("list")?new RefreshList(this):mode.equals("chat")?new Timeline.ChatScroll(this):new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body,-1,-2);fill(root,scroll);
  }
  void header(String text,boolean back){
+  if(sidebar!=null&&tablet.split()&&link!=null)computers.attach(sidebar);
   if(back){
    if(sidebar==null)add(bar,ui.action("menu","会话抽屉",23,INK,ws::panel),46,48);
    else if(tablet.split())space(bar,8);
@@ -142,7 +145,10 @@ public class Main extends Activity {
    if(mobile.wide()&&!tablet.split())add(bar,ui.action("columns","调整分栏",23,INK,mobile::layout),46,48);
    if(!thread.startsWith("new:")&&!mobile.viewOnly)add(bar,mobile.newChat=ui.action("compose","新对话",22,INK,()->Composer.fromConversation(this)),44,48);
   }else{
-   b.setBackground(null);
+   if(link!=null){
+    computers.heading=t;t.setText(computers.current());ui.trail(t,"down",GREY,14);
+    b.setContentDescription("切换电脑");Ui.click(b,v->computers.toggle());
+   }else b.setBackground(null);
    add(bar,new QuotaBadge(this,true),-2,48);space(bar,3);
   }
   if(!back||!thread.startsWith("new:"))add(bar,ui.action("more","更多操作",23,INK,ws::options),44,48);
@@ -219,13 +225,20 @@ public class Main extends Activity {
    return;
   }
   if(g.length>0&&g[0]==0)scan();else toast("可在下方粘贴配对串");}
+ boolean privateRelay;
  void connect(String raw){
   if(busy||sending)return;busy=true;hide();status.setText("正在核对电脑证书…");
+  boolean usePrivate=privateRelay;
   io.execute(()->{
    try{
     String[] a=raw.split("-");if(a.length!=4)throw new Exception();
     Link l=new Link(a[0]+":"+a[1],a[2]);l.token=l.post("/pair",new JSONObject().put("code",a[3]).put("model",Build.MODEL)).getString("token");
-    h.post(()->{busy=false;ws.activate(l);});
+    h.post(()->{
+     busy=false;
+     if(!ws.profiles().contains(l.pin)&&!l.pin.equals(getSharedPreferences("private",0).getString("pin","")))
+      Iroh.mode(l.pin,usePrivate?"private":"lan");
+     ws.activate(l);
+    });
    }catch(Exception e){h.post(()->{busy=false;if(status!=null)status.setText("连接失败，请核对网络、证书与配对码有效期。");});}
   });
  }
@@ -233,6 +246,7 @@ public class Main extends Activity {
  int AMBER=0xff995300,BLUE=0xff325aa3;
  boolean projectAdmin,restricted;
  void accessState(JSONObject data){
+  if(data.has("admin"))computers.rememberRole(data.optBoolean("admin"));
   projectAdmin=data.optBoolean("admin");restricted=data.has("admin")&&!projectAdmin;
   if(!projectAdmin){
    SharedPreferences.Editor edit=prefs.edit().remove("recent");
@@ -291,6 +305,7 @@ public class Main extends Activity {
   boolean pending=thread.equals("new:")&&!"none".equals(conversationProject);
   boolean general=!pending&&ProjectGuard.ordinary(thread,conversationProject);
   String label=pending?"选择会话归属":general?"未关联项目":projectName.isEmpty()?"归属待确认":projectName;
+  if(link!=null&&(tablet.split()||ws.profiles().getAll().size()>2))label+=" · "+computers.current();
   projectLabel.setText(label);projectLabel.setTextColor(general?AMBER:INK);
   ui.lead(projectLabel,general?"dot":"folder",general?AMBER:GREY,general?10:14,4);
   projectLabel.setContentDescription(label);
@@ -663,6 +678,7 @@ public class Main extends Activity {
  }
  final Drawer.Gesture drawerGesture=new Drawer.Gesture();
  public boolean dispatchTouchEvent(MotionEvent e){
+  computers.outside(e);
   if(questions!=null&&questions.listening!=null){
    VoicePanel voice=questions.listening;
    if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&voice.outside(e)){
@@ -684,6 +700,7 @@ public class Main extends Activity {
  }
  public void onDestroy(){for(Composer.Extras saved:extras.values())saved.discard();extras.clear();studio.release();version++;media.close();if(figures!=null)figures.shutdown();if(dictation!=null)dictation.cancel();media.posters.pool.shutdownNow();media.worker.shutdownNow();events.shutdownNow();reads.shutdownNow();previews.shutdownNow();io.shutdown();super.onDestroy();}
  public void onBackPressed(){
+  if(computers.close())return;
   if(questions!=null&&questions.listening!=null){questions.listening.session.cancel();return;}
   if(composer!=null&&composer.picker.close())return;
   if(screen.equals("bench")){home();return;}if(screen.equals("pair")&&link!=null&&!link.token.isEmpty()){home();return;}if(screen.equals("chat")&&tablet.split()){

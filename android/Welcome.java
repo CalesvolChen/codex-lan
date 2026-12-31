@@ -30,6 +30,11 @@ final class Welcome {
   a.add(b,new Devices(),-1,188);a.gap(b,18);
   TextView title=ui.heading("连接你的电脑",28);title.setGravity(Gravity.CENTER);b.addView(title);a.gap(b,14);
   a.add(b,ui.center("让此设备和电脑连上同一局域网。\n打开电脑托盘里的 Codex LAN，\n选择「添加设备」。",15,GREY),-1,-2);a.gap(b,36);
+  a.privateRelay=false;
+  Switch relay=ui.toggle();relay.setText("新电脑允许专用 Iroh 中继");relay.setTextColor(INK);
+  relay.setTextSize(14);relay.setChecked(false);relay.setOnCheckedChangeListener((v,on)->a.privateRelay=on);
+  a.add(b,relay,-1,46);
+  a.add(b,ui.center("默认仅使用局域网或 VPN，可在异地组网中修改",12,GREY),-1,-2);a.gap(b,12);
   TextView scan=a.button("扫描配对码",INK,WHITE,a::scan);ui.lead(scan,"scan",WHITE,21,10);a.pad(scan,18,0);
   LinearLayout scanBar=a.box(false);scanBar.setGravity(Gravity.CENTER);scanBar.setBackground(ui.touch(INK,28));
   scan.setBackground(null);Ui.click(scanBar,v->a.scan());a.add(scanBar,scan,-2,54);a.add(b,scanBar,-1,54);

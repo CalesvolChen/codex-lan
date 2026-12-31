@@ -45,7 +45,7 @@ final class PeerAlerts {
    Intent it=new Intent(service,Main.class).setAction("lan.codex.mobile.NOTICE").setData(Uri.parse("codexlan://peer/"+pin+"/"+id)).putExtra("target",id).putExtra("profile",pin).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
    PendingIntent tap=PendingIntent.getActivity(service,0,it,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
    String label=Watch.labels[Arrays.asList(Watch.kinds).indexOf(kind)];
-   service.nm.notify(pin+id,3,new Notification.Builder(service,kind).setGroup("computer-"+pin).setSmallIcon(service.getResources().getIdentifier("notice","drawable",service.getPackageName())).setContentTitle(label+" · "+p.getString("host","")).setContentText(x.optString("title")).setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(tap).build());
+   service.nm.notify(pin+id,3,new Notification.Builder(service,kind).setGroup("computer-"+pin).setSmallIcon(service.getResources().getIdentifier("notice","drawable",service.getPackageName())).setContentTitle(label+" · "+ComputerPicker.name(service,pin,p.getString("host",""))).setContentText(x.optString("title")).setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(tap).build());
   }
   if(page.optBoolean("initial")&&valid())for(Iterator<String> it=old.keys();it.hasNext();){String id=it.next();if(!next.has(id))service.nm.cancel(pin+id,3);}
   if(valid())p.edit().putString(Watch.SNAP,next.toString()).apply();

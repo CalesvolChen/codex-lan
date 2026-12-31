@@ -158,7 +158,9 @@ final class Link {
   }
   if(c==null){
    if(LanRoutes.vpn()||generation!=LanRoutes.generation)throw new SocketException("Network changed");
-   profile=Iroh.profile(pin);tunnel=Iroh.tunnel(peer,profile,token);
+   profile=Iroh.profile(pin);
+   if(!ComputerPolicy.permits(Iroh.mode(pin),profile))throw new SocketException("Iroh disabled");
+   tunnel=Iroh.tunnel(peer,profile,token);
    if(tunnel==0)throw new IOException("Iroh 连接失败");
    if(LanRoutes.vpn()||generation!=LanRoutes.generation)throw new SocketException("Network changed");
    c=connect(path,"127.0.0.1:"+Math.abs(tunnel),bytes.length,null);

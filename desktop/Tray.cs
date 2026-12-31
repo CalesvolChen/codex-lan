@@ -360,12 +360,24 @@ sealed class Tray : ApplicationContext {
         };
         window.Show();refresh.PerformClick();
     }
+    void RelayConsole(){
+        // The machine owner configures the SSH alias and pins the host outside the checkout.
+        string ssh=Path.Combine(Environment.SystemDirectory,"OpenSSH","ssh.exe");
+        try{
+            using(Process.Start(new ProcessStartInfo(ssh,
+                "-t -o StrictHostKeyChecking=yes -o ForwardAgent=no -o ClearAllForwardings=yes codex-relay-admin /opt/codex-lan-relay/manage"){
+                UseShellExecute=true,WorkingDirectory=Environment.SystemDirectory
+            })){}
+        }catch{MessageBox.Show("请检查 Windows OpenSSH 和中继管理配置。",Name);}
+    }
     void Setup(System.Threading.EventWaitHandle evt,bool show){
         signal=evt;
         var menu=new ContextMenuStrip();
         info=Item(menu,"等待检测",()=>{});info.Enabled=false;
         menu.Items.Add(new ToolStripSeparator());
         Item(menu,"设备管理 / 扫码配对",Open);
+        if(Environment.GetEnvironmentVariable("CODEX_LAN_RELAY_ADMIN")=="1")
+            Item(menu,"中继邀请与撤销",RelayConsole);
         Item(menu,"项目管家",ShowSteward);
         Item(menu,"连接诊断与版本",()=>MessageBox.Show("Codex LAN "+release+"  ·  "+Address()+":"+Port()+Environment.NewLine+info.Text+Environment.NewLine+"Codex PID "+owner+"  ·  "+(ready?"服务就绪":"服务未连接"),Name));
         pause=Item(menu,"暂停服务",()=>{
