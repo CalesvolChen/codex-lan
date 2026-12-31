@@ -40,6 +40,13 @@ test('mobile names belong to one pairing, with model and desktop override',t=>{
  assert.equal(reg.profile('old','T1','').display,'Tablet · T1');
  assert.equal(reg.profile('old','Tablet').display,'Tablet');
 });
+test('marketing names replace internal models without duplicate labels',t=>{
+ const reg=registry(setup(t));
+ reg.rename('old','Xiaomi 15 Pro');
+ assert.equal(reg.profile('old','2410DPN6CC').display,'Xiaomi 15 Pro');
+ assert.equal(reg.profile('old','2410DPN6CC','主力机').display,'主力机 · Xiaomi 15 Pro');
+ assert.equal(reg.profile('old','24091RPADC','书房').display,'书房 · Xiaomi Pad 7 Pro');
+});
 test('legacy approvals do not migrate to admin and no secret appears in the catalog',t=>{
  const reg=registry(setup(t));
  assert.equal(reg.byId('old').review,false);

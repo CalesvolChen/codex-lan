@@ -476,7 +476,7 @@ async function route(q,b,reply,r){
   const [page,pins]=await Promise.all([overview(db,available,test?[]:projects(db),answers.done),
    test?null:call(null,null,{threadPins:true,sidebar:true,account:identity?.account,user:identity?.user}).catch(()=>null)]);
   applySidebar(page,pins?.sidebar);
-  page.admin=!guest;page.deviceCode=device.id.slice(0,5);
+  page.admin=!guest;
   if(guest){
    page.sidebar=(page.sidebar||[]).filter(p=>level(p.projectKey));
    page.threads=page.threads.filter(t=>level(t.projectKey));

@@ -259,7 +259,7 @@ sealed class Tray : ApplicationContext {
             var cancel=new Button{Text="取消",Bounds=new Rectangle(154,133,106,38),DialogResult=DialogResult.Cancel};
             var save=new Button{Text="保存",Bounds=new Rectangle(272,133,106,38),DialogResult=DialogResult.OK};
             dialog.Controls.AddRange(new Control[]{input,
-                new Label{Text=systemName+" · "+id.Substring(0,5),UseMnemonic=false,AutoEllipsis=true,Bounds=new Rectangle(22,18,356,30)},
+                new Label{Text=systemName,UseMnemonic=false,AutoEllipsis=true,Bounds=new Rectangle(22,18,356,30)},
                 new Label{Text="留空跟随移动端名称，备注仅用于这台电脑的配对。",ForeColor=Color.DimGray,Bounds=new Rectangle(22,91,356,40)},cancel,save});
             dialog.AcceptButton=save;dialog.CancelButton=cancel;
             if(dialog.ShowDialog(form)==DialogResult.OK)
@@ -272,7 +272,7 @@ sealed class Tray : ApplicationContext {
             if(ready&&File.Exists(file("devices.tsv")))
             foreach(string line in File.ReadAllLines(file("devices.tsv"),Encoding.UTF8)){
                 var cells=line.Split('\t');if(cells.Length<3||cells[0].Length!=36)continue;
-                string id=cells[0],name=cells[1]+" · "+id.Substring(0,5);
+                string id=cells[0],name=cells[1];
                 bool allowed=cells[2]=="1";
                 string seen=file("last-"+id);
                 if(File.Exists(seen)){

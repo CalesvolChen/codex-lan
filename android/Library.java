@@ -190,7 +190,7 @@ final class Library {
   if(flat.isEmpty()&&map.isEmpty()){
    a.gap(body,60);
    a.add(body,ui.glyph(query.isEmpty()?"chat":"search",ui.hint,32),-1,48);
-   String label=!query.isEmpty()?"没有匹配的会话":a.restricted&&a.list.length()==0&&(a.projectRows==null||a.projectRows.length()==0)?"暂无授权项目 · 设备 "+a.deviceCode:"暂无会话";
+   String label=!query.isEmpty()?"没有匹配的会话":a.restricted&&a.list.length()==0&&(a.projectRows==null||a.projectRows.length()==0)?"暂无授权项目，请联系管理员":"暂无会话";
    a.add(body,ui.center(label,16,GREY),-1,42);
    if(!filtered&&!prefix.isEmpty())a.add(body,a.button("查看全部会话",0,a.BLUE,()->{a.ws.folder="";filters();render();}),-1,46);
   }

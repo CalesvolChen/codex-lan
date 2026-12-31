@@ -204,9 +204,7 @@ public class Main extends Activity {
  // Project browser. Filters and scroll position survive a round trip into a conversation.
  int AMBER=0xff995300,BLUE=0xff325aa3;
  boolean projectAdmin,restricted;
- String deviceCode="";
  void accessState(JSONObject data){
-  deviceCode=data.optString("deviceCode");
   projectAdmin=data.optBoolean("admin");restricted=data.has("admin")&&!projectAdmin;
   if(!projectAdmin){
    SharedPreferences.Editor edit=prefs.edit().remove("recent");

@@ -37,7 +37,7 @@ final class ProjectAccess extends CenterPanel {
  String project(int index){return projects.optJSONObject(index).optString("id");}
  String label(boolean device,int index){
   JSONObject item=(device?devices:projects).optJSONObject(index);
-  return item.optString("name")+(device?" · "+item.optString("id").substring(0,5):"");
+  return item.optString("name");
  }
  int existing(int p,int d){
   JSONArray grants=devices.optJSONObject(d).optJSONArray("grants");

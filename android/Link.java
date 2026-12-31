@@ -8,6 +8,20 @@ import javax.net.ssl.*;
 import org.json.*;
 
 final class Link {
+ private static final class Product {
+  static final String name=read();
+  static String read(){
+   // Read the vendor's public marketing name once, off the UI thread.
+   try{
+    Process proc=new ProcessBuilder("/system/bin/getprop","ro.product.marketname").start();
+    try(BufferedReader in=new BufferedReader(new InputStreamReader(proc.getInputStream(),StandardCharsets.UTF_8))){
+     String value=in.readLine();
+     if(value!=null&&!value.trim().isEmpty())return value.trim();
+    }finally{proc.destroy();}
+   }catch(IOException|SecurityException ignored){}
+   return android.os.Build.MODEL;
+  }
+ }
  volatile String base;final String pin;
  private static final java.util.Map<String,Long> checked=new java.util.HashMap<>();
  static synchronized boolean reserve(String pin,long now){
@@ -93,7 +107,7 @@ final class Link {
  }
  JSONObject request(String path,JSONObject body,Stream stream)throws Exception{
   if("/pair".equals(path)||"/list".equals(path)||"/events".equals(path)||"/info".equals(path)||"/device-name".equals(path)){
-   body.put("model",android.os.Build.MODEL);
+   body.put("model",Product.name);
    try{
     String name=android.provider.Settings.Global.getString(LanRoutes.app.getContentResolver(),"device_name");
     if(name!=null&&!name.trim().isEmpty())body.put("deviceName",name.trim());

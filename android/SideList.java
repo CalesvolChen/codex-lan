@@ -204,7 +204,7 @@ final class SideList extends TabSwipe {
   if(a.restricted&&a.hasSnapshot&&a.list.length()==0&&(a.projectRows==null||a.projectRows.length()==0)&&!archived()){
    projects.clear();updateFoldButton();
    a.add(rows,a.ui.center("暂无授权项目",15,a.INK),-1,52);
-   a.add(rows,a.ui.center("请联系管理员 · 设备 "+a.deviceCode,13,a.GREY),-1,38);return;
+   a.add(rows,a.ui.center("请联系管理员",13,a.GREY),-1,38);return;
   }
   if(view.equals("tasks")){projects.clear();updateFoldButton();a.board.render(rows,search.getText().toString(),true);return;}
   if(search.length()>0)a.add(rows,a.button("在消息正文中搜索",0,a.BLUE,()->{SearchPanel panel=new SearchPanel(a,"");panel.query=search.getText().toString();panel.show();}),-1,46);

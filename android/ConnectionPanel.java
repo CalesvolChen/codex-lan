@@ -62,7 +62,7 @@ final class ConnectionPanel extends CenterPanel {
     String name=field.getText().toString().trim();
     if(name.isEmpty())name=system;
     if(!alias.isEmpty())name=alias;
-    preview.setText("列表显示  ·  "+name+(name.equals(model)?"":" · "+model));
+    preview.setText("列表显示  ·  "+name+(name.equalsIgnoreCase(model)?"":" · "+model));
    };
    field.addTextChangedListener(new android.text.TextWatcher(){
     public void beforeTextChanged(CharSequence s,int start,int count,int after){}
