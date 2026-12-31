@@ -27,7 +27,7 @@ final class Batch extends BaseAdapter {
   for(int i=0;i<rows.length();i++){
    JSONObject t=rows.optJSONObject(i);
    if(t==null||TaskScope.archived(t)!=(mode==2))continue;
-   if(mode==0&&!t.optBoolean("unread"))continue;
+   if(mode==0&&!TaskScope.unread(t))continue;
    if(mode==1&&(TaskFeed.pending(t)||TaskScope.active(t)||t.has("queueIssue")))continue;
    source.add(t);
   }

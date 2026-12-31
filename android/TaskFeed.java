@@ -28,7 +28,7 @@ final class TaskFeed {
    if(pending(t)||t.has("queueIssue"))waiting.add(t);
    else if(TaskScope.active(t))active.add(t);
    else if(TaskScope.completed(t)||failed(t)){
-    boolean fresh=t.optBoolean("unread");
+    boolean fresh=TaskScope.unread(t);
     if(!fresh&&end(t)<=now-DAY)continue;
     if(fresh)unread++;
     done.add(t);
@@ -41,7 +41,7 @@ final class TaskFeed {
   if(all)return done;
   List<JSONObject> list=new ArrayList<>();
   int read=0;
-  for(JSONObject t:done)if(t.optBoolean("unread")||read++<LIMIT)list.add(t);
+  for(JSONObject t:done)if(TaskScope.unread(t)||read++<LIMIT)list.add(t);
   return list;
  }
 }

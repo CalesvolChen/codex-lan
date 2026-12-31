@@ -41,7 +41,8 @@ export function workspace(record){
    t.legacyFolder=t.archived?'':m.folder;
    const state=t.turn+'|'+t.status;
    const pc=flags?.[t.id];
-   t.unread=!t.archived&&(typeof pc==='boolean'?pc:m.seen!==state);
+   const completed=t.status==='completed'&&(t.activity??'idle')==='idle'&&!t.folder&&!(t.queued>0)&&!t.queueIssue;
+   t.unread=completed&&(typeof pc==='boolean'?pc:m.seen!==state);
    if(!t.archived&&pc===false&&m.seen!==state)mark(t.id,'seen',state);
   }
   return page

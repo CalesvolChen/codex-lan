@@ -217,7 +217,7 @@ final class SideList extends TabSwipe {
   for(int i=0;i<a.list.length();i++){
    JSONObject o=a.list.optJSONObject(i);
    if(archived()?!o.optString("folder").equals("archive"):!o.optString("folder").isEmpty())continue;
-   if(view.equals("unread")&&!o.optBoolean("unread"))continue;
+   if(view.equals("unread")&&!TaskScope.unread(o))continue;
    if(!creators.matches(o)||!(o.optString("title")+" "+o.optString("project")+" "+o.optString("creator")).toLowerCase().contains(search.getText().toString().toLowerCase().trim()))continue;
    if(filtered()){flat.add(o);continue;}
    groups.computeIfAbsent(a.key(o),k->new ArrayList<>()).add(o);

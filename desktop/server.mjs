@@ -188,7 +188,7 @@ async function markRead(rows){
  if(!test&&completed.length)await call(completed,null,{readFlags:true,mark:true});
  for(const t of rows)desk.mark(t.id,'seen',t.turn+'|'+t.status);
 }
-const watch=watcher(async()=>{if(!await identify())throw Error('offline');return sync.annotate(await withReadState(await overview(db,threads(),[],answers.done)))});
+const watch=watcher(async()=>{if(!await identify())throw Error('offline');return withReadState(sync.annotate(await overview(db,threads(),[],answers.done)))});
 // Only use a server-resolved workspace. Recheck account, access and turn
 // after hydration while the original per-thread claim is still held.
 function followUp(target,cur,prompt,device,response,request,dispatch){
@@ -574,7 +574,7 @@ async function route(q,b,reply,r){
    }
   }
   annotateCreators(record,devices,device.id,page.threads);
-  const data=await withReadState(page);
+  const data=page;
   const order=new Map(pins?.ids?.map((id,i)=>[id,i]));
   sync.annotate(data);
   const paused=jobs.issues();
@@ -585,6 +585,7 @@ async function route(q,b,reply,r){
    if(t.pin)t.threadPinOrder??=100000+order.get(t.id);
    else delete t.threadPinOrder;
   }
+  await withReadState(data);
   if(b.taskPreview===true)taskPreviews(db,data.threads);
   const etag=hash(JSON.stringify(data));
   return reply(200,b.etag===etag?{same:true}:{...data,etag})

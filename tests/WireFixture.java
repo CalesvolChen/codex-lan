@@ -30,6 +30,15 @@ public class WireFixture {
   check(Changes.reminder("a|input",1,300001,false)&&!Changes.reminder("a|approval",1,300000,false)&&!Changes.reminder("a|approval",1,500001,true),"remind once");
   check("done".equals(Changes.event("a|running","a|done",false))&&Changes.event("a|done","a|done",false).isEmpty(),"catch up and dedup");
   check(Changes.event("","a|done",true).isEmpty(),"no old completions on first connection");
+  JSONObject result=obj("status","completed","unread",true);
+  check(TaskScope.unread(result),"completed unread");
+  for(String activity:new String[]{"running","approval","input","unknown"})
+   check(!TaskScope.unread(result.put("activity",activity)),"hide stale unread "+activity);
+  result.put("activity","idle");
+  for(String status:new String[]{"inProgress","failed","interrupted"})
+   check(!TaskScope.unread(result.put("status",status)),"hide stale unread "+status);
+  check(!TaskScope.unread(result.put("status","completed").put("unread",false)),"completed read");
+  check(!TaskScope.unread(result.put("unread",true).put("queued",1)),"queued unread");
   JSONArray states=new JSONArray().put(obj("activity","approval")).put(obj("activity","input"))
    .put(obj("activity","running")).put(obj("queued",1)).put(obj("queueIssue","paused"))
    .put(obj("activity","running","folder","archive")).put(obj("status","completed","unread",true,"archived",true));

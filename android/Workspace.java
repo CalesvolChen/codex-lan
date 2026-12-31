@@ -63,7 +63,7 @@ final class Workspace {
   return obj("id",id,"title",a.title,"project",a.projectName,"turn",a.turn,"archived",id.equals(a.thread)&&a.studio.last!=null&&a.studio.last.optBoolean("archived"));
  }
  boolean show(JSONObject o){
-  if(folder.equals("unread"))return o.optBoolean("unread")&&o.optString("folder").isEmpty();
+  if(folder.equals("unread"))return TaskScope.unread(o)&&o.optString("folder").isEmpty();
   return folder.equals(o.optString("folder"));
  }
  void open(JSONObject t){a.handoff.persist(true);if(drawer!=null)drawer.dismiss();a.save();a.projectName=t.optString("project");a.chat(t);}

@@ -61,7 +61,7 @@ final class Board {
  }
  void row(LinearLayout root,JSONObject t,boolean side,boolean result){
   String id=t.optString("id"),state=a.state(t);
-  boolean current=id.equals(a.thread),running="running".equals(state),attention=TaskFeed.pending(t),unread=result&&t.optBoolean("unread");
+  boolean current=id.equals(a.thread),running="running".equals(state),attention=TaskFeed.pending(t),unread=result&&TaskScope.unread(t);
   int color=attention?a.AMBER:running?GREEN:TaskFeed.failed(t)?a.ui.danger:unread?a.BLUE:GREY;
   String status=attention?a.caption(state):running?"执行中":t.has("queueIssue")?"队列暂停":!result?t.optInt("queued")>0?"排队中":"状态待确认":
    TaskFeed.failed(t)?"failed".equals(t.optString("status"))?"失败":"已中断":unread?"已完成 · 未读":"已完成";

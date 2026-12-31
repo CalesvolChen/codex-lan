@@ -384,12 +384,12 @@ final class Library {
  void addThread(LinearLayout box,JSONObject o,boolean withProject){
   LinearLayout row=a.box(false);row.setBackground(ui.touch(0,14));row.setPadding(a.dp(8),a.dp(5),a.dp(8),a.dp(5));
   if(withProject)a.add(row,ui.folder(a.key(o),21),24,40);
-  else a.add(row,ui.glyph(o.optBoolean("unread")?"dot":"",a.BLUE,9),24,24);
+  else a.add(row,ui.glyph(TaskScope.unread(o)?"dot":"",a.BLUE,9),24,24);
   a.space(row,10);
   LinearLayout col=a.box(true);a.fill(row,col);
   LinearLayout heading=a.box(false);a.add(col,heading,-1,-2);
   markers(a,heading,o,withProject);
-  TextView t=a.txt(o.optString("title"),15,INK,o.optBoolean("unread"));a.one(t);a.fill(heading,t);
+  TextView t=a.txt(o.optString("title"),15,INK,TaskScope.unread(o));a.one(t);a.fill(heading,t);
   if(o.has("creator")){TextView source=a.txt(Creators.caption(o),12,GREY,false);a.one(source);col.addView(source);}
   if(!o.optString("legacyFolder").isEmpty())col.addView(a.txt("仅 LAN 隐藏",12,GREY,false));
   if(withProject){a.gap(col,4);TextView p=a.txt(o.optString("project"),13,GREY,false);a.one(p);col.addView(p);}
@@ -401,7 +401,7 @@ final class Library {
   Ui.click(row,v->{a.returnY=a.scroll.getScrollY();a.projectName=o.optString("project");a.chat(o);});a.add(box,row,-1,-2);
  }
  static void markers(Main a,LinearLayout row,JSONObject o,boolean unread){
-  if(unread&&o.optBoolean("unread")){a.add(row,a.ui.glyph("dot",a.BLUE,9),10,20);a.space(row,5);}
+  if(unread&&TaskScope.unread(o)){a.add(row,a.ui.glyph("dot",a.BLUE,9),10,20);a.space(row,5);}
   if(o.optBoolean("pin")){
    a.add(row,a.ui.glyph("pin",GREY,15),16,21);a.space(row,4);
   }
