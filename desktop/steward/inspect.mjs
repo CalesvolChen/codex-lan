@@ -1,3 +1,4 @@
+import {config} from './global.mjs';
 import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {resolve,join} from 'node:path';
@@ -22,8 +23,8 @@ export async function inspectHooks(root,host){
    if(r.error)return unknown;
    if(r.id===1)send(2,'hooks/list',{cwds:[root]});
    if(r.id!==2)continue;
-   const hooks=r.result.data.flatMap(x=>x.hooks).filter(h=>h.source==='project'&&
-    resolve(h.sourcePath)===resolve(root,'.codex/config.toml')&&h.command?.replaceAll('\\','/').includes(host.replaceAll('\\','/')));
+   const hooks=r.result.data.flatMap(x=>x.hooks).filter(h=>h.source==='user'&&
+    resolve(h.sourcePath)===resolve(config)&&h.command?.replaceAll('\\','/').includes(host.replaceAll('\\','/')));
    const pending=hooks.filter(h=>!h.enabled||h.trustStatus!=='trusted').map(h=>h.eventName);
    const missing=['userPromptSubmit','preToolUse','postToolUse','stop'].filter(k=>!hooks.some(h=>h.eventName===k));
    return {status:missing.length?'未完整加载':pending.length?'待审阅或启用':'已信任',count:hooks.length,pending,missing};

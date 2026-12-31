@@ -13,6 +13,37 @@ async function inside(id,previous,prompt,review,handle){
  if(!req)return {error:'version'};
  const ctx=req('qVVw').l();
  if(!ctx)return {error:'No window context'};
+ if(id===null&&prompt?.clsProject){
+  const app=ctx.getManagerForHost(ctx.scope,'local');
+  const request=(method,args)=>Promise.race([app.sendRequest(method,args),new Promise((_,fail)=>setTimeout(()=>fail(Error(method+' timeout')),3200))]);
+  const normalize=s=>String(s||'').replaceAll('\\','/').replace(/\/$/,'').toLowerCase();
+  const ids=[];
+  let cursor;
+  do{
+   const page=await request('thread/loaded/list',{cursor,limit:100});
+   ids.push(...page.data);
+   cursor=page.nextCursor;
+  }while(cursor&&ids.length<1000);
+  const target=[];
+  await Promise.all(ids.map(async key=>{
+   const meta=await Promise.resolve().then(()=>app.getCachedConversationMetadata(key)).catch(()=>null);
+   if(normalize(meta?.cwd)===normalize(prompt.clsProject))target.push(key);
+  }));
+  const connected=async key=>{
+   try{
+    const result=await request('mcpServer/tool/call',{threadId:key,server:'project_steward',tool:'board',arguments:{}});
+    return !result.isError&&Array.isArray(JSON.parse(result.content[0].text));
+   }catch(e){return /not found|unknown|not configured|not available/i.test(String(e))?false:null}
+  };
+  let states=await Promise.all(target.map(connected));
+  const refresh=!prompt.clsProbe&&(prompt.clsChanged||states.some(x=>!x));
+  if(refresh){
+   await request('config/mcpServer/reload',{});
+   await new Promise(resolve=>setTimeout(resolve,700));
+   states=await Promise.all(target.map(connected));
+  }
+  return {loaded:ids.length,refreshed:refresh,matched:target.length,unknown:states.filter(x=>x===null).length,connected:states.filter(Boolean).length};
+ }
  if(prompt?.mirrorDraft){
   const auth=req('tIwb');
   if(ctx.scope.get(auth.chatGptAuthenticatedAccountId$)!==prompt.account||ctx.scope.get(auth.o)!==prompt.user)return {status:'blocked'};

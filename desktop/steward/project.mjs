@@ -2,7 +2,8 @@ import {existsSync,readFileSync,writeFileSync,mkdirSync,renameSync,unlinkSync,re
 import {join,dirname,basename} from 'node:path';
 import {homedir} from 'node:os';
 import {fileURLToPath} from 'node:url';
-import {createHash} from 'node:crypto';
+import {install,installed,host} from './global.mjs';
+import {registration} from './registry.mjs';
 import {execFileSync} from 'node:child_process';
 import {board} from './board.mjs';
 import {inspectHooks} from './inspect.mjs';
@@ -10,7 +11,7 @@ import {inspectHooks} from './inspect.mjs';
 const [action,folder]=process.argv.slice(2);
 const storage=join(homedir(),'.codex-lan','steward');
 const registry=join(storage,'projects');
-const host=fileURLToPath(new URL('./host.mjs',import.meta.url));
+const legacy=fileURLToPath(new URL('./host.mjs',import.meta.url));
 const read=f=>existsSync(f)?readFileSync(f,'utf8'):'';
 function change(file,old,value){
  if(old===value)return;
@@ -56,38 +57,45 @@ async function run(){
  if(action==='overview')return overview();
  if(!folder||!['init','repair','status','disable','check'].includes(action))throw Error('请指定 init、repair、status、disable 或 check 和项目目录');
  const root=realpathSync.native(folder);
- const meta=join(registry,createHash('sha256').update(process.platform==='win32'?root.toLowerCase():root).digest('hex')+'.json');
+ const meta=registration(root);
  const agent=join(root,'AGENTS.md'),dir=join(root,'.codex'),config=join(dir,'config.toml');
  if([agent,dir,config].some(f=>existsSync(f)&&lstatSync(f).isSymbolicLink()))throw Error('项目规则或配置指向了其他路径，请先核实');
  if(!lstatSync(root).isDirectory())throw Error('需要项目目录');
  const old=read(agent),before=read(config),registered=read(meta);
  const ignore=join(dir,'.gitignore'),local='# codex-lan-steward\n/config.toml\n/.gitignore\n';
  const enable=action!=='disable';
+ let changed=false;
  if(['init','repair','disable'].includes(action)){
   const next=projectRules(old,enable);
   const undo=[];
   try{
-   execFileSync(process.execPath,[join(dirname(host),'manage.mjs'),enable?'enable':'disable',root],{stdio:['ignore','ignore','inherit']});
+   if(enable)changed=install();
+   if(before.includes('# >>> Codex LAN project steward')){
+    changed=true;
+    execFileSync(process.execPath,[join(dirname(legacy),'manage.mjs'),'disable',root],{stdio:['ignore','ignore','inherit']});
+   }
    const after=read(config);
    undo.push(()=>change(config,after,before||null));
    if(old!==next){
     change(agent,old,next||null);
     undo.push(()=>change(agent,next,old||null));
    }
-   if(enable&&!before&&!existsSync(ignore)){
-    writeFileSync(ignore,local,{flag:'wx'});
-    undo.push(()=>change(ignore,local,null));
-   }else if(!enable&&!after&&read(ignore)===local){
+   if(!after&&read(ignore)===local){
     change(ignore,local,null);
     undo.push(()=>change(ignore,'',local));
    }
-   change(meta,registered,enable?JSON.stringify({root}):null);
+   change(meta,registered,enable?JSON.stringify({root,global:true}):null);
   }catch(e){for(const restore of undo.reverse())restore();throw e}
  }
- const cfg=read(config);
- const configured=cfg.includes('[mcp_servers.project_steward]')&&cfg.includes(JSON.stringify(host));
+ const configured=installed()&&JSON.parse(read(meta)||'{}').global===true;
  const result={root,git:existsSync(join(root,'.git')),registered:existsSync(meta),rules:read(agent).includes(begin),configured};
  if(configured)result.hooks=await inspectHooks(root,host);
+ if(configured&&['init','repair','check'].includes(action)&&(!process.env.CODEX_HOME||process.env.CODEX_HOME===join(homedir(),'.codex'))){
+  try{
+   const {call}=await import('../bridge.mjs');
+   result.desktop=await call(null,null,{clsProject:root,clsProbe:action==='check',clsChanged:changed});
+  }catch(e){result.desktop={status:'桌面刷新未核实',reason:e.message.slice(0,100)}}
+ }
  if(action==='status')result.jobs=jobs(root);
  console.log(JSON.stringify(result,null,2));
 }

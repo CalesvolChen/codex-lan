@@ -1,6 +1,7 @@
 import {createInterface} from 'node:readline';
 import {readFileSync} from 'node:fs';
 import {board} from './board.mjs';
+import {lookup} from './registry.mjs';
 
 const [, ,mode,root,storage]=process.argv;
 const tools=[
@@ -18,6 +19,7 @@ function rpc(db,msg){
  if(method==='tools/call'){
   const reply=(text,isError=false)=>ok({content:[{type:'text',text}],isError});
   try{
+   if(!db)return reply('当前目录未启用 CLS 项目管家',true);
    if(params.name==='board')return reply(JSON.stringify(db.list()));
    if(params.name==='coordinate'){
     const result=db.update(params.arguments);
@@ -28,23 +30,33 @@ function rpc(db,msg){
  }
  return {jsonrpc:'2.0',id,error:{code:-32601,message:'Method not found'}};
 }
-if(mode==='hook'){
+if(mode==='hook'||mode==='global-hook'){
  let h,db;
  try{
   h=JSON.parse(readFileSync(0,'utf8'));
-  db=board(root,storage);
-  console.log(JSON.stringify(db.hook(h)));
+  const project=mode==='hook'?root:lookup(h.cwd);
+  if(project)db=board(project,storage);
+  console.log(JSON.stringify(db?.hook(h)??{}));
  }catch(e){
   console.error('项目管家检查失败 '+e.message);
   process.exitCode=h?.hook_event_name==='PreToolUse'?2:1;
  }finally{db?.close()}
-}else if(mode==='mcp'){
- const db=board(root,storage);
+}else if(mode==='mcp'||mode==='global-mcp'){
+ let db,current;
  for await(const line of createInterface({input:process.stdin})){
   try{
-   const response=rpc(db,JSON.parse(line));
+   const msg=JSON.parse(line);
+   if(msg.method==='tools/call'){
+    const project=mode==='mcp'?root:lookup(process.cwd());
+    if(current!==project){
+     db?.close();db=null;current=null;
+     if(project)db=board(project,storage);
+     current=project;
+    }
+   }
+   const response=rpc(db,msg);
    if(response)console.log(JSON.stringify(response));
   }catch{console.log(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Parse error'}}))}
  }
- db.close();
+ db?.close();
 }

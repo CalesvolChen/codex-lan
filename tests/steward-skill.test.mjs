@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {spawnSync} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {createInterface} from 'node:readline';
 import {board} from '../desktop/steward/board.mjs';
 
-test('global skill handles new and existing projects without changing existing rules or sharing',t=>{
+test('global skill handles new and existing projects without changing existing rules or sharing',async t=>{
  const home=mkdtempSync(join(tmpdir(),'steward-test-'));
  t.after(()=>rmSync(home,{force:true,recursive:true}));
  const env={...process.env,HOME:home,USERPROFILE:home,CODEX_HOME:join(home,'.codex')};
@@ -32,23 +33,47 @@ test('global skill handles new and existing projects without changing existing r
  mkdirSync(join(root,'.codex'));
  writeFileSync(agents,previous);writeFileSync(config,toml);
  assert.equal(invoke('init').registered,true);
+ const globalPath=join(env.CODEX_HOME,'config.toml');
+ const configText=readFileSync(globalPath,'utf8');
+ const args=JSON.parse(configText.match(/^args = (.*)$/m)[1]);
+ const child=spawn(process.execPath,args,{env,cwd:other});
+ const lines=createInterface({input:child.stdout})[Symbol.asyncIterator]();
+ t.after(()=>child.stdin.end());
+ const check=async()=>{
+  child.stdin.write(JSON.stringify({id:1,method:'tools/call',params:{name:'board'}})+'\n');
+  return JSON.parse((await lines.next()).value).result;
+ };
+ assert.equal((await check()).isError,true);
  const saved=readFileSync(agents,'utf8');
  assert.ok(saved.startsWith(previous));
  assert.equal(invoke('init').configured,true);
  assert.equal(readFileSync(agents,'utf8'),saved);
- writeFileSync(config,toml);
+ writeFileSync(globalPath,'');
  assert.equal(invoke('repair').configured,true);
  assert.equal(invoke('init',other).rules,true);
+ assert.equal(readFileSync(globalPath,'utf8'),configText);
+ assert.equal((await check()).isError,false);
+ const trigger=cwd=>{
+  const r=spawnSync(process.execPath,[args[0],args[1],'global-hook'],{env,cwd,encoding:'utf8',input:JSON.stringify({session_id:'s',turn_id:'t',cwd,hook_event_name:'UserPromptSubmit'})});
+  assert.equal(r.status,0,r.stderr);
+  return JSON.parse(r.stdout);
+ };
+ assert.ok(trigger(other).hookSpecificOutput);
  const db=board(root,join(home,'.codex-lan/steward'));
  const context=db.hook({session_id:'a',turn_id:'t',cwd:root,hook_event_name:'UserPromptSubmit'}).hookSpecificOutput.additionalContext;
  db.update({ticket:context.match(/ticket=([\w-]+)/)[1],task:'设计首页',files:['app.js']});db.close();
  assert.match(call(script,'overview'),/设计首页.*\s+app.js/);
- assert.equal(invoke('status',other).jobs.length,0);
+ assert.doesNotMatch(JSON.stringify(await check()),/设计首页/);
  assert.equal(invoke('disable',other).registered,false);
+ assert.equal((await check()).isError,true);
+ assert.deepEqual(trigger(other),{});
+ child.stdin.end();
+ await new Promise(resolve=>child.once('close',resolve));
  assert.equal(existsSync(join(other,'AGENTS.md')),false);
  writeFileSync(agents,saved.replace('多会话协作','自定义协作'));
  assert.notEqual(run(script,'disable',root).status,0);
- assert.ok(readFileSync(config,'utf8').includes('project_steward'));
+ assert.equal(readFileSync(config,'utf8'),toml);
+ assert.ok(readFileSync(join(env.CODEX_HOME,'config.toml'),'utf8').includes('project_steward'));
  writeFileSync(agents,saved);
  assert.equal(invoke('disable').registered,false);
  assert.equal(readFileSync(agents,'utf8'),previous);

@@ -379,7 +379,7 @@ New-Item -ItemType File -Force .local/iroh.enabled | Out-Null
 
 在可信的 Codex LAN 仓库根目录用 Node.js 24 运行一次 `node desktop/steward/install-skill.mjs`，安装用户级 Skill「Codex LAN Steward」，搜索 cls 即可找到。保留仓库，移动仓库后重新安装以更新关联。在个人或共享项目的新会话里说「使用 $cls 初始化当前项目」。也可以让它检查、修复、查看进度或关闭管家。后续开发会话无需重复初始化。
 
-初始化保留已有规则并向 AGENTS.md 追加协作区段，配置项目级 MCP 和 Hooks，登记到本机托盘「项目管家」列表。点击刷新查看活跃任务与占用。更新托盘菜单需要重建并重启 Windows 托盘。Skill 可独立工作，不改变设备共享权限。关闭时移除登记和管家区段，保留历史。只在可信且允许共享工程摘要的目录启用，勿提交包含本机路径的 `.codex/config.toml`。
+初始化保留已有规则并向 AGENTS.md 追加协作区段，安装用户级 MCP 和 Hooks，迁移当前目录的旧管家配置并登记到托盘。全局组件按目录检查登记，未开启的项目不会登记任务。关闭时移除该项目的规则与登记，保留其他项目、历史和全局组件。设备共享权限不变。只在可信且允许共享工程摘要的目录启用。
 
 也可在仓库根目录直接管理指定项目。
 
@@ -389,7 +389,7 @@ node desktop/steward/project.mjs status "D:\Projects\Example"
 node desktop/steward/project.mjs disable "D:\Projects\Example"
 ```
 
-开启后进入目标目录，运行 `codex`，用 `/hooks` 审阅并信任指向 `desktop/steward/host.mjs` 的项目钩子。重新加载桌面项目，在新会话用 `/mcp` 检查 `project_steward`。未信任的钩子会跳过，单独连接 MCP 无法自动保护。关闭后同样需要重新加载。无需更新 APK 或重启托盘。
+首次安装后在 Codex 的 `/hooks` 中审阅指向 `cls-runtime` 的用户级钩子。相同定义可跨项目复用，运行组件更新或配置改变可能要求重新审阅。每次初始化会探测已加载会话的 board，必要时请求桌面刷新 MCP。连接成功仅代表工具可读，自动登记依赖已信任的钩子在后续轮次触发。不会重放消息或打断任务。桌面接口不可用时无法核实既有会话。无需重启托盘或更新 APK。
 
 同一台电脑、同一用户、同一项目目录下的 PC 原生会话和安卓接续的桌面会话共用任务表。每轮提示附带近期协作摘要，模型通过 `coordinate` 登记任务、申请或释放文件、汇报进度，通过 `board` 读取交接。任务描述与进度由模型填写，不保证每轮都有。不会自动复制原始提示。目录内各会话可见工程摘要和相对路径，不能用同一目录隔离不同权限组。记录保存在用户目录的 `.codex-lan/steward`，超过一天后在下次访问时清除。
 
