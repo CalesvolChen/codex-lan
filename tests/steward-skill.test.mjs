@@ -60,7 +60,7 @@ test('global skill handles new and existing projects without changing existing r
  assert.equal(readFileSync(globalPath,'utf8'),configText);
  assert.equal((await check()).isError,false);
  const trigger=cwd=>{
-  const r=spawnSync(process.execPath,[args[0],args[1],'global-hook'],{env,cwd,encoding:'utf8',input:JSON.stringify({session_id:'s',turn_id:'t',cwd,hook_event_name:'UserPromptSubmit'})});
+  const r=spawnSync(process.execPath,[args[0],join(args[1],'..','host.mjs'),'global-hook'],{env,cwd,encoding:'utf8',input:JSON.stringify({session_id:'s',turn_id:'t',cwd,hook_event_name:'UserPromptSubmit'})});
   assert.equal(r.status,0,r.stderr);
   return JSON.parse(r.stdout);
  };
