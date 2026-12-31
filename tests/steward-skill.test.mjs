@@ -1,0 +1,56 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync,readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {board} from '../desktop/steward/board.mjs';
+
+test('global skill handles new and existing projects without changing existing rules or sharing',t=>{
+ const home=mkdtempSync(join(tmpdir(),'steward-test-'));
+ t.after(()=>rmSync(home,{force:true,recursive:true}));
+ const env={...process.env,HOME:home,USERPROFILE:home,CODEX_HOME:join(home,'.codex')};
+ // No live Codex host, network access or real user profile in this lifecycle test.
+ for(const key of Object.keys(env))if(key.toLowerCase()==='path')delete env[key];
+ env.PATH=home;
+ if(process.platform==='win32')writeFileSync(join(home,'codex.cmd'),'@exit /b 0\r\n');
+ const run=(...args)=>spawnSync(process.execPath,args,{env,encoding:'utf8',timeout:20000});
+ const call=(...args)=>{
+  const p=run(...args);
+  assert.equal(p.status,0,p.stderr);
+  return p.stdout;
+ };
+ const install=fileURLToPath(new URL('../desktop/steward/install-skill.mjs',import.meta.url));
+ const script=join(call(install).trim(),'scripts/steward.mjs');
+ const root=join(home,'我的 项目'),other=join(home,'第二个项目');
+ mkdirSync(root);mkdirSync(other);
+ const invoke=(action,path=root)=>JSON.parse(call(script,action,path));
+ assert.equal(invoke('check').registered,false);
+ const agents=join(root,'AGENTS.md'),config=join(root,'.codex/config.toml');
+ const previous='已有协作规则\r\n',toml='[features]\nhooks = true\n';
+ mkdirSync(join(root,'.codex'));
+ writeFileSync(agents,previous);writeFileSync(config,toml);
+ assert.equal(invoke('init').registered,true);
+ const saved=readFileSync(agents,'utf8');
+ assert.ok(saved.startsWith(previous));
+ assert.equal(invoke('init').configured,true);
+ assert.equal(readFileSync(agents,'utf8'),saved);
+ writeFileSync(config,toml);
+ assert.equal(invoke('repair').configured,true);
+ assert.equal(invoke('init',other).rules,true);
+ const db=board(root,join(home,'.codex-lan/steward'));
+ const context=db.hook({session_id:'a',turn_id:'t',cwd:root,hook_event_name:'UserPromptSubmit'}).hookSpecificOutput.additionalContext;
+ db.update({ticket:context.match(/ticket=([\w-]+)/)[1],task:'设计首页',files:['app.js']});db.close();
+ assert.match(call(script,'overview'),/设计首页.*\s+app.js/);
+ assert.equal(invoke('status',other).jobs.length,0);
+ assert.equal(invoke('disable',other).registered,false);
+ assert.equal(existsSync(join(other,'AGENTS.md')),false);
+ writeFileSync(agents,saved.replace('多会话协作','自定义协作'));
+ assert.notEqual(run(script,'disable',root).status,0);
+ assert.ok(readFileSync(config,'utf8').includes('project_steward'));
+ writeFileSync(agents,saved);
+ assert.equal(invoke('disable').registered,false);
+ assert.equal(readFileSync(agents,'utf8'),previous);
+ assert.equal(readFileSync(config,'utf8'),toml);
+});

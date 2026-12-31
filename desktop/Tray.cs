@@ -297,12 +297,49 @@ sealed class Tray : ApplicationContext {
         }
         devices.Show(form.Devices,0,form.Devices.Height);
     }
+    Form steward;
+    void ShowSteward(){
+        if(steward!=null&&!steward.IsDisposed){steward.Activate();return;}
+        var window=new Form{Text="Codex LAN · 项目管家",StartPosition=FormStartPosition.CenterScreen,
+            ClientSize=new Size(620,420),MinimumSize=new Size(460,300),BackColor=Color.White,
+            Font=new Font("Microsoft YaHei UI",10),Padding=new Padding(20),Icon=icon.Icon};
+        steward=window;
+        var tasks=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,
+            ScrollBars=ScrollBars.Vertical,BackColor=Color.White,ForeColor=Color.FromArgb(34,45,63)};
+        var bar=new Panel{Dock=DockStyle.Top,Height=54};
+        var refresh=new Button{Text="刷新",Dock=DockStyle.Right,Width=86,Height=34};
+        bar.Padding=new Padding(0,0,0,18);
+        bar.Controls.Add(refresh);
+        bar.Controls.Add(new Label{Text="已登记项目与当前占用",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft});
+        window.Controls.Add(tasks);window.Controls.Add(bar);
+        refresh.Click+=async(s,e)=>{
+            refresh.Enabled=false;
+            tasks.Text="正在读取项目…";
+            try{
+                string text=await System.Threading.Tasks.Task.Run(()=>{
+                    var psi=new ProcessStartInfo(node,"desktop/steward/project.mjs overview"){
+                        WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,
+                        RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8};
+                    using(var proc=Process.Start(psi)){
+                        var result=proc.StandardOutput.ReadToEnd();
+                        proc.WaitForExit();
+                        if(proc.ExitCode!=0)throw new IOException();
+                        return result;
+                    }
+                });
+                if(!window.IsDisposed)tasks.Text=text.Replace("\r\n","\n").Replace("\n",Environment.NewLine);
+            }catch{if(!window.IsDisposed)tasks.Text="无法读取协作状态，请检查 Codex LAN 安装目录。";}
+            finally{if(!window.IsDisposed)refresh.Enabled=true;}
+        };
+        window.Show();refresh.PerformClick();
+    }
     void Setup(System.Threading.EventWaitHandle evt,bool show){
         signal=evt;
         var menu=new ContextMenuStrip();
         info=Item(menu,"等待检测",()=>{});info.Enabled=false;
         menu.Items.Add(new ToolStripSeparator());
         Item(menu,"设备管理 / 扫码配对",Open);
+        Item(menu,"项目管家",ShowSteward);
         Item(menu,"连接诊断与版本",()=>MessageBox.Show("Codex LAN "+release+"  ·  "+Address()+":"+Port()+Environment.NewLine+info.Text+Environment.NewLine+"Codex PID "+owner+"  ·  "+(ready?"服务就绪":"服务未连接"),Name));
         pause=Item(menu,"暂停服务",()=>{
             paused=!paused;pause.Text=paused?"恢复服务":"暂停服务";retry=nextCheck=DateTime.MinValue;Tick();

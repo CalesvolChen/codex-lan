@@ -377,12 +377,16 @@ New-Item -ItemType File -Force .local/iroh.enabled | Out-Null
 
 ## 项目管家（可选）
 
-在 Codex LAN 仓库根目录用 Node.js 24 执行以下命令，把最后的路径换成要协作的项目根目录。个人项目和共享项目分别按目录开启。只对可信、允许共享工程摘要的目录开启。本地配置包含绝对路径，请勿提交目标项目的 `.codex/config.toml`。
+在可信的 Codex LAN 仓库根目录用 Node.js 24 运行一次 `node desktop/steward/install-skill.mjs`，安装用户级 Skill。保留仓库，移动仓库后重新安装以更新关联。在个人或共享项目的新会话里说「使用 $codex-lan-steward 初始化当前项目」。也可以让它检查、修复、查看进度或关闭管家。后续开发会话无需重复初始化。
+
+初始化保留已有规则并向 AGENTS.md 追加协作区段，配置项目级 MCP 和 Hooks，登记到本机托盘「项目管家」列表。点击刷新查看活跃任务与占用。更新托盘菜单需要重建并重启 Windows 托盘。Skill 可独立工作，不改变设备共享权限。关闭时移除登记和管家区段，保留历史。只在可信且允许共享工程摘要的目录启用，勿提交包含本机路径的 `.codex/config.toml`。
+
+也可在仓库根目录直接管理指定项目。
 
 ```powershell
-node desktop/steward/manage.mjs enable "D:\Projects\Example"
-node desktop/steward/manage.mjs status "D:\Projects\Example"
-node desktop/steward/manage.mjs disable "D:\Projects\Example"
+node desktop/steward/project.mjs init "D:\Projects\Example"
+node desktop/steward/project.mjs status "D:\Projects\Example"
+node desktop/steward/project.mjs disable "D:\Projects\Example"
 ```
 
 开启后进入目标目录，运行 `codex`，用 `/hooks` 审阅并信任指向 `desktop/steward/host.mjs` 的项目钩子。重新加载桌面项目，在新会话用 `/mcp` 检查 `project_steward`。未信任的钩子会跳过，单独连接 MCP 无法自动保护。关闭后同样需要重新加载。无需更新 APK 或重启托盘。
