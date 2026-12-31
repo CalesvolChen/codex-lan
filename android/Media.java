@@ -372,12 +372,10 @@ final class Media {
  }
  void preview(byte[] bytes,String name,int index){
   String n=name.toLowerCase(Locale.ROOT);
-  close();Dialog d=previewDialog=new Dialog(a,android.R.style.Theme_Material_NoActionBar);LinearLayout box=a.box(true);box.setBackgroundColor(a.WHITE);a.pad(box,12,32);
-  LinearLayout bar=a.box(false);a.add(bar,a.ui.action("back","返回",23,a.INK,d::dismiss),44,44);
-  a.add(bar,a.ui.action("share","分享",21,a.INK,()->{
-   share(name,bytes);
-  }),44,44);
-  TextView t=a.txt(name,14,a.INK,true);a.one(t);a.pad(t,12,2);a.fill(bar,t);a.add(bar,a.button("保存",a.INK,a.WHITE,()->save(name,bytes)),60,44);box.addView(bar);
+  close();Dialog d=previewDialog=new Dialog(a,android.R.style.Theme_Material_NoActionBar);
+  LinearLayout box=a.box(true);box.setBackgroundColor(a.WHITE);
+  PreviewBar bar=new PreviewBar(a,name,d::dismiss,()->share(name,bytes),()->save(name,bytes));
+  box.addView(bar);
   try{
    if(n.endsWith(".pdf")||n.endsWith(".mp4")||n.endsWith(".webm")||n.endsWith(".mp3")||n.endsWith(".wav")||n.endsWith(".m4a")){
     File tmp=File.createTempFile("preview",n.substring(n.lastIndexOf('.')),a.getCacheDir());
@@ -404,7 +402,7 @@ final class Media {
      VideoView v=new VideoView(a);stage.addView(v,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
      d.setOnDismissListener(x->{v.stopPlayback();tmp.delete();});
      v.setOnErrorListener((player,what,extra)->{a.toast("媒体无法播放，请保存后打开");return true;});MediaController c=new MediaController(a);v.setMediaController(c);c.setAnchorView(v);v.setVideoPath(tmp.getPath());v.start();
-     a.add(box,a.button("切换全屏",a.LIGHT,a.INK,()->{boolean show=bar.getVisibility()!=View.VISIBLE;bar.setVisibility(show?View.VISIBLE:View.GONE);a.pad(box,show?12:0,show?32:0);}),-1,42);
+     a.add(box,a.button("切换全屏",a.LIGHT,a.INK,()->bar.setVisibility(bar.isShown()?View.GONE:View.VISIBLE)),-1,42);
     }
    }else if(n.endsWith(".html")){
     android.webkit.WebView page=new android.webkit.WebView(a);
@@ -423,6 +421,6 @@ final class Media {
    }else throw new IOException();
   }catch(Exception e){box.addView(a.txt("此文件无法直接预览",15,a.GREY,false));a.add(box,a.button("保存到本机",a.LIGHT,a.INK,()->save(name,bytes)),-1,48);}
   if(!a.ws.get("lock").isEmpty())d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-  d.setContentView(box);d.show();
+  d.setContentView(box);PreviewBar.safeArea(d.getWindow(),box);d.show();
  }
 }

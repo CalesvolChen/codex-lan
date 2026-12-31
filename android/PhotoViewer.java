@@ -13,10 +13,8 @@ final class PhotoViewer {
  final Dialog dialog;
  final List<JSONObject> images;
  final FrameLayout root,stage;
- final LinearLayout toolbar;
+ final PreviewBar toolbar;
  final PhotoPager pager;
- final TextView title,save;
- final ImageView share;
  volatile int ticket;
  byte[] data;
  String name;
@@ -81,15 +79,8 @@ final class PhotoViewer {
   if(!a.ws.get("lock").isEmpty())window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   backdrop=Main.dark?0xff1b1c20:0xfff8f9fb;
   root=new FrameLayout(a);root.setBackgroundColor(backdrop);
-  root.setOnApplyWindowInsetsListener((v,i)->{
-   v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
-  });
   LinearLayout column=a.box(true);root.addView(column,-1,-1);
-  toolbar=a.box(false);a.pad(toolbar,8,6);
-  a.add(toolbar,a.ui.action("back","返回",23,Main.INK,this::leave),48,48);
-  title=a.txt("",14,Main.INK,false);a.one(title);a.pad(title,8,0);a.fill(toolbar,title);
-  share=a.ui.action("share","分享",21,Main.INK,()->media.share(name,data));a.add(toolbar,share,48,48);
-  save=a.button("保存",0,Main.INK,()->media.save(name,data));save.setTextSize(15);a.add(toolbar,save,56,48);
+  toolbar=new PreviewBar(a,"",this::leave,()->media.share(name,data),()->media.save(name,data));
   if(images!=null&&!images.isEmpty()&&images.get(0).optBoolean("album"))
    a.add(toolbar,a.ui.action("chat","定位原消息",20,Main.INK,()->Album.locate(a,source)),44,48);
   column.addView(toolbar);pager=new PhotoPager(a,this);stage=pager.page;a.fill(column,pager);
@@ -97,7 +88,7 @@ final class PhotoViewer {
    if(key!=KeyEvent.KEYCODE_BACK)return false;
    if(e.getAction()==KeyEvent.ACTION_UP)leave();return true;
   });
-  dialog.setContentView(root);Drawer.edgeToEdge(window);dialog.setOnDismissListener(d->{
+  dialog.setContentView(root);PreviewBar.safeArea(window,root);dialog.setOnDismissListener(d->{
    if(transition!=null){transition.removeAllListeners();transition.cancel();}
    restore();ticket++;data=null;stage.removeAllViews();if(media.previewDialog==dialog)media.previewDialog=null;
   });
@@ -106,7 +97,7 @@ final class PhotoViewer {
   media.close();media.previewDialog=dialog;dialog.show();dialog.getWindow().setLayout(-1,-1);load(item);
  }
  void controls(boolean ready){
-  for(View button:new View[]{share,save}){button.setEnabled(ready);button.setAlpha(ready?1:.35f);}
+  for(View button:new View[]{toolbar.share,toolbar.save}){button.setEnabled(ready);button.setAlpha(ready?1:.35f);}
  }
  Bitmap preview(JSONObject item){
   java.lang.ref.WeakReference<ImageView> ref=media.origins.get(item);
@@ -130,7 +121,7 @@ final class PhotoViewer {
   int token=++ticket,rev=a.version,pos=images==null?-1:images.indexOf(item);
   Link link=a.link;name=item.optString("name");data=null;controls(false);
   String label=item.optString("displayName",name);
-  title.setText(pos>=0&&images.size()>1?(pos+1)+" / "+images.size()+("图片".equals(label)?"":"   "+label):label);
+  toolbar.title.setText(pos>=0&&images.size()>1?(pos+1)+" / "+images.size()+("图片".equals(label)?"":"   "+label):label);
   stage.removeAllViews();
   Bitmap placeholder=first?null:preview(item);
   if(placeholder!=null){
