@@ -14,6 +14,7 @@ final class PhotoViewer {
  final List<JSONObject> images;
  final FrameLayout root,stage;
  final LinearLayout toolbar;
+ final PhotoPager pager;
  final TextView title,save;
  final ImageView share;
  volatile int ticket;
@@ -32,7 +33,7 @@ final class PhotoViewer {
  void restore(){if(origin!=null)origin.setAlpha(1f);}
  void leave(){
   if(closing)return;
-  closing=true;travel(false);
+  closing=true;pager.cancel();travel(false);
  }
  void travel(boolean opening){
   Figures.Zoom z=current;
@@ -91,7 +92,7 @@ final class PhotoViewer {
   save=a.button("保存",0,Main.INK,()->media.save(name,data));save.setTextSize(15);a.add(toolbar,save,56,48);
   if(images!=null&&!images.isEmpty()&&images.get(0).optBoolean("album"))
    a.add(toolbar,a.ui.action("chat","定位原消息",20,Main.INK,()->Album.locate(a,source)),44,48);
-  column.addView(toolbar);stage=new FrameLayout(a);a.fill(column,stage);
+  column.addView(toolbar);pager=new PhotoPager(a,this);stage=pager.page;a.fill(column,pager);
   dialog.setOnKeyListener((d,key,e)->{
    if(key!=KeyEvent.KEYCODE_BACK)return false;
    if(e.getAction()==KeyEvent.ACTION_UP)leave();return true;
@@ -107,6 +108,20 @@ final class PhotoViewer {
  void controls(boolean ready){
   for(View button:new View[]{share,save}){button.setEnabled(ready);button.setAlpha(ready?1:.35f);}
  }
+ Bitmap preview(JSONObject item){
+  java.lang.ref.WeakReference<ImageView> ref=media.origins.get(item);
+  ImageView thumb=ref==null?null:ref.get();
+  if(thumb!=null&&thumb.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)
+   return ((android.graphics.drawable.BitmapDrawable)thumb.getDrawable()).getBitmap();
+  if(item.optBoolean("album"))return media.thumbnails.get("album:"+a.version+":"+item.optString("id")+":"+item.optLong("pos")+":"+item.optInt("index")+":"+item.optLong("size"));
+  Bitmap b=media.thumbnails.get(a.version+":false:"+item);
+  return b!=null?b:media.thumbnails.get(a.version+":true:"+item);
+ }
+ void switchTo(JSONObject item){
+  if(Clip.video(item.optString("name"))||item.optLong("size")>16777216){
+   dialog.dismiss();media.fetch("/media",item,item.optString("name"),true,images);
+  }else load(item);
+ }
  void load(JSONObject item){
   source=item;boolean first=ticket==0;
   restore();current=null;
@@ -117,6 +132,11 @@ final class PhotoViewer {
   String label=item.optString("displayName",name);
   title.setText(pos>=0&&images.size()>1?(pos+1)+" / "+images.size()+("图片".equals(label)?"":"   "+label):label);
   stage.removeAllViews();
+  Bitmap placeholder=first?null:preview(item);
+  if(placeholder!=null){
+   ImageView picture=new ImageView(a);picture.setImageBitmap(placeholder);
+   picture.setScaleType(ImageView.ScaleType.FIT_CENTER);stage.addView(picture,-1,-1);
+  }
   Runnable wait=()->{
    if(token==ticket&&dialog.isShowing()){
     shade(1);
@@ -143,14 +163,6 @@ final class PhotoViewer {
       if(current!=zoom||closing)return;
       toolbar.setVisibility(toolbar.isShown()?View.GONE:View.VISIBLE);
       if(toolbar.isShown())a.ui.intro(toolbar,0,-6);
-     };
-     if(pos>=0)zoom.flip=delta->{
-      int next=pos+delta;if(next>=0&&next<images.size()&&dialog.isShowing()){
-       JSONObject dest=images.get(next);
-       if(Clip.video(dest.optString("name"))||dest.optLong("size")>16777216){
-        dialog.dismiss();media.fetch("/media",dest,dest.optString("name"),true,images);
-       }else load(dest);
-      }
      };
      stage.removeAllViews();stage.addView(zoom,-1,-1);
      if(first&&origin!=null&&opacity==0){
