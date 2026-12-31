@@ -32,11 +32,7 @@ public final class Watch extends Service {
   NotificationManager m=manager(c);
   NotificationChannel low=new NotificationChannel(SERVICE,"局域网连接",NotificationManager.IMPORTANCE_LOW);
   low.setShowBadge(false);m.createNotificationChannel(low);
-  for(int i=0;i<3;i++){
-   NotificationChannel ch=new NotificationChannel(kinds[i],labels[i],NotificationManager.IMPORTANCE_HIGH);
-   ch.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-   m.createNotificationChannel(ch);
-  }
+  for(int i=0;i<kinds.length;i++)NoticeSound.create(c,m,kinds[i],labels[i]);
  }
  static void start(Main a){
   channels(a);
@@ -70,7 +66,7 @@ public final class Watch extends Service {
   if(!a.prefs.getBoolean(ENABLED,false))return false;
   if(!manager(a).areNotificationsEnabled())return true;
   for(String kind:kinds){
-   NotificationChannel ch=manager(a).getNotificationChannel(kind);
+   NotificationChannel ch=manager(a).getNotificationChannel(NoticeSound.channel(manager(a),kind));
    if(ch!=null&&ch.getImportance()==0)return true;
   }
   long beat=a.prefs.getLong("heartbeat",0);
@@ -85,7 +81,7 @@ public final class Watch extends Service {
    +"\n后台省电 · "+(power?"已豁免":"可能限制提醒")
    +"\n"+(on&&System.currentTimeMillis()-beat>35000?"连接可能已中断，解锁后将重试。":"审批和问答等待 5 分钟后再提醒一次。");
   for(int i=0;i<kinds.length;i++){
-   NotificationChannel ch=manager(a).getNotificationChannel(kinds[i]);
+   NotificationChannel ch=manager(a).getNotificationChannel(NoticeSound.channel(manager(a),kinds[i]));
    if(ch!=null&&ch.getImportance()==0)status+="\n"+labels[i]+"频道已关闭";
   }
   return status;
@@ -99,6 +95,10 @@ public final class Watch extends Service {
   });
   a.ws.toggleRow(rows,"仅提醒审批和问答","urgentOnly",false,()->
    a.prefs.edit().putBoolean("urgentOnly",!a.prefs.getBoolean("urgentOnly",false)).apply());
+  rows.addView(a.ui.menuRow("预览应用内通知 · 清露","volume",a.INK,()->{
+   a.studio.close();
+   a.banners.preview();
+  }));
   rows.addView(a.ui.menuRow("多设备通知优先级","monitor",a.INK,()->priority(a)));
   rows.addView(a.ui.menuRow("系统通知设置","bell",a.INK,()->settings(a)));
  }
@@ -187,20 +187,34 @@ public final class Watch extends Service {
  void post(JSONObject o,String kind,boolean reminder){
   String id=o.optString("id");
   if(id.equals(visible)||prefs.getBoolean("mute:"+o.optString("projectKey"),false)||kind.equals("done")&&prefs.getBoolean("urgentOnly",false))return;
-  NotificationChannel channel=nm.getNotificationChannel(kind);
+  NotificationChannel channel=nm.getNotificationChannel(NoticeSound.channel(nm,kind));
   if(channel!=null&&channel.getImportance()==0)return;
   if(!nm.areNotificationsEnabled()||!claim(prefs,o,reminder)||stopped||id.equals(visible)||prefs!=Workspace.current(this))return;
   String label=labels[Arrays.asList(kinds).indexOf(kind)];
-  Main a=front;
-  if(kind.equals("done")&&a!=null&&a.prefs==prefs){
-   a.h.post(()->{
-    if(stopped||prefs!=Workspace.current(this)||id.equals(visible))return;
-    if(front==a&&a.banners.active())a.banners.offer(o);
-    else systemAlert(o,kind,label);
-   });
-   return;
-  }
-  systemAlert(o,kind,label);
+  dispatch(prefs,o,kind,reminder,null,()->!stopped&&prefs==Workspace.current(this)&&!id.equals(visible),
+   ()->systemAlert(o,kind,label));
+ }
+ // Serialize lifecycle checks and delivery, including callbacks arriving after a pause.
+ static final Handler ui=new Handler(Looper.getMainLooper());
+ static final NoticePolicy policy=new NoticePolicy();
+ static void dispatch(SharedPreferences source,JSONObject row,String kind,boolean reminder,Intent peer,
+                      java.util.function.BooleanSupplier valid,Runnable background){
+  ui.post(()->{
+   if(!valid.getAsBoolean())return;
+   Main a=front;
+   String pin=source.getString("pin","");
+   String id=row.optString("id");
+   boolean foreground=a!=null&&a.resumed;
+   if(foreground&&peer==null&&a.prefs!=source)return;
+   NoticePolicy.Route route=policy.route(pin,id,row.optString("turn"),kind,reminder,SystemClock.elapsedRealtime(),
+    foreground,peer==null&&id.equals(visible));
+   if(route==NoticePolicy.Route.IGNORE)return;
+   if(route==NoticePolicy.Route.SYSTEM){background.run();return;}
+   NotificationManager m=manager(a);
+   if(peer==null){m.cancel(id,2);m.cancel(replyTag(source,id,row.optString("turn")),2);}
+   m.cancel(pin+id,3);
+   a.banners.offer(row,kind,peer);
+  });
  }
  static String replyTag(SharedPreferences p,String id,String turn){
   return "reply:"+p.getString("pin","")+":"+id+":"+turn;
@@ -232,8 +246,8 @@ public final class Watch extends Service {
  void systemAlert(JSONObject o,String kind,String label){
   String id=o.optString("id");
   PendingIntent open=action(id,o.optString("state"));
-  Notification pub=new Notification.Builder(this,kind).setSmallIcon(getResources().getIdentifier("notice","drawable",getPackageName())).setContentTitle("Codex LAN").setContentText(label).build();
-  Notification.Builder builder=new Notification.Builder(this,kind).setGroup("computer-"+prefs.getString("pin","")).setSmallIcon(getResources().getIdentifier("notice","drawable",getPackageName()))
+  Notification pub=new Notification.Builder(this,NoticeSound.channel(nm,kind)).setSmallIcon(getResources().getIdentifier("notice","drawable",getPackageName())).setContentTitle("Codex LAN").setContentText(label).build();
+  Notification.Builder builder=new Notification.Builder(this,NoticeSound.channel(nm,kind)).setGroup("computer-"+prefs.getString("pin","")).setSmallIcon(getResources().getIdentifier("notice","drawable",getPackageName()))
    .setContentTitle(label+" · "+o.optString("project")).setContentText(o.optString("title"))
    .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(open)
    .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,kind.equals("approval")?"查看审批":kind.equals("input")?"回答问题":"查看结果",open).build())

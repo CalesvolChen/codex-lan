@@ -1,6 +1,6 @@
 package lan.codex.mobile;
 
-import android.content.SharedPreferences;
+import android.content.Intent;
 import android.view.*;
 import android.widget.*;
 import android.view.accessibility.AccessibilityManager;
@@ -11,7 +11,17 @@ import static lan.codex.mobile.Main.*;
 
 final class CompletionBanner {
  final Main a;
- final LinkedHashMap<String,JSONObject> pending=new LinkedHashMap<>();
+ static final class Item {
+  final JSONObject row;
+  final String kind,key;
+  final Intent peer;
+  Item(JSONObject row,String kind,Intent peer){
+   this.row=row;this.kind=kind;this.peer=peer;
+   key=(peer==null?"":peer.getStringExtra("profile"))+row.optString("id");
+  }
+ }
+ final Runnable retry=this::next;
+ final LinkedHashMap<String,Item> pending=new LinkedHashMap<>();
  final Runnable timeout=this::dismiss;
  View card;
  String showing="";
@@ -20,7 +30,7 @@ final class CompletionBanner {
   return Changes.elapsed(row.optLong("durationMs",-1),row.optLong("started"),row.optLong("finished"));
  }
  boolean active(){
-  return a.resumed&&!a.ws.locked&&a.hasWindowFocus()&&a.link!=null&&"chat".equals(a.screen)&&!a.isFinishing();
+  return a.resumed&&a.link!=null&&!a.isFinishing();
  }
  boolean eligible(JSONObject row){
   String id=row.optString("id");
@@ -30,38 +40,52 @@ final class CompletionBanner {
   pending.remove(id);
   if(id.equals(showing))dismiss();
  }
- void offer(JSONObject row){
-  if(!active()||!eligible(row))return;
-  String id=row.optString("id");
-  if(pending.size()>=4)pending.remove(pending.keySet().iterator().next());
-  pending.put(id,row);
+ void preview(){
+  if(!active()||card!=null||!pending.isEmpty()){a.toast("请稍后再试");return;}
+  JSONObject row=Workspace.obj("id","preview","turn",String.valueOf(android.os.SystemClock.elapsedRealtime()),
+   "project","Codex LAN","title","清露 · 提示音试听");
+  Watch.dispatch(a.prefs,row,"done",false,null,()->Watch.front==a&&active(),()->{});
+ }
+ void offer(JSONObject row,String kind,Intent peer){
+  if(!active()||peer==null&&!eligible(row))return;
+  Item item=new Item(row,kind,peer);
+  if(pending.size()>=4&&!pending.containsKey(item.key))pending.remove(pending.keySet().iterator().next());
+  pending.put(item.key,item);
   next();
  }
  void next(){
+  a.h.removeCallbacks(retry);
   if(card!=null||pending.isEmpty())return;
   if(!active()){pending.clear();return;}
-  JSONObject row=pending.remove(pending.keySet().iterator().next());
-  if(!eligible(row)){next();return;}
-  showing=row.optString("id");
+  if(a.ws.locked||!a.hasWindowFocus()){a.h.postDelayed(retry,400);return;}
+  Item item=pending.remove(pending.keySet().iterator().next());
+  JSONObject row=item.row;
+  if(item.peer==null&&!eligible(row)){next();return;}
+  showing=item.key;
+  boolean preview=item.key.equals("preview");
+  boolean complete=item.kind.equals("done");
+  int color=complete?GREEN:a.BLUE;
   LinearLayout bar=a.box(false);card=bar;
   bar.setBackground(a.ui.border(a.ui.panel,a.ui.line,22));bar.setElevation(a.dp(7));
   bar.setPadding(a.dp(14),a.dp(10),a.dp(4),a.dp(10));
-  ImageView check=a.ui.glyph("check",GREEN,19);
-  check.setBackground(a.bg(a.ui.shade(GREEN),18));a.add(bar,check,34,34);a.space(bar,11);
+  ImageView check=a.ui.glyph(complete?"check":"bell",color,19);
+  check.setBackground(a.bg(a.ui.shade(color),18));a.add(bar,check,34,34);a.space(bar,11);
   LinearLayout lines=a.box(true);a.fill(bar,lines);
   LinearLayout meta=a.box(false);a.add(lines,meta,-1,-2);
-  TextView done=a.txt("已完成",12,GREEN,true);meta.addView(done);a.space(meta,7);
-  TextView project=a.txt(row.optString("project"),12,GREY,false);a.one(project);a.fill(meta,project);
-  String spent=elapsed(row);
+  TextView done=a.txt(preview?"通知预览":complete?"已完成":item.kind.equals("input")?"需要你回复":"需要审批",12,color,true);meta.addView(done);a.space(meta,7);
+  TextView project=a.txt((item.peer==null?"":ComputerPicker.name(a,item.peer.getStringExtra("profile"),"其他电脑")+" · ")+row.optString("project"),12,GREY,false);a.one(project);a.fill(meta,project);
+  String spent=complete?elapsed(row):"";
   if(!spent.isEmpty())meta.addView(a.txt("  "+spent,12,GREY,false));
   a.gap(lines,3);
   TextView title=a.txt(row.optString("title"),15,INK,true);a.one(title);a.add(lines,title,-1,-2);
   a.add(bar,a.ui.action("clear","关闭提醒",17,GREY,this::dismiss),44,44);
   bar.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
   Ui.click(bar,v->{
-   if(card!=bar||!active()||!eligible(row))return;
+   if(card!=bar||!active()||a.ws.locked||item.peer==null&&!eligible(row))return;
+   if(preview){dismiss();return;}
    if(a.sending||a.composer!=null&&a.composer.queueing){a.toast("请等待发送完成");return;}
-   a.mobile.remember();a.save();a.projectName=row.optString("project");a.chat(row);a.ws.notice=row.optString("id");
+   if(item.peer!=null){dismiss();Watch.open(a,item.peer);return;}
+   a.mobile.remember();a.save();a.projectName=row.optString("project");a.chat(row);a.ws.notice=row.optString("id");a.ws.expectedNotice=row.optString("state");
   });
   bar.setOnTouchListener(new View.OnTouchListener(){
    float y;boolean dragging;
@@ -84,7 +108,7 @@ final class CompletionBanner {
   FrameLayout host=a.findViewById(android.R.id.content);
   FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(Math.min(a.dp(480),Math.max(1,a.frame.getWidth()-a.dp(24)-a.frame.getPaddingLeft()-a.frame.getPaddingRight())),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
   lp.topMargin=a.frame.getPaddingTop()+a.dp(6);
-  host.addView(bar,lp);a.ui.intro(bar,0,-28);schedule();
+  host.addView(bar,lp);a.ui.intro(bar,0,-28);schedule();NoticeSound.play(a,item.kind,preview);
  }
  void schedule(){
   a.h.removeCallbacks(timeout);
@@ -103,9 +127,9 @@ final class CompletionBanner {
   View old=card;card=null;showing="";
   if(old!=null){old.animate().cancel();if(old.getParent()!=null)((ViewGroup)old.getParent()).removeView(old);}
  }
- void clear(){a.h.removeCallbacks(timeout);pending.clear();detach();}
+ void clear(){a.h.removeCallbacks(retry);a.h.removeCallbacks(timeout);pending.clear();detach();}
 
- // Without the system notification service, long-poll only while viewing a chat.
+ // Without the system notification service, long-poll while the app is in use.
  // Keep this off the outgoing message executor.
  boolean waiting;
  String tag="";
@@ -114,7 +138,7 @@ final class CompletionBanner {
  void stop(){clear();a.h.removeCallbacks(poll);states=null;tag="";}
  void poll(){
   a.h.removeCallbacks(poll);
-  if(waiting||!a.resumed||a.ws.locked||a.link==null||!"chat".equals(a.screen))return;
+  if(waiting||!a.resumed||a.ws.locked||a.link==null||"pair".equals(a.screen))return;
   if(a.prefs.getBoolean(Watch.ENABLED,false)&&Watch.manager(a).areNotificationsEnabled()){
    states=null;tag="";return;
   }
@@ -136,10 +160,17 @@ final class CompletionBanner {
        next.put(id,state);
        if(states==null)continue;
        String before=states.getOrDefault(id,"");
-       if(!before.equals(state)||!r.optBoolean("unread",true))remove(id);
-       if("done".equals(Changes.event(before,state,false))&&r.optBoolean("unread",true)&&active()&&eligible(r)&&!a.prefs.getBoolean("mute:"+r.optString("projectKey"),false)&&!a.prefs.getBoolean("urgentOnly",false)){
+       boolean read=state.endsWith("|done")&&!r.optBoolean("unread",true);
+       if(!before.equals(state)||read)remove(id);
+       String kind=Changes.event(before,state,false);
+       if(!kind.isEmpty()&&!read&&active()&&eligible(r)&&!a.prefs.getBoolean("mute:"+r.optString("projectKey"),false)
+          &&(!kind.equals("done")||!a.prefs.getBoolean("urgentOnly",false))){
         a.reads.execute(()->{
-         if(Watch.claim(link,r,false))a.h.post(()->{if(a.version==rev&&states!=null&&state.equals(states.get(id)))offer(r);});
+         if(Watch.claim(link,r,false))a.h.post(()->{
+          if(a.version!=rev||!a.resumed||states==null||!state.equals(states.get(id))||!active()||!eligible(r))return;
+          if(Watch.policy.route(link.pin,id,r.optString("turn"),kind,false,android.os.SystemClock.elapsedRealtime(),
+             true,false)==NoticePolicy.Route.BANNER)offer(r,kind,null);
+         });
         });
        }
       }
