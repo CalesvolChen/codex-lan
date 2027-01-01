@@ -17,7 +17,15 @@ final class SideList extends TabSwipe {
  boolean syncing;
  boolean archived(){return view.equals("archive");}
  boolean filtered(){return !view.isEmpty();}
- final Map<String,Integer> positions=new HashMap<>();
+ final Map<String,Integer> searchPositions=new HashMap<>();
+ Map<String,Integer> positions(){return search.length()==0?a.sidePositions:searchPositions;}
+ void remember(){
+  if(sc.getHeight()>0)positions().put(viewKey+view,sc.getScrollY());
+ }
+ @Override protected void onDetachedFromWindow(){
+  remember();
+  super.onDetachedFromWindow();
+ }
  final String viewKey;
  final TextView all,recent,tasks;
  View indicator;
@@ -52,21 +60,25 @@ final class SideList extends TabSwipe {
   a.hide();
   boolean fetch=archived()||"archive".equals(kind);
   int from=sections.indexOf(view),to=sections.indexOf(kind);
-  positions.put(view,sc.getScrollY());
+  remember();
   view=kind;sig="";paintTabs();
   if(to>=0)a.ws.put(viewKey,kind);
   update();
   if(from>=0&&to>=0)a.ui.intro(sc,to>from?44:-44,0);
-  int y=positions.getOrDefault(kind,0);
+  restore(kind);
+  if(fetch)refreshOnOpen();
+ }
+ void restore(String kind){
+  int y=positions().getOrDefault(viewKey+kind,0);
+  String query=search.getText().toString();
   // Wait for the new list height before restoring a position from a longer tab.
   sc.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
    public boolean onPreDraw(){
     sc.getViewTreeObserver().removeOnPreDrawListener(this);
-    if(view.equals(kind))sc.scrollTo(0,y);
+    if(view.equals(kind)&&query.contentEquals(search.getText()))sc.scrollTo(0,y);
     return true;
    }
   });
-  if(fetch)refreshOnOpen();
  }
  void chooseFilter(){
   a.ws.menu("会话视图",new String[]{"未读","已归档"},
@@ -116,7 +128,7 @@ final class SideList extends TabSwipe {
    other.view=sections.get(i);
    if(search.length()>0)other.search.setText(search.getText());else other.update();
    ((ViewGroup)other.sc.getParent()).removeView(other.sc);
-   other.sc.post(()->other.sc.scrollTo(0,positions.getOrDefault(other.view,0)));
+   other.sc.post(()->other.sc.scrollTo(0,positions().getOrDefault(viewKey+other.view,0)));
    return other.sc;
   });
   a.gap(this,10);
@@ -137,10 +149,17 @@ final class SideList extends TabSwipe {
    pages(sections.size(),()->sections.indexOf(view),i->{filter(sections.get(i));sc.animate().cancel();sc.setAlpha(1);sc.setTranslationX(0);},sc);
   }
   search.addTextChangedListener(new TextWatcher(){
-   public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+   public void beforeTextChanged(CharSequence s,int a,int b,int c){if(s.length()==0)remember();}
    public void onTextChanged(CharSequence s,int a,int b,int c){}
-   public void afterTextChanged(Editable s){positions.clear();searchFolds.clear();sig="";update();sc.scrollTo(0,0);}
+   public void afterTextChanged(Editable s){
+    searchPositions.clear();searchFolds.clear();sig="";update();
+    if(s.length()==0)restore(view);else sc.scrollTo(0,0);
+   }
   });
+  if(a.sidePositions.containsKey(viewKey+view)){
+   located=a.thread;
+   restore(view);
+  }
  }
  Set<String> folds(){return search.length()==0?a.folded:searchFolds;}
  void updateFoldButton(){

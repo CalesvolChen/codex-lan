@@ -55,6 +55,7 @@ public class Main extends Activity {
  QuestionPanel questions;
  ApprovalPanel approvals;
  SharedPreferences prefs;Link link;
+ final java.util.Map<String,Integer> sidePositions=new java.util.HashMap<>();
  LinearLayout frame,column,root,body,bar; SideList sidebar;long lastList;ScrollView scroll;TextView status; ImageView send,directoryButton;EditText editor,eSearch;
  String etag="",screen="",thread="",title="",turn="",phase="",signature="",query="";
  JSONArray list=new JSONArray(),projectRows;
