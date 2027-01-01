@@ -13,6 +13,7 @@ import uuid
 ROOT = Path.cwd().resolve()
 TTL = 120
 LIMIT = 3
+STALE = 1800
 DATABASE = "state.db"
 
 
@@ -109,6 +110,12 @@ def view(state, job):
                 **({"jobs": {n: state["jobs"][n] for n in batch["names"]}} if leader else {}))
 
 
+def review(active, now):
+    return dict(state="review", batch=active["id"], reason=active.get("paused", "stale"),
+                phase=active.get("phase", "queued"), stale=now - active["seen"] > STALE,
+                sealed=bool(active.get("candidate", {}).get("sha")))
+
+
 def tick(state, args, now):
     jobs = state["jobs"]
     job = jobs[args.name]
@@ -118,10 +125,12 @@ def tick(state, args, now):
     if job["state"] not in ("ready", "active"):
         return view(state, job)
     if active:
+        if active.get("paused"):
+            return review(active, now)
         if active["leader"] == who() and job["state"] == "active":
             active["seen"] = now
-        elif now - active["seen"] > 1800:
-            return dict(state="review", batch=active["id"])
+        elif now - active["seen"] > STALE:
+            return review(active, now)
     if job["state"] != "ready" or active:
         return view(state, job)
     ready = [(n, j) for n, j in jobs.items() if j["state"] == "ready"]
@@ -196,16 +205,30 @@ def operate(state, args, now, extension):
         return {"state": "cancelled"}
     batch = state.get("active")
     require(batch and args.batch == batch["id"], "Stale batch")
+    if cmd in ("reconcile", "resume") and extension is not None:
+        require(args.reviewed, "Review previous delivery first")
+        return extension(state, args)
     if cmd == "recover":
-        require(now - batch["seen"] > 1800 and args.reviewed
+        candidate = batch.get("candidate")
+        require((not candidate or (args.rebuild and not candidate.get("sha")))
+                and not git("diff", "--cached", "--name-only"),
+                "Candidate or staged changes present; review and resume or reconcile")
+        require((batch.get("paused") or now - batch["seen"] > STALE) and args.reviewed
                 and any(j["owner"] == who() and j["state"] in ("ready", "active")
                         for j in jobs.values()),
                 "Review CLS locks, devices, Git and previous delivery before recovery")
         batch.update(id=uuid.uuid4().hex[:16], leader=who(), seen=now)
-        batch.pop("candidate", None)
+        batch.pop("paused", None)
+        if candidate:
+            batch["superseded"] = batch.pop("candidate")
+            batch["phase"] = "queued"
         return batch
     require(batch["leader"] == who(), "Leader only")
+    require(not batch.get("paused"), "Paused; review before resuming")
     batch["seen"] = now
+    if cmd == "pause":
+        batch["paused"] = args.reason
+        return review(batch, now)
     if cmd == "reject":
         require(set(args.names) <= set(batch["names"]), "Not in this batch")
         return close(state, args.names, "Failed or incompatible; review and resubmit")
@@ -244,6 +267,9 @@ def parser(generic=True):
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
+    pause = sub.add_parser("pause")
+    pause.add_argument("batch")
+    pause.add_argument("reason", choices=["approval", "commit", "push", "finish", "handoff"])
     if generic:
         c = sub.add_parser("complete")
         c.add_argument("batch")
@@ -268,6 +294,7 @@ def parser(generic=True):
             c.add_argument("names", nargs="+")
         if cmd == "recover":
             c.add_argument("--reviewed", action="store_true")
+            c.add_argument("--rebuild", action="store_true")
     return p, sub
 
 

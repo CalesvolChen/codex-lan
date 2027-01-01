@@ -6,6 +6,7 @@ import subprocess
 import sys
 import argparse
 import copy
+import hashlib
 import time
 
 import snapshot
@@ -55,6 +56,7 @@ def operate(state, args):
     names = active["names"]
     jobs = state["jobs"]
     if args.cmd == "freeze":
+        require(not active.get("candidate", {}).get("sha"), "Sealed candidate; review delivery first")
         base = batch.verify_inputs(active, jobs)
         files = [p for n in names for p in jobs[n]["files"]]
         require(not ({MANIFEST, *EXTRA} & set(files)), "Reserve shared files for the leader")
@@ -66,7 +68,7 @@ def operate(state, args):
         return active
     c = active.get("candidate")
     require(c, "Freeze a fresh candidate first")
-    folder = verify(c, args.cmd == "finish")
+    folder = verify(c, args.cmd in ("finish", "pending_push"))
     if args.cmd == "regress":
         require(args.record == c["record"], "Candidate changed during tests")
         c["regression"] = True
@@ -89,14 +91,99 @@ def operate(state, args):
         require(files | {"README.md"} <= staged <= files | EXTRA, "Unexpected staged scope")
         require(not git("diff", "--name-only", "--", *files), "Staged source differs")
         return dict(batch=args.batch, sha=c["sha"], staged=sorted(staged))
-    require(git("rev-parse", commit + "^") == c["base"]
-            and git("rev-parse", "origin/main") == commit
+    require(git("rev-list", "--parents", "-1", commit).split() == [commit, c["base"]]
+            and (args.cmd == "pending_push" or git("rev-parse", "origin/main") == commit)
             and git("branch", "--show-current") == "main", "Check pushed main and candidate parent")
     changed = snapshot.names("diff", "--name-only", "--no-renames", "-z", c["base"], commit)
     require(files | {"README.md"} <= changed <= files | EXTRA, "Unexpected commit scope")
     require(not git("diff", "--name-only", commit, "--", *files), "Committed input differs")
     require(head() == commit, "HEAD moved")
+    if args.cmd == "pending_push":
+        return commit
     return batch.close(state, result=dict(commit=commit, sha=c["sha"]))
+
+
+def remote_main():
+    official = "https://github.com/CalesvolChen/codex-lan.git"
+    require(git("remote", "get-url", "--all", "origin") == official
+            and git("remote", "get-url", "--push", "--all", "origin") == official,
+            "Check official origin")
+    ref = git("ls-remote", "origin", "refs/heads/main").split()
+    require(len(ref) == 2 and ref[1] == "refs/heads/main", "Missing remote main")
+    return ref[0]
+
+
+def resume(args):
+    reviewer = batch.who()
+    state = batch.run(argparse.Namespace(cmd="status"))
+    prior = state.get("active")
+    require(prior and prior["id"] == args.batch and args.reviewed, "Review current batch first")
+    require(prior.get("paused") or time.time() - prior["seen"] > batch.STALE,
+            "Leader still active")
+    c = prior.get("candidate")
+    require(c and git("branch", "--show-current") == "main", "Check candidate and main")
+    commit = head()
+    def staged_digest():
+        return hashlib.sha256(subprocess.check_output(
+            ["git", "diff", "--cached", "--binary", "--no-ext-diff"], cwd=ROOT)).digest()
+
+    tree = staged_digest()
+    staged = git("diff", "--cached", "--name-only")
+    require(all(batch.valid(state["jobs"][n]) for n in prior["names"]), "Inputs changed")
+    if commit == c["base"]:
+        folder = verify(c)
+        if staged:
+            operate(state, argparse.Namespace(cmd="preflight", batch=args.batch))
+    else:
+        require(not staged, "Review staged changes first")
+        operate(state, argparse.Namespace(cmd="pending_push"))
+        folder = folder_for(c)
+    if c.get("sha"):
+        require(acceptance(folder) == c["sha"], "Receipt changed")
+    require(remote_main() == c["base"], "Remote main moved; check reconcile")
+
+    def transfer(live, command):
+        require(live["active"] == prior and head() == commit
+                and staged_digest() == tree, "Delivery changed; review again")
+        active = live["active"]
+        active.update(id=batch.uuid.uuid4().hex[:16], leader=reviewer, seen=time.time(),
+                      previous=args.batch)
+        active.pop("paused", None)
+        if commit != c["base"]:
+            active["phase"] = "pending_push"
+        return active
+
+    return batch.run(args, transfer)
+
+
+def reconcile(args):
+    """Confirm an existing delivery without impersonating the previous leader."""
+    reviewer = batch.who()
+    state = batch.run(argparse.Namespace(cmd="status"))
+    prior = copy.deepcopy(state.get("active"))
+    require(prior and prior["id"] == args.batch and args.reviewed, "Review current batch first")
+    c = prior.get("candidate") or {}
+    require(c.get("sha") and head() == args.commit, "Expected sealed candidate and exact HEAD")
+    require(git("rev-list", "--parents", "-1", args.commit).split() == [args.commit, c["base"]],
+            "Expected single candidate parent")
+    folder = folder_for(c)
+    jobs = {n: copy.deepcopy(state["jobs"][n]) for n in prior["names"]}
+    paths = {p for j in jobs.values() for p in j["files"]}
+    require(all(j["state"] == "active" and batch.valid(j) for j in jobs.values())
+            and paths | {MANIFEST} == set(json.loads((folder / "snapshot.json").read_bytes())["files"]),
+            "Job inputs changed")
+    require(acceptance(folder) == c["sha"], "Receipt changed")
+    result = operate(state, argparse.Namespace(cmd="finish"))["result"]
+    require(remote_main() == args.commit, "Remote main differs")
+
+    def publish(live, command):
+        require(live["active"] == prior and head() == git("rev-parse", "origin/main") == args.commit,
+                "Batch or branch moved; review again")
+        for n, job in jobs.items():
+            require(dict(live["jobs"][n], seen=job["seen"]) == job, "Job changed")
+        return batch.close(live, result=dict(result, reconciledBy=reviewer, candidate=c))
+
+    return batch.run(args, publish)
 
 
 def transition(args):
@@ -114,6 +201,8 @@ def transition(args):
         candidate = state["active"]["candidate"]
         require(head() == candidate["base"], "HEAD changed")
         live["active"]["candidate"] = candidate
+        live["active"]["phase"] = {"freeze": "frozen", "regress": "tested",
+                                   "seal": "sealed", "preflight": "pending_commit"}[command.cmd]
         return result
 
     return batch.run(args, publish)
@@ -122,6 +211,13 @@ def transition(args):
 def main():
     require(Path.cwd().resolve() == ROOT, "Run at the Codex LAN root")
     p, sub = batch.parser(generic=False)
+    repair = sub.add_parser("reconcile")
+    repair.add_argument("batch")
+    repair.add_argument("--commit", required=True)
+    repair.add_argument("--reviewed", required=True, action="store_true")
+    resume_cmd = sub.add_parser("resume")
+    resume_cmd.add_argument("batch")
+    resume_cmd.add_argument("--reviewed", required=True, action="store_true")
     for action in ("freeze", "regress", "seal", "preflight", "finish"):
         cmd = sub.add_parser(action)
         cmd.add_argument("batch")
@@ -143,7 +239,11 @@ def main():
             subprocess.run([sys.executable, "-B", str(folder / "src/tools/agent/kit.py"),
                             "test", "--all"], cwd=ROOT, check=True, stdout=sys.stderr)
         with contextlib.redirect_stdout(sys.stderr):
-            if args.cmd in ("freeze", "regress", "seal", "preflight", "finish"):
+            if args.cmd == "reconcile":
+                result = reconcile(args)
+            elif args.cmd == "resume":
+                result = resume(args)
+            elif args.cmd in ("freeze", "regress", "seal", "preflight", "finish"):
                 result = transition(args)
             else:
                 result = batch.run(args)

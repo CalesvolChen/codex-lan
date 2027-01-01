@@ -7,6 +7,8 @@ description: 为个人或共享项目初始化、检查、修复、关闭 Codex 
 
 ## 联合发布
 
+负责人遇审批阻塞或交接时执行 `pause 批次 approval` 或 `pause 批次 handoff`，登记进度并释放管家资源。wait 返回 review 就停止轮询，先核实负责人已停止、占用已释放、暂存差异、回执和真实远端。Codex LAN 按 README 的「CLS 发布中断恢复」处理，未推送的候选用 resume，已推送用 reconcile，禁止丢弃封包重发。通用队列仅在暂停或超时且确认未交付后由参与者 recover 批次 --reviewed。所有接手仍需原授权和相应资源。
+
 项目有专用发布入口时优先按项目说明执行。Codex LAN 用 `python -B tools/agent/release.py`，不得用通用 complete 代替其门禁。CLS 调度不改钩子定义。升级先 check，技能或项目工具单独更新且钩子完整已信任时只更新技能再 check，不运行 repair、不打开 /hooks。仅真实待审阅时走下文原生审阅。
 
 其他已启用管家的 Git 项目可在根目录运行 `python -B "$skill/scripts/batch.py"`，要求 work/cls-batches/ 已忽略、有 CODEX_THREAD_ID。仅在获准联合交付时用，仍须持有原有管家占用。预验收后 ready 名称 整文件... --group 兼容组 --check "专项要求"，再 wait 名称 --seconds 600。同组、整文件不重叠、按申请先后最多三项。独发用 --solo。允许等候其他就绪项时加 --window 5，最多 90 秒。
