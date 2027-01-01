@@ -69,6 +69,30 @@ test('batch archive keeps existing per-thread locks and queue checks',async()=>{
  }
 });
 
+test('creation cards collapse in history, streaming and search without changing examples',()=>{
+ const card='::created-thread{threadId="12345678-abcd-7000-8000-0123456789ab"}';
+ const body='**正文**';
+ const group=Array.from({length:5},(_,i)=>card.replace('12345678','1234567'+i)).join('\r\n\r\n');
+ const raw=body+'\r\n\r\n'+group;
+ const expected=body+'\n\n已创建 5 个会话。';
+ assert.equal(assistantText(raw),expected);
+ assert.equal(assistantText(raw+'\n::inbox-item{title="状态" summary="完成"}'),expected);
+ assert.equal(assistantText(card),'已创建 1 个会话。');
+ for(let i=2;i<card.length;i++)assert.equal(assistantText(raw+'\n'+card.slice(0,i),true),expected);
+ for(const sample of ['示例 '+card,'    '+card,'~~~js\n'+card,'```\n'+card+'\n```',card+'\n其他内容',card.replace('12345678','invalid')]){
+  assert.equal(assistantText(sample,true),sample);
+  assert.equal(assistantText(sample),sample);
+ }
+ const d=db();d.exec('CREATE TABLE thread_items(thread_id TEXT,rollout_ordinal INTEGER,created_at_ms INTEGER,item_type TEXT,item_json TEXT)');
+ const insert=d.prepare('INSERT INTO thread_items VALUES(?,?,?,?,?)');
+ insert.run('t',1,5,'agentMessage',JSON.stringify({type:'agentMessage',text:raw}));
+ insert.run('t',2,6,'userMessage',JSON.stringify({type:'userMessage',content:[{type:'text',text:card}]}));
+ const run=query=>find((_,f)=>f(d),[{id:'t'}],{query}).matches;
+ assert.deepEqual(run('created-thread').map(m=>m.text),[card]);
+ assert.equal(run('正文')[0].text,expected);
+ d.close();
+});
+
 test('inbox metadata stays out of the reply, partial stream and search',()=>{
  const line='::inbox-item{title="状态" summary="等待确认"}';
  const body='结论。\n\n[记录](notes.md)';

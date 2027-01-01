@@ -103,6 +103,33 @@ export function tasks(db,t,b={}){
  }));
  return {model:t.model,effort:t.reasoning_effort,tokens:t.tokens_used,steps}
 }
+// Coalesce a trailing group of creation cards without exposing desktop IDs.
+function creationSummary(value,partial){
+ if(!value.includes('::created-thread')&&!(partial&&value.includes('::')))return value;
+ const lines=value.trimEnd().split('\n');
+ let i=lines.length-1,count=0;
+ const last=lines[i];
+ if(partial&&last.startsWith('::')&&('::created-thread{'.startsWith(last)||
+    (last.startsWith('::created-thread{')&&!last.includes('}'))))i--;
+ while(i>=0){
+  if(!lines[i].trim()){i--;continue}
+  if(!/^::created-thread\{\s*threadId="[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}"\s*\}\s*$/iu.test(lines[i]))break;
+  count++;i--;
+ }
+ if(!count&&i===lines.length-1)return value;
+ // A streamed Markdown example may not have its closing fence yet.
+ let fence='';
+ for(let j=0;j<=i;j++){
+  const marker=lines[j].match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+  if(!marker)continue;
+  if(!fence)fence=marker[1];
+  else if(marker[1].startsWith(fence)&&!marker[2].trim())fence='';
+ }
+ if(fence)return value;
+ const body=lines.slice(0,i+1).join('\n').trimEnd();
+ return count?[body,`已创建 ${count} 个会话。`].filter(Boolean).join('\n\n'):body;
+}
+
 // Convert stand-alone desktop events only. Preserve examples, code and user messages.
 export function assistantText(value,partial=false){
  if(typeof value!=='string')return value;
@@ -113,9 +140,10 @@ export function assistantText(value,partial=false){
  if(last.startsWith('::inbox-item{')||(partial&&last.startsWith('::')&&'::inbox-item{'.startsWith(last))){
   const prefix=tail.slice(0,start).trimEnd();
   const match=last.match(/^::inbox-item\{\s*title="((?:\\.|[^"\\])*)"\s+summary="((?:\\.|[^"\\])*)"\s*\}$/u);
-  if(match)return prefix||[match[1],match[2]].filter(Boolean).join('\n\n').replace(/\\(["\\])/g,'$1');
-  if(partial)return prefix;
+  if(match)return creationSummary(prefix,false)||[match[1],match[2]].filter(Boolean).join('\n\n').replace(/\\(["\\])/g,'$1');
+  if(partial)return creationSummary(prefix,true);
  }
+ value=creationSummary(value,partial);
  const body=value.trim();
  if(body.startsWith('::browser-complete{')){
   const match=body.match(/^::browser-complete\{\s*title="((?:\\.|[^"\\])*)"\s*\}$/u);
