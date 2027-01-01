@@ -570,7 +570,9 @@ pwsh -File ./build-tray.ps1
 - `acceptedDownloadsOnly` 仅提供完整通过本机顺序验收的 APK 下载，需同时开启 `orderedAcceptance`。
 - `publisherRequiresSigning` 在 Git 发布预检时额外核对本机签名。正式 APK 仍需核对签名。
 
-按[提交与发布规则](AGENTS.md#提交与发布)和本机授权决定文档、提交与推送范围。协作者使用自己的签名和工作分支。官方维护者用 `publisher` 预检官方 main 和推送目标。仅维护源码可用 `init --maintainer --none`，恢复签名环境时用原签名、可信的已签名构建和 `init --maintainer` 加设备选项。本机角色不授予远端权限。
+按[提交与发布规则](AGENTS.md#提交与发布)区分角色。已获自动发布授权的官方维护者按本机约定在验收通过后直接提交并推送到 `origin/main`，无需逐次确认。先运行 `python tools/agent/kit.py publisher` 核对维护者身份、分支和推送目标。预检只做试推送，实际推送后还要核对远端提交号。普通协作者使用自己的签名和工作分支，通过 PR 提交改动。
+
+仅维护源码可用 `init --maintainer --none`，恢复签名环境时用原签名、可信的已签名构建和 `init --maintainer` 加设备选项。本机角色不授予远端权限。
 
 ## Iroh 异地连接（可选测试）
 
