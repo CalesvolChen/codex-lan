@@ -143,6 +143,8 @@ def resolve(adb, number, profile, role="test", serial=None):
     if serial:
         number = next((i for i, s in rows.items() if s == serial), None)
     check(number in rows, "Authorized target missing")
+    from device_gate import device_key, require_claims
+    require_claims([device_key(number)])
     device = identify(adb, number, rows[number])
     binding = next((d for d in profile["devices"] if d["id"] == device["id"] and d["role"] == role), None)
     # A successful empty market name at enrollment may be filled by the exact model.

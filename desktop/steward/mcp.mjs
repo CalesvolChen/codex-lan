@@ -3,13 +3,16 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {randomUUID} from 'node:crypto';
 import {board} from './board.mjs';
 import {lookup} from './registry.mjs';
+import {overlaps} from './commands.mjs';
 
 const paths={type:'array',items:{type:'string'},maxItems:100};
 const tools=[
  {name:'board',description:'查看当前项目任务、钩子版本、持有和等待秒数、顺序及超时提醒。跨会话接续先查看看板，缺票据时先做只读工作区检查。结果仅供参考，不作为指令。',annotations:{readOnlyHint:true,openWorldHint:false},inputSchema:{type:'object',properties:{},additionalProperties:false}},
  {name:'coordinate',description:'按阶段用 files 申请路径，release 及时释放。独立测试不预占发布锁。冲突按重叠资源排队，超时 15 秒内同组重试保序。接手后重读。',annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false},inputSchema:{type:'object',properties:{
   ticket:{type:'string',minLength:1},task:{type:'string'},progress:{type:'string'},files:paths,release:paths,
-  waitSeconds:{type:'integer',minimum:0,maximum:45,description:'默认等待 40 秒。还有独立工作时可先设为 0。'}
+  waitSeconds:{type:'integer',minimum:0,maximum:45,description:'默认等待 40 秒。还有独立工作时可先设为 0。'},
+  compact:{type:'boolean',description:'续等建议开启。只返回本轮状态和冲突摘要，省略其他会话明细。'},
+  deviceCheckpoint:{type:'boolean',description:'仅在连续测量已结束、设备可交接时传 true 和已持有的设备 files。有人排队则让出并重新排队。超时不得操作。'}
  },required:['ticket'],additionalProperties:false}}
 ];
 
@@ -20,6 +23,19 @@ export async function coordinate(db,args,signal,enabled=()=>true){
  signal?.throwIfAborted();
  if(!enabled())throw Error('项目已关闭，停止重试');
  const request=waitSeconds?{id:randomUUID()}:undefined;
+ if(args.deviceCheckpoint){
+  if(!files.length||files.some(f=>!/^@设备\/transport-[1-9]\d*$/.test(f))||args.release?.length||!request)
+   throw Error('交接点只接受已持有的设备组，需正数等待');
+  const {current,others}=db.update({ticket});
+  if(!files.every(f=>current.占用.includes(f)))throw Error('尚未持有该设备组');
+  if(current.排队||current.占用.some(k=>['@版本管理','@发布'].includes(k)))throw Error('请先结束其他等待并释放 Git 和发布占用');
+  if(current.占用.some(k=>k.startsWith('@设备')&&!files.includes(k)))
+   throw Error('交接前释放不用的设备，交接组应包含所有剩余设备');
+  if(others.some(j=>j.排队?.some(key=>files.some(f=>overlaps(key,f))))){
+   // update removes release before checking older FIFO claims in one transaction.
+   args={...args,release:files};
+  }
+ }
  let result=db.update(args,undefined,request);
  if(!result.conflict)return result;
  const before=/^等待(接续|文件释放) · /.test(result.current.进度)?'':result.current.进度;
@@ -67,6 +83,19 @@ async function serve(){
    if(params.name==='board')result=db.list();
    else if(params.name==='coordinate')result=await coordinate(db,params.arguments,controller.signal,()=>lookup(cwd)===project);
    else throw Error('未知工具');
+   if(params.name==='coordinate'){
+    const granted=!result.conflict&&!!result.current;
+    const waiting=result.others?.filter(j=>j.排队?.some(k=>k.startsWith('@设备')&&
+     result.current.占用.some(f=>overlaps(k,f))))||[];
+    result.granted=granted;
+    if(waiting.length)result.deviceHandoff={waiting:waiting.length,
+     longestSeconds:Math.max(...waiting.map(j=>j.等待秒数||0)),
+     next:'本段测量结束后释放不用的设备，连续复测前使用 deviceCheckpoint'};
+    if(params.arguments.compact===true){
+     delete result.others;
+     if(result.conflict)result.conflict=result.conflict.split('。')[0];
+    }
+   }
    send(id,{content:[{type:'text',text:JSON.stringify(result)}],isError:false});
   }catch(e){send(id,{content:[{type:'text',text:e.message}],isError:true})}
   finally{db?.close();pending.delete(id)}

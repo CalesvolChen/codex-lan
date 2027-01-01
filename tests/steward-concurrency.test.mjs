@@ -123,6 +123,23 @@ test('four independent MCP sessions test and build concurrently, recover and pub
   writeFileSync(join(cwd,path,'build.ps1'),"Copy-Item -LiteralPath '"+source+"' -Destination '"+path+"/output.cjs'");
   await run(process.execPath,['--test',source],opts);
  }));
+ const devices=['@设备/transport-1','@设备/transport-3'];
+ await a.claim({files:devices});
+ const blocked=await b.claim({files:devices,waitSeconds:0,compact:true});
+ assert.equal(blocked.granted,false);
+ assert.ok(blocked.conflict&&!blocked.conflict.includes('job0'));
+ const waiting=b.claim({files:devices,waitSeconds:10,compact:true});
+ for(let i=0;i<80;i++){
+  const state=await a.claim({compact:true});
+  if(state.deviceHandoff?.waiting===1)break;
+  assert.ok(i<79);await delay(25);
+ }
+ const reclaim=a.claim({files:devices,deviceCheckpoint:true,compact:true});
+ const granted=await waiting;
+ assert.ok(granted.granted&&!granted.others);
+ await b.claim({release:devices});
+ assert.ok((await reclaim).granted);
+ await a.claim({release:devices});
  const commands=group.map((s,i)=>'pwsh -NoProfile -File work/job'+i+'/src/build.ps1');
  group.forEach((s,i)=>s.hook('PreToolUse',commands[i]));
  const locks=(await a.board()).flatMap(j=>j.占用.filter(f=>f.startsWith('@')));

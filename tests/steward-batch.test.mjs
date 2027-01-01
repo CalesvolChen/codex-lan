@@ -17,7 +17,7 @@ function repo(t){
  };
  const git=(...args)=>run('git',['-c','user.name=Lab','-c','user.email=lab@example.invalid',...args]);
  const cli='tools/agent/release.py';
- for(const name of [cli,'tools/agent/snapshot.py','tools/agent/recovery.py','skills/cls/scripts/batch.py']){
+ for(const name of [cli,'tools/agent/device_gate.py','tools/agent/snapshot.py','tools/agent/recovery.py','skills/cls/scripts/batch.py']){
   mkdirSync(dirname(file(name)),{recursive:true});
   copyFileSync(new URL('../'+name,import.meta.url),file(name));
  }
@@ -202,7 +202,12 @@ test('LAN snapshot requires regression, every feature, ordered receipt, artifact
  write('android/AndroidManifest.xml','new');
  call('a','freeze',id,'candidate');
  assert.match(bad('a','seal',id,'a','b'),/regress/);
+ const plan=['device-plan','--batch',id,'--publish','--transport','1','3'];
+ assert.match(bad('a',...plan),/tested/);
  call('a','regress',id);
+ assert.deepEqual(call('a',...plan).files,['@发布','@设备/transport-1','@设备/transport-3']);
+ assert.match(bad('b',...plan),/Leader/);
+ assert.match(bad('a',...plan,'--check'),/registration/);
  assert.match(bad('a','seal',id,'a'),/every feature/);
  const artifact='work/candidate/src/dist/Codex-LAN.apk';
  write(artifact,'apk');

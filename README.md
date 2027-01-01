@@ -639,6 +639,14 @@ node --test tests/peer-lab.test.mjs
 
 ### 并行验收与发布
 
+#### 设备交接
+
+开发会话按本机绑定确认 transport。启用 CLS 时，项目的安装、验收和使用 `devices.test_target` 的脚本会核对当前会话是否实际持有指定设备。脚本不得绕开该入口。独立外部进程不受此检查保护。只看命令是否退出或 MCP 是否报错不足以判断授权，还要确认无冲突、占用齐全。
+
+一次不可中断的测量包括恢复和清理。连续复测在段间用本轮 `coordinate` 传 `deviceCheckpoint=true` 和原设备组 `files`。有排队者时自动交还并按序等回，旧服务可同次传相同的 `release` 和 `files`。发生超时只用原组 files 续等，取得后重查版本、身份和前台。等待期间不操作设备。改代码、重建和等待审批前归还设备，必须保留现场时记录原因和下次可交接时间。
+
+正式候选完成回归后，运行 `python -B tools/agent/release.py device-plan --batch BATCH --publish --transport N`，N 替换为本阶段确需的一个或多个编号。先释放构建时的 `@发布`，保留版本和候选文件保护。通过 coordinate 一次申请返回的 files。取得后原命令加 `--check` 复查负责人、基线、快照和占用，再执行安装。换设备前同样归还上一阶段设备和发布占用，并按下一阶段重新申请。最后保留发布占用供 seal 和交付使用。无批次的实验省略 `--batch BATCH`，非发布任务省略 `--publish`。此命令不代办占用或实测。
+
 #### CLS 联合发布
 
 在启用管家、提供 `CODEX_THREAD_ID` 且本机要求顺序验收的维护者环境中，多个兼容的 Android 功能可以共用一次正式构建。队列仅在当前 Git 根的 `work/cls-batches/lan.db` 保存本地状态，和通用队列分开。只用于同一用户、同一工作树。无票据、非维护者、单独桌面任务和其他安装场景沿用原流程。已有钩子定义不变，更新技能可直接运行 `node desktop/steward/install-skill.mjs` 并用 CLS check 复核。
@@ -660,7 +668,7 @@ python -B tools/agent/release.py regress BATCH
 pwsh -NoProfile -File ./work/ship-01/src/build.ps1 -Sdk "$sdk"
 ```
 
-4. regress 对快照执行全量回归。逐设备用 kit.py deploy 和 acceptance 实测同一包的所有专项并记录结果。先完成测试设备的顺序验收，再执行 `seal BATCH preview-01`（多项时列全通过的名称）。名称是负责人对专项结果的声明，工具另行核对签名、版本、包摘要和本机双设备验收记录。通过后才能按规则交付主力机、同步正式包和校验文件。
+4. regress 对快照执行全量回归。按[设备交接](#设备交接)分阶段取得资源，逐设备用 kit.py deploy 和 acceptance 实测同一包的所有专项并记录结果。先完成测试设备的顺序验收，再执行 `seal BATCH preview-01`（多项时列全通过的名称）。名称是负责人对专项结果的声明，工具另行核对签名、版本、包摘要和本机双设备验收记录。通过后才能按规则交付主力机、同步正式包和校验文件。
 5. 合并 README 和适用的索引更新，核对本批各任务归属。最后申请 Git，按下文 verify，审查源码和文档的完整暂存差异，运行 `preflight BATCH` 核对候选、正式包和暂存集合。以一个提交推送并核实远端，立即执行 `finish BATCH`。它核对本地 main、origin/main、候选父提交、范围、文件与正式包，通知成员；仍须另行核实真实远端。释放资源后清理已不再使用的快照。
 6. 排队未入批可 `cancel preview-01`。失败或不兼容用 `reject BATCH preview-01`，先撤销相关验收，停止交付并释放本批资源，其余项重新选举并重建。输入改变要重新预验收，基线漂移须释放 Git 并重新 freeze 到新目录再全测。
 

@@ -19,6 +19,9 @@ class Bindings(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        gate = patch("device_gate.require_claims")
+        gate.start()
+        self.addCleanup(gate.stop)
         for ctx in (patch.dict(os.environ, {"LOCALAPPDATA": str(self.root)}),
                     patch.object(d, "command", side_effect=self.adb),
                     patch.object(d, "adb_path", return_value="adb")):

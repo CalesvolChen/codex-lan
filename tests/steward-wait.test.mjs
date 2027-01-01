@@ -33,6 +33,29 @@ test('timeout preserves a pending task and a retry can recover it',async t=>{
  db.update({ticket:a,release:files});
  assert.equal((await coordinate(db,{ticket:b,files})).current.任务,'later');
 });
+test('measurement keeps both devices until checkpoint, then publisher goes first',async t=>{
+ const {db,a,b}=contest(t);
+ const pair=['@设备/transport-1','@设备/transport-3'];
+ db.update({ticket:a,files:pair});
+ const publish=['@发布',...pair];
+ const first=coordinate(db,{ticket:b,files:publish});
+ assert.deepEqual(db.update({ticket:b}).current.占用,[]);
+ assert.ok(db.update({ticket:a}).current.占用.includes(pair[0]));
+ const next=coordinate(db,{ticket:a,deviceCheckpoint:true,files:pair});
+ const got=await first;
+ assert.deepEqual(got.current.占用,publish);
+ assert.deepEqual(db.update({ticket:a}).current.占用,['shared.js']);
+ db.update({ticket:b,release:publish});
+ assert.deepEqual((await next).current.占用,['shared.js',...pair]);
+});
+test('checkpoint rejects unknown owners and cannot double as an arbitrary release',async t=>{
+ const {db,a,b}=contest(t);
+ const files=['@设备/transport-1'];
+ db.update({ticket:a,files});
+ await assert.rejects(coordinate(db,{ticket:b,files,deviceCheckpoint:true}),/持有/);
+ await assert.rejects(coordinate(db,{ticket:a,files,deviceCheckpoint:true,release:['shared.js']}),/设备组/);
+ assert.deepEqual((await coordinate(db,{ticket:a,files,deviceCheckpoint:true})).current.占用,['shared.js',...files]);
+});
 test('cancelled or expired turns never acquire locks later',async t=>{
  const {db,a,b,files,cwd}=contest(t);
  const cancel=new AbortController();

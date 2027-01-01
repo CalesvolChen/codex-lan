@@ -75,6 +75,8 @@ def operate(state, args):
         return c
     require(c.get("regression"), "Run regress on this candidate first")
     if args.cmd == "seal":
+        from device_gate import require_claims
+        require_claims(["@发布"])
         require(len(args.passed) == len(names) and set(args.passed) == set(names),
                 "Report every feature only after its phone and tablet checks pass")
         c["sha"] = acceptance(folder)
@@ -239,9 +241,33 @@ def transition(args):
     return batch.run(args, publish)
 
 
+def device_plan(args):
+    """Keep the private candidate, queue for publication only with required devices."""
+    from device_gate import device_key, require_claims
+    files = list(dict.fromkeys(device_key(n) for n in args.transport))
+    if args.batch:
+        info = batch.run(argparse.Namespace(cmd="inspect", batch=args.batch))
+        active = info["batch"]
+        require(active["leader"] == batch.who() and not active.get("paused"), "Check active leader")
+        candidate = active.get("candidate") or {}
+        require(candidate.get("regression") and not candidate.get("sha"), "Need tested unsealed candidate")
+        require(candidate["base"] == head(), "HEAD changed; rebuild before device work")
+        verify(candidate)
+    if args.publish or args.batch:
+        files.insert(0, "@发布")
+    if args.check:
+        require_claims(files, mandatory=True)
+    return dict(files=files, checked=args.check)
+
+
 def main():
     require(Path.cwd().resolve() == ROOT, "Run at the Codex LAN root")
     p, sub = batch.parser(generic=False)
+    plan = sub.add_parser("device-plan")
+    plan.add_argument("--transport", type=int, nargs="+", required=True)
+    plan.add_argument("--batch")
+    plan.add_argument("--publish", action="store_true")
+    plan.add_argument("--check", action="store_true")
     arm = sub.add_parser("arm")
     arm.add_argument("batch")
     mode = arm.add_mutually_exclusive_group()
@@ -272,6 +298,11 @@ def main():
             cmd.add_argument("passed", nargs="+")
     args = p.parse_args()
     try:
+        if args.cmd == "device-plan":
+            with contextlib.redirect_stdout(sys.stderr):
+                result = device_plan(args)
+            print(json.dumps(result))
+            return
         if args.cmd == "wait":
             require(0 <= args.window <= 90 and 0 <= args.seconds <= 1200, "Invalid wait")
         if args.cmd == "regress":

@@ -62,7 +62,7 @@ def tests(args):
         raise SystemExit("Use paths or --all, not both")
     if not n and not j:
         raise SystemExit("No tests discovered")
-    print("Node:", len(n), "Java:", len(j), "Python: agent_kit_test, devices_test")
+    print("Node:", len(n), "Java:", len(j), "Python: agent_kit_test, devices_test, device_gate_test")
     if args.plan:
         print(" ".join(n + j))
         return
@@ -78,6 +78,7 @@ def tests(args):
                 raise SystemExit("FAILED: " + cmd[0] + " | " + log.name)
         run(sys.executable, "-B", "tests/agent_kit_test.py")
         run(sys.executable, "-B", "tests/devices_test.py")
+        run(sys.executable, "-B", "tests/device_gate_test.py")
         if n:
             run("node", "--test", "--test-reporter=spec", *(f"tests/{s}.test.mjs" for s in n))
         if j:
