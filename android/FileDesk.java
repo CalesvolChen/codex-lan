@@ -24,8 +24,16 @@ final class FileDesk {
   a.add(bar,a.button("引用",a.LIGHT,a.GREEN,()->{d.dismiss();a.studio.close();w.insert("@"+title+" ");}),64,42);box.addView(bar);
   EditText search=a.input("查找内容，或 #行号");a.gap(box,10);a.add(box,a.ui.search(search,()->search.setText("")),-1,46);a.gap(box,8);
   ScrollView sc=new ScrollView(a);HorizontalScrollView hor=new HorizontalScrollView(a);TextView text=a.txt("",14,a.INK,false);text.setTypeface(Typeface.MONOSPACE);text.setTextIsSelectable(true);a.pad(text,8,12);hor.addView(text);sc.addView(hor);a.fill(box,sc);
-  TextView wrap=a.button("换行",a.LIGHT,a.INK,()->{boolean enable=text.getMaxWidth()==Integer.MAX_VALUE||text.getMaxWidth()<0;text.setMaxWidth(enable?Math.max(a.dp(180),sc.getWidth()-a.dp(8)):Integer.MAX_VALUE);text.requestLayout();});
-  a.add(bar,wrap,58,42);
+  TextView wrap=a.button("换行",a.LIGHT,a.INK,()->{});
+  Ui.click(wrap,v->{
+   boolean enable=!wrap.isSelected();wrap.setSelected(enable);
+   wrap.setText(enable?"不换行":"换行");wrap.setTextColor(enable?a.BLUE:a.INK);
+   hor.scrollTo(0,0);text.setMaxWidth(enable?Math.max(1,sc.getWidth()):Integer.MAX_VALUE);
+  });
+  sc.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+   if(wrap.isSelected()&&r-l!=or-ol)text.setMaxWidth(Math.max(1,r-l));
+  });
+  a.space(bar,8);a.add(bar,wrap,74,42);
   String[] lines=value.split("\n",-1);int[] page={0},found={-1};boolean[] folded={false};
   int[] source=new int[lines.length];int lineNo=0;
   for(int n=0;n<lines.length;n++){String l=lines[n];if(diff&&l.startsWith("@@")){
@@ -49,6 +57,7 @@ final class FileDesk {
     }
     if(i==found[0]||!needle.isEmpty()&&line.toLowerCase(Locale.ROOT).contains(needle))out.setSpan(new BackgroundColorSpan(0x66e8ac23),start,out.length(),33);
    }
+   if(skip>0)out.append("    … "+skip+" 行上下文\n");
    text.setText(out);int selected=top;sc.post(()->{if(text.getLayout()!=null)sc.scrollTo(0,text.getLayout().getLineTop(text.getLayout().getLineForOffset(selected)));});
   };
   Consumer<Integer> jump=direction->{
@@ -64,9 +73,19 @@ final class FileDesk {
    for(int k=1;k<=lines.length;k++){int i=Math.floorMod(found[0]+direction*k,lines.length);if(lines[i].toLowerCase(Locale.ROOT).contains(term)){found[0]=i;page[0]=i/300*300;draw.run();return;}}a.toast("未找到");
   };
   search.setOnEditorActionListener((v,i,e)->{jump.accept(1);return true;});
-  for(int step:new int[]{-1,1})a.fill(nav,a.button(step<0?"上一个":"下一个",a.LIGHT,a.INK,()->jump.accept(step)));
-  if(diff)a.fill(nav,a.button("折叠",a.LIGHT,a.INK,()->{folded[0]=!folded[0];draw.run();}));
-  a.add(box,nav,-1,54);for(int i=0;i<nav.getChildCount();i++)nav.getChildAt(i).setMinimumHeight(a.dp(44));
+  for(int step:new int[]{-1,1}){
+   if(step>0)a.space(nav,8);
+   a.fill(nav,a.button(step<0?"上一个":"下一个",a.LIGHT,a.INK,()->jump.accept(step)));
+  }
+  if(diff){
+   TextView fold=a.button("折叠",a.LIGHT,a.INK,()->{});
+   Ui.click(fold,v->{
+    folded[0]=!folded[0];fold.setSelected(folded[0]);
+    fold.setText(folded[0]?"展开":"折叠");fold.setTextColor(folded[0]?a.BLUE:a.INK);draw.run();
+   });
+   a.space(nav,8);a.fill(nav,fold);
+  }
+  a.add(box,nav,-1,54);for(int i=0;i<nav.getChildCount();i+=2)nav.getChildAt(i).setMinimumHeight(a.dp(44));
   draw.run();d.setContentView(box);d.show();
  }
  void incoming(Intent it){

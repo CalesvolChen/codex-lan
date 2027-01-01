@@ -129,8 +129,9 @@ final class ContentPane {
   if(expanded!=null)expanded.removeViewAt(expanded.getChildCount()-1);
   expanded=collapse?null:group;
   if(!collapse){
-   LinearLayout buttons=a.box(false);group.addView(buttons);
+   LinearLayout buttons=a.box(false);a.pad(buttons,0,4);group.addView(buttons);
    for(int n=0;n<labels.length;n++){
+    if(n>0)a.space(buttons,6);
     int i=n;
     TextView button=a.button(labels[i],a.LIGHT,a.INK,()->pick.accept(i));
     button.setTextSize(13);a.pad(button,0,6);button.setMinHeight(a.dp(44));a.fill(buttons,button);

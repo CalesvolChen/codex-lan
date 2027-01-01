@@ -377,16 +377,19 @@ final class Media {
      try(PdfRenderer pdf=new PdfRenderer(ParcelFileDescriptor.open(tmp,ParcelFileDescriptor.MODE_READ_ONLY));PdfRenderer.Page page=pdf.openPage(index)){
       Bitmap bmp=Bitmap.createBitmap(1400,Math.max(1,Math.min(3000,(int)(1400.0*page.getHeight()/page.getWidth()))),Bitmap.Config.ARGB_8888);
       bmp.eraseColor(Color.WHITE);page.render(bmp,null,null,1);Figures.Zoom zoom=new Figures.Zoom(a,bmp);a.fill(box,zoom);int count=pdf.getPageCount();
-      a.add(box,a.button("连续阅读 · 轻点页面返回",a.LIGHT,a.INK,()->continuous(tmp,index,d)),-1,42);
+      TextView continuous=a.button("连续阅读 · 轻点页面返回",a.LIGHT,a.INK,()->continuous(tmp,index,d));
+      continuous.setMinHeight(a.dp(48));box.addView(continuous,a.ui.inset(-2,12,8));
       LinearLayout nav=a.box(false);
       for(int step:new int[]{-1,1}){
        if(step>0){TextView counter=a.txt((index+1)+" / "+count,14,a.GREY,true);counter.setGravity(Gravity.CENTER);a.add(nav,counter,86,48);}
        TextView button=a.button(step<0?"上一页":"下一页",a.LIGHT,a.INK,()->{d.dismiss();preview(bytes,name,index+step);});
        button.setEnabled(index+step>=0&&index+step<count);button.setAlpha(button.isEnabled()?1f:.38f);button.setMinHeight(a.dp(48));a.fill(nav,button);
-      }box.addView(nav);
+      }
+      LinearLayout.LayoutParams navigation=a.ui.inset(-2,12,0);navigation.bottomMargin=a.dp(8);
+      box.addView(nav,navigation);
       zoom.tap=()->{
        int visibility=bar.isShown()?View.GONE:View.VISIBLE;
-       bar.setVisibility(visibility);nav.setVisibility(visibility);box.getChildAt(2).setVisibility(visibility);
+       bar.setVisibility(visibility);nav.setVisibility(visibility);continuous.setVisibility(visibility);
       };
       zoom.flip=step->{int next=index+step;if(next>=0&&next<count&&d.isShowing()){d.dismiss();preview(bytes,name,next);}};
      }

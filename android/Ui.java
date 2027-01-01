@@ -159,6 +159,11 @@ final class Ui {
   LinearLayout row=a.box(false);row.setBackground(a.bg(LIGHT,16));row.setPadding(a.dp(14),0,a.dp(3),0);
   a.add(row,glyph("search",GREY,20),22,42);a.space(row,9);
   e.setSingleLine();e.setTextSize(15);a.fill(row,e);
+  // The icon and padding belong to the search field too. The clear button handles its own taps.
+  row.setOnClickListener(v->{
+   if(e.requestFocus())e.getContext().getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(e,0);
+  });
+  row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
   ImageView x=action("clear","清空搜索",18,GREY,clear);a.add(row,x,40,42);
   // Reserve the clear button slot so the text and caret never reflow as it fades.
   x.setVisibility(e.length()>0?View.VISIBLE:View.INVISIBLE);

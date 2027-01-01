@@ -367,7 +367,7 @@ final class Studio {
   boolean command="commandExecution".equals(x.optString("type"));
   String title=x.optString("title"),body=x.optString("body");
   if(command&&offset==0)body=title+"\n\n"+body;
-  a.files.document(command?"命令与输出":title,body,true,x.optBoolean("cut")?()->w.api("/tasks",obj("id",a.thread,"before",x.optLong("pos")+1,"offset",offset+65536),r->{JSONObject next=r.optJSONArray("steps").optJSONObject(0);if(next!=null)step(next,offset+65536);}):null);
+  a.files.document(command?"命令与输出":title,body,"fileChange".equals(x.optString("type")),x.optBoolean("cut")?()->w.api("/tasks",obj("id",a.thread,"before",x.optLong("pos")+1,"offset",offset+65536),r->{JSONObject next=r.optJSONArray("steps").optJSONObject(0);if(next!=null)step(next,offset+65536);}):null);
  }
  void tools(){
   boolean fresh=a.thread.startsWith("new:");

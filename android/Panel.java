@@ -22,7 +22,20 @@ final class Panel extends PopupDialog {
   if(a.ui.origin!=null){close.setVisibility(View.GONE);header.setPadding(0,a.dp(5),a.dp(10),a.dp(5));}
   a.add(top,header,-1,-2);if(!title.isEmpty()){box.addView(top);a.gap(box,6);}
  }
- void showList(){ActionSheet.present(a,this,box,top,.87f,true,true);}
+ void showList(){
+  // Only a flexible results list needs the full height. Keep short choices scrollable.
+  for(int i=0;i<box.getChildCount();i++){
+   if(((LinearLayout.LayoutParams)box.getChildAt(i).getLayoutParams()).weight>0){
+    ActionSheet.present(a,this,box,top,.87f,true,true);return;
+   }
+  }
+  LinearLayout body=a.box(true);
+  int first=box.indexOfChild(top)+1;
+  while(box.getChildCount()>first){
+   View row=box.getChildAt(first);box.removeViewAt(first);body.addView(row);
+  }
+  showBody(body,true,380,.28f);
+ }
  void showBody(View body,boolean dismissOnOutside){
   showBody(body,dismissOnOutside,520,.28f);
  }

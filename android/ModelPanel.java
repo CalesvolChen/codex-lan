@@ -104,7 +104,9 @@ final class ModelPanel {
    line.setFocusable(true);rows.addView(line);
   }
   LinearLayout box=a.box(true);box.setBackground(a.bg(WHITE,25));a.pad(box,12,8);
-  list.addView(rows);list.setVisibility(View.GONE);a.add(box,list,-1,1);
+  // Only the list shrinks when the anchor or keyboard limits the window.
+  list.addView(rows);list.setVisibility(View.GONE);
+  box.addView(list,new LinearLayout.LayoutParams(-1,-2,1));
   LinearLayout header=a.box(false);a.add(header,fast,48,48);
   LinearLayout toggle=a.box(true);toggle.setGravity(Gravity.CENTER);toggle.setMinimumHeight(a.dp(52));
   toggle.setBackground(ui.touch(0,16));toggle.setFocusable(true);
@@ -132,15 +134,23 @@ final class ModelPanel {
  }
  void expand(boolean open){
   if(open){
-   int room=(int)(a.frame.getHeight()*.48f)-panel.getWindow().getDecorView().getHeight();
-   list.getLayoutParams().height=Math.max(a.dp(48),Math.min(room,a.dp(Math.min(6,rows.getChildCount())*48)));
+   list.getLayoutParams().height=a.dp(Math.min(6,rows.getChildCount())*48);
    list.setVisibility(View.VISIBLE);ui.intro(list,0,6);
    list.post(()->{
     for(int i=0;i<rows.getChildCount();i++)if(rows.getChildAt(i).isSelected())
      list.scrollTo(0,Math.max(0,rows.getChildAt(i).getTop()-list.getHeight()/2+a.dp(24)));
    });
   }else list.setVisibility(View.GONE);
-  if(origin!=null&&panel.isShowing())ActionSheet.position(a,panel.getWindow(),content,origin,.48f,false,400);
+  if(panel.isShowing()){
+   Window window=panel.getWindow();
+   if(origin!=null)ActionSheet.position(a,window,content,origin,.48f,false,400);
+   else{
+    int width=window.getAttributes().width;
+    content.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+      View.MeasureSpec.makeMeasureSpec((int)(a.frame.getHeight()*.48f),View.MeasureSpec.AT_MOST));
+    window.setLayout(width,content.getMeasuredHeight());
+   }
+  }
   ui.trail(model,open?"down":"right",GREY,14);
   model.setContentDescription(title(slug)+(open?"，收起模型列表":"，展开模型列表"));
  }
