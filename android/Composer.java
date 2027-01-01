@@ -17,7 +17,7 @@ final class Composer {
  final Main a;
  final SkillPicker picker;
  String id;
- ImageView plus,mic,directory;
+ ImageView plus,mic;
  VoiceControl voice;
  SpaceRecorder recorder;
  boolean voiceDirect(){return "send".equals(a.ws.get("keyboardVoice"));}
@@ -158,7 +158,7 @@ final class Composer {
   if(blocked||reviewing||answering)mode.leave();
   mode.toggle.setVisibility(answering?View.GONE:View.VISIBLE);
   surface.setVisibility(blocked||reviewing||answering&&(!a.questions.customAllowed()||a.questions.listening!=null)?View.GONE:View.VISIBLE);
-  if(directory!=null)directory.setVisibility(answering?View.GONE:View.VISIBLE);
+  a.updateDirectory();
   plus.setVisibility(answering||a.restricted?View.GONE:View.VISIBLE);
   row.setVisibility(answering?View.GONE:View.VISIBLE);
   if(voice!=null)voice.refreshMode();

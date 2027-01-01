@@ -55,7 +55,7 @@ public class Main extends Activity {
  QuestionPanel questions;
  ApprovalPanel approvals;
  SharedPreferences prefs;Link link;
- LinearLayout frame,column,root,body,bar; SideList sidebar;long lastList;ScrollView scroll;TextView status; ImageView send;EditText editor,eSearch;
+ LinearLayout frame,column,root,body,bar; SideList sidebar;long lastList;ScrollView scroll;TextView status; ImageView send,directoryButton;EditText editor,eSearch;
  String etag="",screen="",thread="",title="",turn="",phase="",signature="",query="";
  JSONArray list=new JSONArray(),projectRows;
  boolean resumed,busy,sending;
@@ -113,6 +113,7 @@ public class Main extends Activity {
   body=box(true);scroll=mode.equals("list")?new RefreshList(this):mode.equals("chat")?new Timeline.ChatScroll(this):new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body,-1,-2);fill(root,scroll);
  }
  void header(String text,boolean back){
+  directoryButton=null;
   if(sidebar!=null&&tablet.split()&&link!=null)computers.attach(sidebar);
   if(back){
    if(sidebar==null)add(bar,ui.action("menu","会话抽屉",23,INK,ws::panel),46,48);
@@ -143,7 +144,14 @@ public class Main extends Activity {
    });
    Ui.click(b,v->ui.from(v,()->{if(sending&&!transit.active.isEmpty())transit.show();else if(draft)Composer.pick(this);else ws.conversationInfo();}));
    if(mobile.wide()&&!tablet.split())add(bar,ui.action("columns","调整分栏",23,INK,mobile::layout),46,48);
-   if(!thread.startsWith("new:")&&!mobile.viewOnly)add(bar,mobile.newChat=ui.action("compose","新对话",22,INK,()->Composer.fromConversation(this)),44,48);
+   if(!draft){
+    // The first header is built before the timeline. Resolve the current page on tap.
+    directoryButton=ui.action("queue","问题目录",21,INK,()->{if(timeline!=null)timeline.directory.show();});
+    directoryButton.setOnLongClickListener(v->{if(timeline!=null)timeline.directory.previous();return true;});
+    add(bar,directoryButton,44,48);
+    updateDirectory();
+   }
+   if(!draft&&!mobile.viewOnly)add(bar,mobile.newChat=ui.action("compose","新对话",22,INK,()->Composer.fromConversation(this)),44,48);
   }else{
    if(link!=null){
     computers.heading=t;t.setText(computers.current());ui.trail(t,"down",GREY,14);
@@ -152,6 +160,9 @@ public class Main extends Activity {
    add(bar,new QuotaBadge(this,true),-2,48);space(bar,3);
   }
   if(!back||!thread.startsWith("new:"))add(bar,ui.action("more","更多操作",23,INK,ws::options),44,48);
+ }
+ void updateDirectory(){
+  if(directoryButton!=null)directoryButton.setVisibility(mobile.viewOnly||questions!=null&&questions.form!=null?View.GONE:View.VISIBLE);
  }
  void connection(){
   boolean alert=liveKnown&&Watch.warning(this);
@@ -334,13 +345,7 @@ public class Main extends Activity {
    if(composer!=null){composer.hint();composer.picker.changed();}
   });
   editor.setText(prefs.getString("draft"+thread,""));editor.setSelection(editor.length());composer=new Composer(this,surface,controls);
-  LinearLayout entry=composer.mode.entry;
-  if(timeline!=null){
-   composer.directory=ui.action("queue","问题目录",20,GREY,timeline.directory::show);
-   composer.directory.setOnLongClickListener(v->{timeline.directory.previous();return true;});
-   add(entry,composer.directory,44,44);
-  }
-  add(surface,entry,-1,-2);add(surface,controls,-1,48);studio.restore();
+  add(surface,composer.mode.entry,-1,-2);add(surface,controls,-1,48);studio.restore();
   send=ui.action("send","发送消息",23,WHITE,studio::send);send.setBackground(ui.touch(INK,24));add(controls,send,40,40);space(controls,4);
   LinearLayout.LayoutParams lp=ui.inset(-2,12,2);lp.bottomMargin=dp(12);column.addView(surface,lp);
   composer.restoreExtras();composer.state();if(files.shared!=null&&!ws.locked)files.applyShare();

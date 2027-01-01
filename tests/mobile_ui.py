@@ -418,8 +418,11 @@ if args.chat:
 
     x, y, r, bottom = control("问题目录")
     require(not any(n["content-desc"] == "展开编辑草稿" for n in nodes), "Removed editor still present")
-    require(any(n["class"] == "android.widget.EditText" and 0 <= x - box(n)[2] <= 12
-                and box(n)[1] <= y + 8 and box(n)[3] >= bottom - 8 for n in nodes), "Missing adjacent input")
+    more, top, _, end = control("更多操作")
+    require(r <= more and abs(y - top) <= 2 and abs(bottom - end) <= 2, "Directory outside chat header")
+    expand, ey, _, _ = control("全屏编辑")
+    require(ey > bottom and any(n["class"] == "android.widget.EditText" and 0 <= expand - box(n)[2] <= 12
+                and abs(box(n)[1] - ey) <= 8 for n in nodes), "Fullscreen control must be beside input")
     foreground()
     adb("shell", "input", "tap", str((x + r) // 2), str((y + bottom) // 2))
     time.sleep(.8)
