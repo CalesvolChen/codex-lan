@@ -578,6 +578,21 @@ New-Item -ItemType File -Force .local/iroh.enabled | Out-Null
 - 可运行 `cargo test --manifest-path iroh/Cargo.toml --test relay -- --ignored`，使用临时端点和合成数据测试禁用直连后的公共中继。正式客户端已在 5G 下验证 P2P 直连、禁用直连后自动使用专用中继，以及恢复 Wi-Fi 后切回局域网。重启桌面服务期间可能短暂断连。
 - Android 确认只有蜂窝网络且已获取配对电脑的 Iroh 端点时，直接走 Iroh，避免每 20 秒重新尝试不可达的局域网地址。Wi-Fi、以太网、VPN 或网络状态不明确时保留原选路。一次 5G 强制自建中继复测中，18 次连接诊断耗时为 152–200 毫秒，均值 175.5 毫秒。
 
+### 本机双电脑协作实验
+
+实验在本机回环地址启动独立的 TLS 中继，用四个临时 Iroh 身份模拟两台电脑和两台移动设备。禁用直连，分别验证中继准入、首次远程配对和项目授权。获得中继准入后，仍需目标电脑按端点签发限时邀请、审核申请并指定项目。默认只能看到自己创建的会话。撤销中继成员后验证的是新连接。
+
+实验使用独立协议和临时目录。Android 邀请申请代码在 JVM 运行，移动端切换由脚本驱动，模拟执行器只写临时项目。不会启动原生 Codex、安装 APK 或加载正式设备名单。当前正式客户端仍关闭远程首次配对。
+
+在仓库根目录准备 Rust、Node.js 24、JDK 11 或更高版本及安装了 cryptography 的 Python，使用空的构建目录运行以下命令。
+
+```powershell
+cargo build --locked --manifest-path relay/Cargo.toml --target-dir work/peerbuild
+cargo build --locked --manifest-path iroh/Cargo.toml --example peer_lab --target-dir work/peerbuild
+python -B tests/peer_lab.py work/peerbuild/debug
+node --test tests/peer-lab.test.mjs
+```
+
 ## 项目管家（可选）
 
 跨会话接续时若缺少用户请求事件，先查看看板或执行只读工作区检查。主会话工具钩子可以根据当前会话和轮次补发票据。看板不会展示票据，不能借用旧轮次、子代理或其他会话的票据。没有有效轮次时需由用户在原会话重新发起。
