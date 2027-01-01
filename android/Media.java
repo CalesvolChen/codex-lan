@@ -146,8 +146,10 @@ final class Media {
   if(download!=null){worker.execute(()->{try(InputStream src=new FileInputStream(download);OutputStream dst=a.getContentResolver().openOutputStream(it.getData(),"wt")){Transfers.copy(src,dst);a.h.post(()->a.toast("已保存"));}catch(Exception e){a.h.post(()->a.toast("保存失败"));}});return;}
   if(bytes!=null)worker.execute(()->{try(OutputStream s=a.getContentResolver().openOutputStream(it.getData(),"wt")){s.write(bytes);a.h.post(()->a.toast("已保存"));}catch(Exception e){a.h.post(()->a.toast("保存失败"));}});
  }
+ final java.util.WeakHashMap<Composer.Part,java.lang.ref.WeakReference<ImageView>> draftThumbs=new java.util.WeakHashMap<>();
  void thumbnail(FrameLayout row,Composer.Part p){
   ImageView v=new ImageView(a);v.setContentDescription("编辑图片");Ui.click(v,x->{if(!a.sending)new Picture(a,p).open();});v.setBackground(a.ui.touch(a.LIGHT,15));v.setClipToOutline(true);
+  draftThumbs.put(p,new java.lang.ref.WeakReference<>(v));
   v.setImageDrawable(a.ui.icon("image",a.GREY,24));v.setScaleType(ImageView.ScaleType.CENTER);
   row.addView(v,new FrameLayout.LayoutParams(a.dp(74),a.dp(74),Gravity.START|Gravity.BOTTOM));
   worker.execute(()->{try{

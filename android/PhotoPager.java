@@ -3,12 +3,41 @@ package lan.codex.mobile;
 import android.animation.*;
 import android.view.*;
 import android.widget.*;
-import org.json.JSONObject;
+import android.graphics.Bitmap;
+import java.util.List;
 
 // Move the entire image layer, including its loading/error state. The toolbar
 // and its save/share target stay with the committed page until settling ends.
-final class PhotoPager extends FrameLayout {
- final PhotoViewer viewer;
+abstract class PhotoPager<T> extends FrameLayout {
+ final Main a;
+ final List<T> images;
+ abstract T selected();
+ abstract Bitmap preview(T item);
+ abstract void commit(T item);
+ abstract boolean blocked();
+ String fallback(T item){return "image";}
+ ValueAnimator chrome;
+ boolean hidden;
+ void toggle(View top,View bottom){
+  if(chrome!=null)chrome.cancel();
+  hidden=!hidden;
+  chrome=ValueAnimator.ofFloat(top.getAlpha(),hidden?0:1);
+  chrome.setDuration(230);
+  chrome.setInterpolator(new android.view.animation.PathInterpolator(.25f,.1f,.2f,1));
+  chrome.addUpdateListener(v->{
+   float f=(float)v.getAnimatedValue();
+   slide(top,f,true);
+   if(bottom!=null)slide(bottom,f,false);
+  });
+  chrome.start();
+ }
+ // Keep both bars measured. Change only the space they occupy in the column.
+ void slide(View bar,float f,boolean top){
+  LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)bar.getLayoutParams();
+  int margin=Math.round((f-1)*bar.getHeight());
+  if(top)lp.topMargin=margin;else lp.bottomMargin=margin;
+  bar.setAlpha(f);bar.setVisibility(f==0?INVISIBLE:VISIBLE);bar.requestLayout();
+ }
  final FrameLayout page;
  final ImageView adjacent;
  final int slop,gap,fling;
@@ -17,10 +46,10 @@ final class PhotoPager extends FrameLayout {
  float downX,downY,offset,start;
  boolean watching,dragging;
  int index;
- JSONObject neighbor;
+ T neighbor;
 
- PhotoPager(Main a,PhotoViewer owner){
-  super(a);viewer=owner;
+ PhotoPager(Main a,List<T> items){
+  super(a);this.a=a;images=items;
   slop=ViewConfiguration.get(a).getScaledTouchSlop();
   gap=a.dp(12);fling=a.dp(520);
   page=new FrameLayout(a);page.setClickable(true);addView(page,-1,-1);
@@ -36,25 +65,25 @@ final class PhotoPager extends FrameLayout {
   if(settle!=null){settle.removeAllListeners();settle.cancel();settle=null;}
   position(0);
  }
- protected void onDetachedFromWindow(){cancel();super.onDetachedFromWindow();}
+ protected void onDetachedFromWindow(){if(chrome!=null)chrome.cancel();cancel();super.onDetachedFromWindow();}
  protected void onSizeChanged(int w,int h,int oldW,int oldH){
   super.onSizeChanged(w,h,oldW,oldH);
   if(w!=oldW)cancel();
  }
- JSONObject target(float distance){
-  if(distance==0||index<0||viewer.images==null)return null;
+ T target(float distance){
+  if(distance==0||index<0||images==null)return null;
   int i=index+(distance<0?1:-1);
-  return i>=0&&i<viewer.images.size()?viewer.images.get(i):null;
+  return i>=0&&i<images.size()?images.get(i):null;
  }
  void position(float x){
   offset=x;page.setTranslationX(x);
-  JSONObject next=target(x);
+  T next=target(x);
   if(neighbor!=next){
    neighbor=next;
-   adjacent.setImageBitmap(next==null?null:viewer.preview(next));
+   adjacent.setImageBitmap(next==null?null:preview(next));
    if(next!=null&&adjacent.getDrawable()==null){
     adjacent.setScaleType(ImageView.ScaleType.CENTER);
-    adjacent.setImageDrawable(viewer.a.ui.icon(Clip.video(next.optString("name"))?"play":"image",Main.GREY,32));
+    adjacent.setImageDrawable(a.ui.icon(fallback(next),Main.GREY,32));
    }else adjacent.setScaleType(ImageView.ScaleType.FIT_CENTER);
    adjacent.setVisibility(next==null?INVISIBLE:VISIBLE);
   }
@@ -69,10 +98,8 @@ final class PhotoPager extends FrameLayout {
   int action=e.getActionMasked();
   if(action==MotionEvent.ACTION_DOWN){
    release();
-   Figures.Zoom zoom=viewer.current;
-   if(viewer.closing||viewer.transition!=null||viewer.images==null||viewer.images.size()<2||
-      zoom!=null&&(zoom.scale!=1||zoom.pull!=0||zoom.motion!=null))return false;
-   index=viewer.images.indexOf(viewer.source);
+   if(blocked()||images==null||images.size()<2)return false;
+   index=images.indexOf(selected());
    if(index<0)return false;
    watching=true;downX=e.getX();downY=e.getY();start=offset;
    velocity=VelocityTracker.obtain();velocity.addMovement(e);
@@ -86,7 +113,7 @@ final class PhotoPager extends FrameLayout {
    float dx=e.getX()-downX,dy=e.getY()-downY;
    if(Math.max(Math.abs(dx),Math.abs(dy))>slop){
     if(Math.abs(dx)<=Math.abs(dy)*1.12f||e.getPointerCount()!=1||
-       viewer.current!=null&&(viewer.current.scale!=1||viewer.current.motion!=null)){
+       blocked()){
      release();return false;
     }
     dragging=true;downX+=Math.copySign(slop,dx);move(e.getX()-downX);return true;
@@ -111,7 +138,7 @@ final class PhotoPager extends FrameLayout {
  void finish(float vx,boolean cancelled){
   release();
   boolean advance=!cancelled&&neighbor!=null&&PhotoSwipe.commit(offset,vx,getWidth(),slop,fling);
-  JSONObject dest=advance?neighbor:null;
+  T dest=advance?neighbor:null;
   float end=advance?Math.copySign(getWidth()+gap,offset):0;
   settle=ValueAnimator.ofFloat(offset,end);
   settle.setDuration(PhotoSwipe.duration(end-offset,vx,getWidth()));
@@ -120,7 +147,7 @@ final class PhotoPager extends FrameLayout {
   settle.addListener(new AnimatorListenerAdapter(){
    public void onAnimationEnd(Animator anim){
     settle=null;position(0);
-    if(dest!=null&&!viewer.closing&&viewer.dialog.isShowing())viewer.switchTo(dest);
+    if(dest!=null&&!blocked()&&isAttachedToWindow())commit(dest);
    }
   });
   settle.start();

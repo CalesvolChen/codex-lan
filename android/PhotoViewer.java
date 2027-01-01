@@ -14,7 +14,7 @@ final class PhotoViewer {
  final List<JSONObject> images;
  final FrameLayout root,stage;
  final PreviewBar toolbar;
- final PhotoPager pager;
+ final PhotoPager<JSONObject> pager;
  volatile int ticket;
  byte[] data;
  String name;
@@ -26,7 +26,8 @@ final class PhotoViewer {
  final int backdrop;
  float opacity=1;
  void shade(float f){
-  opacity=f;root.setBackgroundColor((backdrop&0xffffff)|(Math.round(255*f)<<24));toolbar.setAlpha(f*f);
+  opacity=f;root.setBackgroundColor((backdrop&0xffffff)|(Math.round(255*f)<<24));
+  if(!pager.hidden&&(pager.chrome==null||!pager.chrome.isRunning()))toolbar.setAlpha(f*f);
  }
  void restore(){if(origin!=null)origin.setAlpha(1f);}
  void leave(){
@@ -83,7 +84,15 @@ final class PhotoViewer {
   toolbar=new PreviewBar(a,"",this::leave,()->media.share(name,data),()->media.save(name,data));
   if(images!=null&&!images.isEmpty()&&images.get(0).optBoolean("album"))
    a.add(toolbar,a.ui.action("chat","定位原消息",20,Main.INK,()->Album.locate(a,source)),44,48);
-  column.addView(toolbar);pager=new PhotoPager(a,this);stage=pager.page;a.fill(column,pager);
+  column.addView(toolbar);
+  pager=new PhotoPager<JSONObject>(a,images){
+   JSONObject selected(){return source;}
+   Bitmap preview(JSONObject item){return PhotoViewer.this.preview(item);}
+   String fallback(JSONObject item){return Clip.video(item.optString("name"))?"play":"image";}
+   void commit(JSONObject item){switchTo(item);}
+   boolean blocked(){return closing||transition!=null||current!=null&&current.busy();}
+  };
+  stage=pager.page;a.fill(column,pager);
   dialog.setOnKeyListener((d,key,e)->{
    if(key!=KeyEvent.KEYCODE_BACK)return false;
    if(e.getAction()==KeyEvent.ACTION_UP)leave();return true;
@@ -152,8 +161,7 @@ final class PhotoViewer {
      zoom.fade=this::shade;
      zoom.tap=()->{
       if(current!=zoom||closing)return;
-      toolbar.setVisibility(toolbar.isShown()?View.GONE:View.VISIBLE);
-      if(toolbar.isShown())a.ui.intro(toolbar,0,-6);
+      pager.toggle(toolbar,null);
      };
      stage.removeAllViews();stage.addView(zoom,-1,-1);
      if(first&&origin!=null&&opacity==0){

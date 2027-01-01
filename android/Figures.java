@@ -145,7 +145,13 @@ final class Figures {
   Zoom(Main a,Bitmap b){
    super(a);bitmap=b;slop=ViewConfiguration.get(a).getScaledTouchSlop();
    pinch=new ScaleGestureDetector(a,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
-    public boolean onScale(ScaleGestureDetector d){change(scale*d.getScaleFactor(),d.getFocusX(),d.getFocusY());return true;}
+    float fx,fy;
+    public boolean onScaleBegin(ScaleGestureDetector d){fx=d.getFocusX();fy=d.getFocusY();return true;}
+    public boolean onScale(ScaleGestureDetector d){
+     float px=d.getFocusX(),py=d.getFocusY();
+     x+=px-fx;y+=py-fy;fx=px;fy=py;
+     change(scale*d.getScaleFactor(),px,py);return true;
+    }
    });
    pinch.setQuickScaleEnabled(false);
    drag=new GestureDetector(a,new GestureDetector.SimpleOnGestureListener(){
@@ -169,8 +175,14 @@ final class Figures {
    });
    motion.start();
   }
+  boolean busy(){return scale!=1||pull!=0||motion!=null||multi&&pinch.isInProgress();}
   void animateZoom(float px,float py){
-   tween(scale,scale>1?1:2.6f,240,value->change(value,px,py),null);
+   float from=scale,to=scale>1?1:2.6f;
+   float anchorX=(px-x)/from,anchorY=(py-y)/from;
+   tween(0,1,285,t->{
+    scale=(float)(from*Math.pow(to/from,t));
+    x=px-anchorX*scale;y=py-anchorY*scale;bound();
+   },null);
   }
   void offset(float distance){
    pull=distance;
@@ -185,7 +197,18 @@ final class Figures {
    float dx=getWidth()-bitmap.getWidth()*base*scale,dy=getHeight()-bitmap.getHeight()*base*scale;
    x=dx>0?dx/2:Math.min(0,Math.max(x,dx));y=dy>0?dy/2:Math.min(0,Math.max(y,dy));invalidate();
   }
-  protected void onSizeChanged(int w,int h,int ow,int oh){base=Math.min((float)w/bitmap.getWidth(),(float)h/bitmap.getHeight());scale=1;bound();}
+  final int[] windowPosition=new int[2];
+  protected void onSizeChanged(int w,int h,int ow,int oh){
+   int previousTop=windowPosition[1];
+   getLocationInWindow(windowPosition);
+   float old=base;
+   base=Math.min((float)w/bitmap.getWidth(),(float)h/bitmap.getHeight());
+   if(ow==w&&scale>1&&base>0){
+    // Keep the detail under the user's finger at the same screen position.
+    scale=Math.max(1,scale*old/base);y+=previousTop-windowPosition[1];
+   }else scale=1;
+   bound();
+  }
   protected void onDetachedFromWindow(){stopMotion();super.onDetachedFromWindow();}
   public boolean onTouchEvent(MotionEvent e){
    if(closing||!isEnabled())return true;

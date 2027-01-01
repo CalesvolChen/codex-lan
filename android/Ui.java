@@ -220,6 +220,8 @@ final class Ui {
     case "search":c.drawCircle(10.5f,10.5f,7.2f,p);lines(c,16,16,21,21);break;
     case "compose":path.moveTo(12,4);path.lineTo(7,4);path.quadTo(3,4,3,8);path.lineTo(3,17);path.quadTo(3,21,7,21);path.lineTo(16,21);path.quadTo(20,21,20,17);path.lineTo(20,12);c.drawPath(path,p);
      lines(c,10,14,11,10,18.5f,2.5f,21.5f,5.5f,14,13,10,14);break;
+    case "crop":lines(c,6,3,6,18,21,18);lines(c,3,6,18,6,18,21);break;
+    case "rotate":rect(c,4,10,14,20,1.5f);c.drawArc(0,4,20,24,0,-90,false,p);lines(c,13,1.5f,10,4,13,6.5f);break;
     case "edit":lines(c,4,20,5,15,17,3,21,7,9,19,4,20);lines(c,14,6,18,10);break;
     case "tasks":rect(c,3,3,21,21,5);lines(c,7,12,10.5f,15.5f,17,9);break;
     case "folder":
