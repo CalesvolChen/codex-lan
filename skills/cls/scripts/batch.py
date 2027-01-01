@@ -146,6 +146,17 @@ def token(name):
     return name
 
 
+def intent(state, args, now):
+    owner = who()
+    require(1 <= args.eta <= 45, "ETA must be 1..45 seconds")
+    require(not any(j["owner"] == owner and j["state"] in ("ready", "active")
+                    for j in state["jobs"].values()), "Already queued")
+    files = sources(args.files)
+    state.setdefault("intents", {})[owner] = dict(group=token(args.group), base=head(),
+                                                 files=list(files), until=now + args.eta)
+    return dict(state="announced", seconds=args.eta)
+
+
 def submit(state, args, now):
     jobs = state["jobs"]
     name = token(args.name)
@@ -157,6 +168,7 @@ def submit(state, args, now):
     base = head()
     files = sources(args.files)
     require(head() == base, "HEAD moved")
+    state.get("intents", {}).pop(owner, None)
     jobs[name] = dict(owner=owner, group=token(args.group), solo=args.solo, base=base,
                       files=files, check=args.check, state="ready", at=now, seen=now)
     return {"job": name, "state": "ready", "base": base}
@@ -231,12 +243,22 @@ def tick(state, args, now):
         names.append(name)
         if job["solo"] or len(names) == LIMIT:
             break
-    if not job["solo"] and len(names) < LIMIT and now - job["at"] < args.window:
-        return {"state": "ready"}
+    if not job["solo"] and len(names) < LIMIT:
+        # A conflicting FIFO entry is a barrier. Never extend the first ready timestamp.
+        until = job["at"] + args.window
+        if len(ready) == len(names):
+            for hint in state.get("intents", {}).values():
+                keys = {p.casefold() for p in hint["files"]}
+                if (hint["group"] == job["group"] and hint["base"] == job["base"]
+                        and not paths & keys and len(paths | keys) <= 80):
+                    until = max(until, min(job["at"] + 45, hint["until"]))
+        if now < until:
+            return dict(state="ready", remaining=until-now)
     state["active"] = dict(id=uuid.uuid4().hex[:16], leader=who(), names=names, seen=now)
     bind_turn(state["active"])
     for name in names:
         jobs[name]["state"] = "active"
+        jobs[name]["queuedSeconds"] = round(now - jobs[name]["at"], 3)
     return view(state, job)
 
 
@@ -270,6 +292,13 @@ def operate(state, args, now, extension):
     jobs = state["jobs"]
     if cmd == "status":
         return state
+    if "intents" in state:
+        state["intents"] = {k: v for k, v in state["intents"].items() if v["until"] > now}
+    if cmd == "intent":
+        return intent(state, args, now)
+    if cmd == "withdraw":
+        state.get("intents", {}).pop(who(), None)
+        return dict(state="withdrawn")
     if cmd == "ready":
         return submit(state, args, now)
     if cmd == "wait":
@@ -339,7 +368,8 @@ def run(args, extension=None):
             if (args.cmd != "wait" or result["state"] not in ("ready", "member")
                     or time.monotonic() >= until):
                 return result
-            time.sleep(min(2, max(0, until - time.monotonic())))
+            time.sleep(min(result.get("remaining", 2), 0.5 if "remaining" in result else 2,
+                           max(0, until - time.monotonic())))
     finally:
         db.close()
 
@@ -358,6 +388,11 @@ def parser(generic=True):
         c.add_argument("sha256")
         c.add_argument("passed", nargs="+")
     r = sub.add_parser("ready")
+    hint = sub.add_parser("intent")
+    hint.add_argument("files", nargs="+")
+    hint.add_argument("--group", required=True)
+    hint.add_argument("--eta", type=int, required=True)
+    sub.add_parser("withdraw")
     r.add_argument("name")
     r.add_argument("files", nargs="+")
     r.add_argument("--check", required=True)

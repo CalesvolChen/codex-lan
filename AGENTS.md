@@ -100,6 +100,8 @@ if ($LASTEXITCODE) { throw 'APK install failed' }
 
 ## Codex LAN 并行验收与发布
 
+- 按 README「减少并行等待」，上一批发布时可用 prepare 提前验证本轮独立改动。并行兼容项确有把握在 45 秒内就绪时用 intent 预告，延误即 withdraw。正式顺序验收默认用 device-plan --ordered 只取当前阶段，逐机核验，禁止用 anyDevice 改变验收顺序。预检不抵扣正式回归和同包专项。
+
 - 已获无人值守恢复授权时，按 README「CLS 发布中断恢复」在 preflight 后使用 review --diff 核验并审查完整差异。优先本地收尾，授权绑定当前批次、基线和已审查的完整 Git 树哈希或提交号。需要模型审查时最多接续原负责人一次，合并检查并使用 deliver，禁止省略验收。授权被拒、用户取消或状态不明立即暂停，不得绕过审批或重复发送。
 
 - 已启用 CLS 且有本轮票据时，兼容的并行 Android 发布默认走 [联合发布](README.md#cls-联合发布)。在根目录用 `python -B tools/agent/release.py` 的 ready、wait 入队，保留本轮源码占用。只由 leader 申请正式发布资源并整合已获授权的整文件，其他成员本地长等，不重复发布。独立任务不等组批，不能安全合并时单发。桌面、文档和工具单独提交不排 APK 队列。

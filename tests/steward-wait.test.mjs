@@ -68,3 +68,20 @@ test('cancelled or expired turns never acquire locks later',async t=>{
  await assert.rejects(another,/过期/);
  assert.equal(db.update({ticket:a,files}).conflict,undefined);
 });
+test('independent device work fills an idle slot without taking a queued or second device',async t=>{
+ const {db,a,b,cwd}=contest(t);
+ const [phone,pad]=['@设备/transport-1','@设备/transport-3'];
+ const files=[phone,pad],anyDevice=true;
+ db.update({ticket:a,files:[phone]});
+ const result=await coordinate(db,{ticket:b,files,anyDevice});
+ assert.equal(result.selected,pad);
+ assert.deepEqual(result.current.占用,[pad]);
+ await assert.rejects(coordinate(db,{ticket:b,files,anyDevice}),/释放/);
+ db.update({ticket:b,release:[pad]});
+ const c=db.hook({session_id:'c',cwd,turn_id:'t',hook_event_name:'UserPromptSubmit'}).hookSpecificOutput.additionalContext.match(/ticket=([\w-]+)/)[1];
+ const pair=coordinate(db,{ticket:c,files});
+ assert.deepEqual((await coordinate(db,{ticket:b,files,anyDevice,waitSeconds:0})).pending,[phone]);
+ db.update({ticket:a,release:[phone]});
+ assert.deepEqual((await pair).current.占用,files);
+ await assert.rejects(coordinate(db,{ticket:b,files:[phone,'@发布'],anyDevice}),/候选/);
+});

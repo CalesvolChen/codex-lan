@@ -13,6 +13,10 @@ description: 为个人或共享项目初始化、检查、修复、关闭 Codex 
 
 ## 设备交接
 
+独立任务若任选一台已授权设备即可，coordinate 传 anyDevice=true 和按偏好排列的设备 files。只占一台，核对实际占用后操作。全忙只排首台，续等使用 pending，不再传 anyDevice。顺序验收不得任选，Codex LAN 用 device-plan --ordered 只申请当前阶段，逐台 --check。
+
+兼容任务预计在 45 秒内就绪时，用项目发布入口或下文通用入口执行 intent 整文件... --group 兼容组 --eta 剩余秒数。延误用 withdraw。预告不占队位，仍需 ready 和 wait。队首最多自动等 45 秒，独发不等。Codex LAN 在上一批发布时可于 ready 前按 README 用 prepare 提前预验收，不替代正式测试。
+
 只有本轮 coordinate 成功、无 conflict 且 current.占用 包含所有目标才可操作。超时和 pending 都不是授权。长等待用同一后台循环保序续等，设置总时限，取消立即退出。服务支持时使用 compact=true，仅向模型返回最终结果，需要诊断时再读 board。只有本地协调反复受阻且确需人工判断时才按上文使用调度员。
 
 断线、采样、恢复和清理构成一次连续测量，不能中途抢占。每段结束立即释放不用的设备，改代码、重建、等审批前先还设备。确需原现场时说明原因和下一交接点。连续复测在安全边界传 deviceCheckpoint=true 和本段持有的整组设备 files，不带 release。若有重叠排队者，管家让行后重新排队。超时后只用 files 续排，重新核对设备、包和前台。旧服务可用相同的 release 和 files 同次交还并排到队尾。

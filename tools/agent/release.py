@@ -241,10 +241,42 @@ def transition(args):
     return batch.run(args, publish)
 
 
+def prepare(args):
+    """Pre-screen only caller-selected work while another batch owns publication."""
+    def predecessor():
+        state = batch.run(argparse.Namespace(cmd="status"))
+        active = state.get("active")
+        require(active and not active.get("paused") and not active.get("dispatch"),
+                "Need a running predecessor")
+        require(not any(j["owner"] == batch.who() and j["state"] in ("ready", "active")
+                        for j in state["jobs"].values()), "Prepare before joining the queue")
+        occupied = {p.casefold() for n in active["names"] for p in state["jobs"][n]["files"]}
+        require(not occupied.intersection(p.casefold() for p in args.files), "Overlapping batch")
+        return active["id"]
+
+    previous = predecessor()
+    base = head()
+    files = batch.sources(args.files)
+    folder = checked(ROOT, "work/" + batch.token(args.folder))
+    snapshot.create(folder, files)
+    require(base == head() and previous == predecessor() and batch.valid({"files": files})
+            and all(fingerprint(checked(folder / "src", p)) == h for p, h in files.items()),
+            "Preparation inputs changed")
+    record = fingerprint(folder / "snapshot.json")
+    subprocess.run([sys.executable, "-B", str(folder / "src/tools/agent/kit.py"),
+                    "test", "--all"], cwd=ROOT, check=True, stdout=sys.stderr)
+    verify(dict(folder=folder.name, record=record))
+    require(previous == predecessor(), "Batch changed; recheck on current base")
+    return dict(state="screened", base=base, predecessor=previous, official=False)
+
+
 def device_plan(args):
     """Keep the private candidate, queue for publication only with required devices."""
     from device_gate import device_key, require_claims
     files = list(dict.fromkeys(device_key(n) for n in args.transport))
+    if args.ordered:
+        require(args.batch and not args.check and len(files) == len(args.transport) > 1,
+                "Plan distinct ordered stages; check one transport at a time")
     if args.batch:
         info = batch.run(argparse.Namespace(cmd="inspect", batch=args.batch))
         active = info["batch"]
@@ -257,17 +289,23 @@ def device_plan(args):
         files.insert(0, "@发布")
     if args.check:
         require_claims(files, mandatory=True)
+    if args.ordered:
+        return dict(files=files[:2], later=files[2:], checked=False)
     return dict(files=files, checked=args.check)
 
 
 def main():
     require(Path.cwd().resolve() == ROOT, "Run at the Codex LAN root")
     p, sub = batch.parser(generic=False)
+    prep = sub.add_parser("prepare")
+    prep.add_argument("folder")
+    prep.add_argument("files", nargs="+")
     plan = sub.add_parser("device-plan")
     plan.add_argument("--transport", type=int, nargs="+", required=True)
     plan.add_argument("--batch")
     plan.add_argument("--publish", action="store_true")
     plan.add_argument("--check", action="store_true")
+    plan.add_argument("--ordered", action="store_true")
     arm = sub.add_parser("arm")
     arm.add_argument("batch")
     mode = arm.add_mutually_exclusive_group()
@@ -315,7 +353,9 @@ def main():
             subprocess.run([sys.executable, "-B", str(folder / "src/tools/agent/kit.py"),
                             "test", "--all"], cwd=ROOT, check=True, stdout=sys.stderr)
         with contextlib.redirect_stdout(sys.stderr):
-            if args.cmd in ("arm", "review", "deliver"):
+            if args.cmd == "prepare":
+                result = prepare(args)
+            elif args.cmd in ("arm", "review", "deliver"):
                 import recovery
                 result = getattr(recovery, args.cmd)(args)
             elif args.cmd == "wait":

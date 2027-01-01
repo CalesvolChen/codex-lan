@@ -12,17 +12,34 @@ const tools=[
   ticket:{type:'string',minLength:1},task:{type:'string'},progress:{type:'string'},files:paths,release:paths,
   waitSeconds:{type:'integer',minimum:0,maximum:45,description:'默认等待 40 秒。还有独立工作时可先设为 0。'},
   compact:{type:'boolean',description:'续等建议开启。只返回本轮状态和冲突摘要，省略其他会话明细。'},
+  anyDevice:{type:'boolean',description:'仅独立、顺序不限的单设备任务。files 按偏好列出已授权设备，只取一个。全部忙时排第一台，续等只传 pending。禁止用于顺序验收。'},
   deviceCheckpoint:{type:'boolean',description:'仅在连续测量已结束、设备可交接时传 true 和已持有的设备 files。有人排队则让出并重新排队。超时不得操作。'}
  },required:['ticket'],additionalProperties:false}}
 ];
 
 export async function coordinate(db,args,signal,enabled=()=>true){
- const {ticket,files=[],waitSeconds=40}=args;
+ const {ticket,waitSeconds=40}=args;
+ let files=args.files??[];
  if(!ticket||typeof ticket!=='string'||!Number.isInteger(waitSeconds)||waitSeconds<0||waitSeconds>45)throw Error('无效的轮次或等待时间');
  const start=Date.now(),limit=start+waitSeconds*1000;
  signal?.throwIfAborted();
  if(!enabled())throw Error('项目已关闭，停止重试');
  const request=waitSeconds?{id:randomUUID()}:undefined;
+ if(args.anyDevice){
+  if(!Array.isArray(files)||files.length<2||files.length>100||new Set(files).size!==files.length||
+     files.some(f=>typeof f!=='string'||!/^@设备\/transport-[1-9]\d*$/.test(f))||
+     args.deviceCheckpoint||args.release?.length)throw Error('仅接受独立任务的候选设备列表');
+  const {current}=db.update({ticket});
+  if(current.排队||current.占用.some(k=>k.startsWith('@设备')||k==='@发布'||k==='@版本管理'))
+   throw Error('请先结束等待并释放设备、发布和 Git 占用');
+  // Probe through normal atomic claims. Never reserve a second device or jump a waiter.
+  for(const key of files){
+   const probe=db.update({...args,files:[key]});
+   if(!probe.conflict)return {...probe,selected:key};
+  }
+  files=[files[0]];
+  args={...args,files};
+ }
  if(args.deviceCheckpoint){
   if(!files.length||files.some(f=>!/^@设备\/transport-[1-9]\d*$/.test(f))||args.release?.length||!request)
    throw Error('交接点只接受已持有的设备组，需正数等待');
@@ -46,7 +63,8 @@ export async function coordinate(db,args,signal,enabled=()=>true){
   signal?.throwIfAborted();
   if(!enabled())throw Error('项目已关闭，停止重试');
   if(!retries)db.update({ticket,progress:'等待文件释放 · '+files.join('、')});
-  await delay(Math.max(1,Math.min(limit-Date.now(),250*2**Math.min(retries,3))),undefined,{signal});
+  const interval=files.some(f=>f.startsWith('@设备/'))?250:250*2**Math.min(retries,3);
+  await delay(Math.max(1,Math.min(limit-Date.now(),interval)),undefined,{signal});
   signal?.throwIfAborted();
   if(!enabled())throw Error('项目已关闭，停止重试');
   // Never replay releases, shell commands or a patch based on an outdated copy.

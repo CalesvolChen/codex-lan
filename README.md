@@ -645,6 +645,13 @@ node --test tests/peer-lab.test.mjs
 
 ### 并行验收与发布
 
+#### 减少并行等待
+
+- 预计 45 秒内能通过预验收的并行任务，在仓库根执行 `python -B tools/agent/release.py intent android/PhotoViewer.java --group android --eta 15`，填实际整文件和剩余秒数。改为独发或延误用 `withdraw`。预告不入队。队首只为同基线同组、文件不重叠且可加入的预告短等，从队首 ready 起最多 45 秒。没有预告默认立即组批，`--solo` 不等。仍须逐项 ready、wait。
+- 上一批在发布时，下一批可在 ready 前用 `python -B tools/agent/release.py prepare early-01 android/PhotoViewer.java` 提前跑自己的全量预验收。先审查并持有本轮整文件和独立目录 work/early-01。只叠加自己的改动，不占设备、Git 或发布资源。前批、基线或输入变化时重新核对。screened 不能代替 freeze、regress、同包逐机专项和 seal。
+- 顺序验收优先用 `device-plan --batch BATCH --ordered --transport N M`，按本机策略填写手机、平板。只申请 files，later 不预占。每阶段用单个编号加 `--batch BATCH --check` 复查，换机时释放上一阶段后再申请。只有必须同时操作时才整组申请。顺序不限且任选一台即可的独立任务可给 coordinate 传 `anyDevice=true` 和已授权的多个设备 files，核对实际占用。全部忙时只排第一台，超时按 pending 续等。
+- 离线分析可在独立环境安装 SimPy 和 OR-Tools，运行 `python -B tools/agent/replay.py`。默认用历史恢复和首机入口时刻估算两机可用时刻，固定步骤耗时，对照整组与逐机申请。可用 --help 所列参数替换，单位为百分之一秒，输出秒。模型不含再次抢占、重试或人工审批，不作为验收证据。
+
 #### 设备交接
 
 开发会话按本机绑定确认 transport。启用 CLS 时，项目的安装、验收和使用 `devices.test_target` 的脚本会核对当前会话是否实际持有指定设备。脚本不得绕开该入口。独立外部进程不受此检查保护。只看命令是否退出或 MCP 是否报错不足以判断授权，还要确认无冲突、占用齐全。

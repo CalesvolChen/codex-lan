@@ -206,6 +206,8 @@ test('LAN snapshot requires regression, every feature, ordered receipt, artifact
  assert.match(bad('a',...plan),/tested/);
  call('a','regress',id);
  assert.deepEqual(call('a',...plan).files,['@发布','@设备/transport-1','@设备/transport-3']);
+ assert.deepEqual(call('a',...plan,'--ordered'),{files:['@发布','@设备/transport-1'],later:['@设备/transport-3'],checked:false});
+ assert.match(bad('a',...plan,'--ordered','--check'),/one transport/);
  assert.match(bad('b',...plan),/Leader/);
  assert.match(bad('a',...plan,'--check'),/registration/);
  assert.match(bad('a','seal',id,'a'),/every feature/);
@@ -372,4 +374,45 @@ test('sealed handoff before commit, pending push and reviewed reconciliation',t=
  assert.deepEqual(done.result.candidate,seal);
  assert.equal(wait('b').state,'done');
  assert.match(remote('c',commit,true,...cmd),/Review current batch/);
+});
+test('short compatible intent waits only until ready, withdrawn or capped',t=>{
+ const {call,ready,wait,bad,run}=repo(t);
+ const hint=(file,group='phone')=>call('b','intent',file,'--group',group,'--eta','45');
+ assert.match(bad('b','intent','b','--group','phone','--eta','46'),/ETA/);
+ hint('b');
+ ready('a');
+ assert.ok(wait('a').remaining>0);
+ run('python',['-B','-c',`
+import sys,argparse
+sys.path.insert(0,'tools/agent')
+import release as r
+s=r.batch.run(argparse.Namespace(cmd='status'))
+at=s['jobs']['a']['at']
+for i in s['intents'].values(): i['until']=at+80
+assert r.batch.tick(s,argparse.Namespace(name='a',window=0),at+45)['state']=='leader'
+`]);
+ ready('b');
+ assert.deepEqual(Object.keys(wait('a').jobs),['a','b']);
+ assert.deepEqual(call('b','status').intents,{});
+});
+test('withdrawn, overlapping and unrelated forecasts cannot stall the leader',t=>{
+ const {call,ready,wait}=repo(t);
+ call('b','intent','b','--group','phone','--eta','45');
+ call('b','withdraw');
+ call('c','intent','c','--group','other','--eta','45');
+ call('d','intent','a','--group','phone','--eta','45');
+ ready('a');
+ assert.equal(wait('a').state,'leader');
+});
+test('isolated preparation cannot certify a candidate, join a batch or use peer files',t=>{
+ const {call,ready,wait,bad,write}=repo(t);
+ ready('a');
+ const {batch}=wait('a');
+ assert.match(bad('b','prepare','bad','a'),/Overlapping/);
+ assert.deepEqual(call('b','prepare','early','b').official,false);
+ assert.equal(call('a','status').active.candidate,undefined);
+ assert.match(bad('a','prepare','own','b'),/before joining/);
+ write('tools/agent/kit.py','from pathlib import Path\nPath("b").write_text("changed")');
+ assert.match(bad('b','prepare','drift','b','tools/agent/kit.py'),/Working file changed/);
+ assert.equal(call('a','status').active.id,batch);
 });
