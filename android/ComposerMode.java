@@ -130,6 +130,9 @@ final class ComposerMode {
   if(owner.motion.keyboardVisible())a.hide();else leave();
   return true;
  }
+ void readChat(){
+  if(!full&&a.composer==owner&&a.editor.hasFocus()){a.root.requestFocus();a.hide();}
+ }
  void chatTouch(MotionEvent event){
   if(full||!a.editor.hasFocus())return;
   int action=event.getActionMasked();
@@ -137,7 +140,7 @@ final class ComposerMode {
   if(action==MotionEvent.ACTION_UP&&event.getEventTime()-event.getDownTime()<ViewConfiguration.getLongPressTimeout()
     &&Math.hypot(event.getRawX()-downX,event.getRawY()-downY)<ViewConfiguration.get(a).getScaledTouchSlop()){
    android.graphics.Rect rect=new android.graphics.Rect();
-   if(a.scroll.getGlobalVisibleRect(rect)&&rect.contains((int)downX,(int)downY)){a.root.requestFocus();a.hide();}
+   if(a.scroll.getGlobalVisibleRect(rect)&&rect.contains((int)downX,(int)downY))readChat();
   }
  }
 }

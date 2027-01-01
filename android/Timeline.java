@@ -91,6 +91,7 @@ final class Timeline {
   @Override public boolean onGenericMotionEvent(MotionEvent event){
    boolean handled=super.onGenericMotionEvent(event);
    if(handled&&owner!=null&&event.getActionMasked()==MotionEvent.ACTION_SCROLL){
+    if(main.composer!=null&&event.getAxisValue(MotionEvent.AXIS_VSCROLL)!=0)main.composer.mode.readChat();
     owner.navigation++;owner.cancelTarget();
     owner.reading.touched=true;owner.reading.moved=true;owner.reading.schedule();
    }
@@ -102,11 +103,12 @@ final class Timeline {
    if(action==MotionEvent.ACTION_DOWN){
     swipe.cancel();
     if(main.composer!=null&&main.editor.hasFocus()&&event.getToolType(0)==MotionEvent.TOOL_TYPE_FINGER
-       &&main.composer.motion.keyboardVisible())
+       &&!main.composer.mode.full)
      swipe.start(event.getRawX(),event.getRawY());
    }else if(action!=MotionEvent.ACTION_MOVE||event.getPointerCount()!=1)swipe.cancel();
    else if(swipe.move(event.getRawX(),event.getRawY(),slop,main.dp(24),
-           event.getEventTime()-event.getDownTime()>=ViewConfiguration.getLongPressTimeout()))main.hide();
+           event.getEventTime()-event.getDownTime()>=ViewConfiguration.getLongPressTimeout())
+           &&main.composer!=null)main.composer.mode.readChat();
    if(owner!=null&&action==MotionEvent.ACTION_DOWN){owner.dragging=true;owner.reading.touched=true;owner.navigation++;owner.cancelTarget();}
    boolean handled=super.dispatchTouchEvent(event);
    if(owner!=null&&(!handled||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)){
