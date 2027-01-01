@@ -120,6 +120,81 @@ test('pause wakes waiters, reviewed rebuild preserves unsealed record',t=>{
  assert.match(bad('a','reject',id,'a'),/Stale/);
 });
 
+test('only a confirmed, released turn allows early election and old commands are fenced',t=>{
+ const {run,ready}=repo(t);
+ ready('a');ready('b');ready('c');
+ run('python',['-B','-c',`
+import argparse,sys,os
+sys.path.insert(0,"tools/agent")
+import release as r
+b=r.batch
+owner=b.who()
+def wait(n):
+ os.environ['CODEX_THREAD_ID']=n
+ return r.wait(argparse.Namespace(cmd="wait",name=n,seconds=0,window=0))
+old=["turn",1,None,0,[]]
+def turns():
+ return {b.who():["other",1,None,0,[]],owner:old}
+b.lifecycle=turns
+first=wait('a')
+assert wait('b')['state']=='member'
+old[:]=['turn',0,'超时',0,[]]
+assert wait('b')['state']=='member'
+old[:]=['new',0,'本轮结束',0,[]]
+assert wait('b')['state']=='member'
+old[:]=['turn',0,'本轮结束',1,[]]
+assert wait('b')['state']=='member'
+old[:]=['turn',0,'中断或关闭',0,['@发布']]
+assert wait('b')['state']=='member'
+old[4]=[]
+next=wait('b')
+assert next['previous']==first['batch'] and next['batch']!=first['batch']
+assert wait('c')['state']=='member'
+assert wait('b')['batch']==next['batch']
+try:b.run(argparse.Namespace(cmd='inspect',batch=first['batch']))
+except ValueError as e:assert 'Stale' in str(e)
+else:raise AssertionError()
+`]);
+});
+
+test('auto handoff verifies pending commit and reconciles a later lost finish once',t=>{
+ const {run,call,git,write,ready,wait}=repo(t);
+ ready('a');ready('b');ready('c');
+ const id=wait('a').batch;
+ write('android/AndroidManifest.xml','new');
+ call('a','freeze',id,'ship');
+ call('a','regress',id);
+ write('work/passed','ok');
+ for(const root of ['','work/ship/src/']){
+  write(root+'dist/Codex-LAN.apk','apk');
+  write(root+'dist/Codex-LAN.sha256','test');
+ }
+ call('a','seal',id,'a','b','c');
+ write('README.md','change');
+ git('add','a','b','c','README.md','android/AndroidManifest.xml');
+ call('a','preflight',id);
+ git('commit','-qm','demo');
+ const claim=(name,remote)=>JSON.parse(run('python',['-B','-c',`
+import sys,argparse
+sys.path.insert(0,"tools/agent")
+import release as r
+r.batch.departed=lambda a:True
+r.remote_main=lambda:r.git("rev-parse","${remote}")
+print(r.json.dumps(r.wait(argparse.Namespace(cmd="wait",name="${name}",seconds=0,window=0))))
+`],name));
+ write('dist/Codex-LAN.apk','bad');
+ assert.equal(claim('b','HEAD^').state,'review');
+ write('dist/Codex-LAN.apk','apk');
+ const next=claim('b','HEAD^');
+ assert.equal(next.previous,id);
+ assert.equal(next.phase,'pending_push');
+ git('update-ref','refs/remotes/origin/main','HEAD');
+ const result=claim('c','HEAD');
+ assert.equal(result.state,'reconciled');
+ assert.equal(result.result.commit,git('rev-parse','HEAD').trim());
+ assert.equal(wait('a').state,'done');
+});
+
 test('sealed handoff before commit, pending push and reviewed reconciliation',t=>{
  const {call,bad,ready,wait,git,write,run}=repo(t);
  const base=git('rev-parse','HEAD').trim();

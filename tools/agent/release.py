@@ -113,12 +113,13 @@ def remote_main():
     return ref[0]
 
 
-def resume(args):
-    reviewer = batch.who()
+def resume(args, automatic=False):
+    batch.who()
     state = batch.run(argparse.Namespace(cmd="status"))
     prior = state.get("active")
-    require(prior and prior["id"] == args.batch and args.reviewed, "Review current batch first")
-    require(prior.get("paused") or time.time() - prior["seen"] > batch.STALE,
+    require(prior and prior["id"] == args.batch and (automatic or args.reviewed), "Review current batch first")
+    require(batch.departed(prior) if automatic else
+            prior.get("paused") or time.time() - prior["seen"] > batch.STALE,
             "Leader still active")
     c = prior.get("candidate")
     require(c and git("branch", "--show-current") == "main", "Check candidate and main")
@@ -140,15 +141,19 @@ def resume(args):
         folder = folder_for(c)
     if c.get("sha"):
         require(acceptance(folder) == c["sha"], "Receipt changed")
-    require(remote_main() == c["base"], "Remote main moved; check reconcile")
+    remote = remote_main()
+    if automatic and commit != c["base"] and remote == commit:
+        args.cmd, args.commit = "reconcile", commit
+        return reconcile(args, expected=prior)
+    require(remote == c["base"], "Remote main moved; check reconcile")
 
     def transfer(live, command):
         require(live["active"] == prior and head() == commit
                 and staged_digest() == tree, "Delivery changed; review again")
         active = live["active"]
-        active.update(id=batch.uuid.uuid4().hex[:16], leader=reviewer, seen=time.time(),
-                      previous=args.batch)
-        active.pop("paused", None)
+        if automatic:
+            require(batch.departed(active), "Owner or claims changed")
+        batch.elect(active, time.time())
         if commit != c["base"]:
             active["phase"] = "pending_push"
         return active
@@ -156,12 +161,15 @@ def resume(args):
     return batch.run(args, transfer)
 
 
-def reconcile(args):
+def reconcile(args, expected=None):
     """Confirm an existing delivery without impersonating the previous leader."""
     reviewer = batch.who()
     state = batch.run(argparse.Namespace(cmd="status"))
     prior = copy.deepcopy(state.get("active"))
-    require(prior and prior["id"] == args.batch and args.reviewed, "Review current batch first")
+    require(prior and prior["id"] == args.batch and (expected is not None or args.reviewed),
+            "Review current batch first")
+    if expected is not None:
+        require(prior == expected and batch.departed(prior), "Owner changed")
     c = prior.get("candidate") or {}
     require(c.get("sha") and head() == args.commit, "Expected sealed candidate and exact HEAD")
     require(git("rev-list", "--parents", "-1", args.commit).split() == [args.commit, c["base"]],
@@ -177,6 +185,8 @@ def reconcile(args):
     require(remote_main() == args.commit, "Remote main differs")
 
     def publish(live, command):
+        if expected is not None:
+            require(batch.departed(prior), "Owner or claims changed")
         require(live["active"] == prior and head() == git("rev-parse", "origin/main") == args.commit,
                 "Batch or branch moved; review again")
         for n, job in jobs.items():
@@ -184,6 +194,27 @@ def reconcile(args):
         return batch.close(live, result=dict(result, reconciledBy=reviewer, candidate=c))
 
     return batch.run(args, publish)
+
+
+def wait(args):
+    result = batch.run(args)
+    if result["state"] != "takeover":
+        return result
+    old = result["batch"]
+    try:
+        active = resume(argparse.Namespace(cmd="resume", batch=old, reviewed=False, automatic=True),
+                        automatic=True)
+    except (ValueError, KeyError, OSError, batch.sqlite3.Error, subprocess.CalledProcessError) as error:
+        live = batch.run(argparse.Namespace(cmd="status")).get("active")
+        if not live or live["id"] != old:
+            return dict(state="follow", previous=old)
+        return dict(batch.review(live, time.time()), reason="verification_failed",
+                    check=str(error) if isinstance(error, ValueError) and not isinstance(error, json.JSONDecodeError)
+                    else type(error).__name__)
+    if "result" in active:
+        return dict(state="reconciled", **active)
+    return dict(state="leader", batch=active["id"], previous=old, names=active["names"],
+                phase=active.get("phase", "frozen"), candidate=active["candidate"])
 
 
 def transition(args):
@@ -239,7 +270,9 @@ def main():
             subprocess.run([sys.executable, "-B", str(folder / "src/tools/agent/kit.py"),
                             "test", "--all"], cwd=ROOT, check=True, stdout=sys.stderr)
         with contextlib.redirect_stdout(sys.stderr):
-            if args.cmd == "reconcile":
+            if args.cmd == "wait":
+                result = wait(args)
+            elif args.cmd == "reconcile":
                 result = reconcile(args)
             elif args.cmd == "resume":
                 result = resume(args)

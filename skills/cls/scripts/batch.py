@@ -69,6 +69,62 @@ def who():
     return hashlib.sha256(owner.encode()).hexdigest()[:20]
 
 
+def board_turns():
+    """Read only lifecycle fields. Never read or issue a coordination ticket."""
+    storage = Path.home() / ".codex-lan" / "steward"
+    for root in (ROOT, *ROOT.parents):
+        key = hashlib.sha256(os.path.normcase(str(root)).encode()).hexdigest()
+        db = storage / (key + ".sqlite")
+        if not db.is_file():
+            continue
+        conn = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=1)
+        try:
+            rows = conn.execute("""SELECT session,json_extract(doc,'$.turn'),
+                json_extract(doc,'$.active'),json_extract(doc,'$.status'),
+                json_array_length(doc,'$.running'),json_extract(doc,'$.files') FROM jobs""")
+            turns = {}
+            for session, turn, active, status, running, files in rows:
+                owner = hashlib.sha256(session.encode()).hexdigest()[:20]
+                stamp = hashlib.sha256((key + turn).encode()).hexdigest() if turn else None
+                turns[owner] = (stamp, active, status, running, json.loads(files))
+            if who() in turns:
+                return turns
+        finally:
+            conn.close()
+    return {}
+
+
+def lifecycle():
+    try:
+        return board_turns()
+    except (OSError, sqlite3.Error, TypeError, ValueError):
+        return {}
+
+
+def bind_turn(active):
+    row = lifecycle().get(who())
+    active["turn"] = row[0] if row and row[1] == 1 else None
+
+
+def departed(active):
+    if not active.get("turn") or active.get("paused") or active["leader"] == who():
+        return False
+    turns = lifecycle()
+    old, new = turns.get(active["leader"]), turns.get(who())
+    return bool(old and new and new[0] and new[1] == 1 and old[0] == active["turn"]
+                and old[1] == 0 and old[2] in ("本轮结束", "中断或关闭") and not old[3]
+                and not old[4] and not any(
+                    f.startswith(("@发布", "@版本管理", "@设备"))
+                    for row in turns.values() if row[1] for f in row[4]))
+
+
+def elect(active, now):
+    active.update(previous=active["id"], id=uuid.uuid4().hex[:16], leader=who(), seen=now)
+    bind_turn(active)
+    active.pop("paused", None)
+    return active
+
+
 def connect():
     require(Path(git("rev-parse", "--show-toplevel")).resolve() == ROOT, "Run at Git root")
     require(subprocess.run(["git", "check-ignore", "-q", "work/cls-batches/" + DATABASE],
@@ -127,8 +183,20 @@ def tick(state, args, now):
     if active:
         if active.get("paused"):
             return review(active, now)
-        if active["leader"] == who() and job["state"] == "active":
+        if active["leader"] == who():
             active["seen"] = now
+            return dict(state="leader", batch=active["id"],
+                        jobs={n: jobs[n] for n in active["names"]})
+        if (job["group"] == jobs[active["names"][0]]["group"] and departed(active)):
+            if active.get("candidate"):
+                return dict(state="takeover", batch=active["id"])
+            if (git("diff", "--cached", "--name-only")
+                    or any(jobs[n]["base"] != head() or not valid(jobs[n]) for n in active["names"])):
+                return dict(review(active, now), reason="drift")
+            if departed(active):
+                elect(active, now)
+                return dict(state="leader", batch=active["id"], previous=active["previous"],
+                            jobs={n: jobs[n] for n in active["names"]})
         elif now - active["seen"] > STALE:
             return review(active, now)
     if job["state"] != "ready" or active:
@@ -159,6 +227,7 @@ def tick(state, args, now):
     if not job["solo"] and len(names) < LIMIT and now - job["at"] < args.window:
         return {"state": "ready"}
     state["active"] = dict(id=uuid.uuid4().hex[:16], leader=who(), names=names, seen=now)
+    bind_turn(state["active"])
     for name in names:
         jobs[name]["state"] = "active"
     return view(state, job)
@@ -206,7 +275,8 @@ def operate(state, args, now, extension):
     batch = state.get("active")
     require(batch and args.batch == batch["id"], "Stale batch")
     if cmd in ("reconcile", "resume") and extension is not None:
-        require(args.reviewed, "Review previous delivery first")
+        require(args.reviewed or (getattr(args, "automatic", False) and departed(batch)),
+                "Review previous delivery first")
         return extension(state, args)
     if cmd == "recover":
         candidate = batch.get("candidate")
@@ -217,8 +287,7 @@ def operate(state, args, now, extension):
                 and any(j["owner"] == who() and j["state"] in ("ready", "active")
                         for j in jobs.values()),
                 "Review CLS locks, devices, Git and previous delivery before recovery")
-        batch.update(id=uuid.uuid4().hex[:16], leader=who(), seen=now)
-        batch.pop("paused", None)
+        elect(batch, now)
         if candidate:
             batch["superseded"] = batch.pop("candidate")
             batch["phase"] = "queued"

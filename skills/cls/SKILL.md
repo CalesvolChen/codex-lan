@@ -7,6 +7,10 @@ description: 为个人或共享项目初始化、检查、修复、关闭 Codex 
 
 ## 联合发布
 
+保持同组任务的 wait。负责人异常退出后，wait 会核实管家记录的同一轮结束、无挂起命令、无遗留占用及无发布资源冲突。满足条件可提前选举，超时本身不授权。收到带 previous 的 leader 立即按新批次号负责原批任务，重新申请所需资源，复核授权、原任务清单和验收。未入批的自身任务随后继续 wait。follow 表示其他人已接手，继续 wait。reconciled 表示已核实远端并补结，检查自身任务状态。review 必须停下核实，不用换会话重试被拒的审批。
+
+Codex LAN 接手后核实维护者身份和唯一远端，按 README 分阶段执行。pending_push 时复核原提交全部差异、同包验收及真实远端基线，仅推送核实过的原提交并 finish。不得因为得到 leader 就跳过授权、设备验收或推送前审查。遇审批拒绝或交付状态不明立即 pause 并释放占用。
+
 负责人遇审批阻塞或交接时执行 `pause 批次 approval` 或 `pause 批次 handoff`，登记进度并释放管家资源。wait 返回 review 就停止轮询，先核实负责人已停止、占用已释放、暂存差异、回执和真实远端。Codex LAN 按 README 的「CLS 发布中断恢复」处理，未推送的候选用 resume，已推送用 reconcile，禁止丢弃封包重发。通用队列仅在暂停或超时且确认未交付后由参与者 recover 批次 --reviewed。所有接手仍需原授权和相应资源。
 
 项目有专用发布入口时优先按项目说明执行。Codex LAN 用 `python -B tools/agent/release.py`，不得用通用 complete 代替其门禁。CLS 调度不改钩子定义。升级先 check，技能或项目工具单独更新且钩子完整已信任时只更新技能再 check，不运行 repair、不打开 /hooks。仅真实待审阅时走下文原生审阅。
