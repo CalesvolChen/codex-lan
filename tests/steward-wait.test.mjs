@@ -85,3 +85,45 @@ test('independent device work fills an idle slot without taking a queued or seco
  assert.deepEqual((await pair).current.占用,files);
  await assert.rejects(coordinate(db,{ticket:b,files:[phone,'@发布'],anyDevice}),/候选/);
 });
+test('bounded backfill lets phone work run, then restores FIFO and records waits',async t=>{
+ const {db,a,b,cwd}=contest(t);
+ const c=db.hook({session_id:'c',cwd,turn_id:'t',hook_event_name:'UserPromptSubmit'}).hookSpecificOutput.additionalContext.match(/ticket=([\w-]+)/)[1];
+ const files=['@设备/transport-1','@设备/transport-3'];
+ db.update({ticket:a,files:[files[1]]});
+ await assert.rejects(coordinate(db,{ticket:b,files,backfillSeconds:1,anyDevice:true}),/并用/);
+ const waiting=coordinate(db,{ticket:b,files,waitSeconds:5,backfillSeconds:1});
+ assert.deepEqual(db.update({ticket:b}).current.占用,[]);
+ assert.equal(db.update({ticket:c,files:[files[0]]}).conflict,undefined);
+ db.update({ticket:c,release:[files[0]]});
+ for(let i=0;i<35&&!db.update({ticket:b}).current.排队;i++)await new Promise(r=>setTimeout(r,75));
+ assert.ok(db.update({ticket:c,files:[files[0]]}).conflict);
+ db.update({ticket:a,release:[files[1]]});
+ const got=await waiting;
+ assert.deepEqual(got.current.占用,files);
+ assert.ok(got.deferredMs>=950);
+ const {recordWait}=await import('../desktop/steward/mcp.mjs');
+ const {DatabaseSync}=await import('node:sqlite');
+ const {readdirSync}=await import('node:fs');
+ const path=join(cwd,readdirSync(cwd).find(f=>f.endsWith('.sqlite')));
+ recordWait(path,{ticket:b,files},{waitedMs:40000,conflict:'busy'});
+ recordWait(path,{ticket:b,files},got);
+ const read=new DatabaseSync(path);
+ try{
+  const rows=read.prepare('SELECT * FROM wait_spans ORDER BY rowid').all();
+  assert.deepEqual(rows.map(r=>r.outcome),['pending','granted']);
+  assert.ok(rows.every(r=>r.stage==='device-wait'&&r.owner.length===20));
+  assert.ok(!JSON.stringify(rows).includes(b)&&!JSON.stringify(rows).includes(files[0]));
+ }finally{read.close()}
+});
+test('long measurement lets a waiting tester switch atomically from phone to tablet',async t=>{
+ const {db,a,b}=contest(t);
+ const pair=['@设备/transport-1','@设备/transport-3'];
+ db.update({ticket:a,files:pair});
+ const first=coordinate(db,{ticket:b,files:pair.slice(0,1)});
+ const again=coordinate(db,{ticket:a,files:pair,deviceCheckpoint:true,waitSeconds:4});
+ assert.deepEqual((await first).current.占用,[pair[0]]);
+ const switched=await coordinate(db,{ticket:b,release:[pair[0]],files:[pair[1]],waitSeconds:0});
+ assert.deepEqual(switched.current.占用,[pair[1]]);
+ db.update({ticket:b,release:[pair[1]]});
+ assert.deepEqual((await again).current.占用,['shared.js',...pair]);
+});

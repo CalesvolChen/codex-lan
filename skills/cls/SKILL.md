@@ -13,6 +13,10 @@ description: 为个人或共享项目初始化、检查、修复、关闭 Codex 
 
 ## 设备交接
 
+首次申请可推迟启动的多机联合测试时，使用 backfillSeconds=25、waitSeconds=40。部分设备空闲时给单机工作留窗口，不预占任何设备。仅传多台设备 files，不与 release、anyDevice 或 deviceCheckpoint 合用，超时续排去掉 backfillSeconds。遇到独立验收立即按所需单台设备申请，不要先等联合任务开始。
+
+Codex LAN 用 release.py timeline 任务名复盘。按 README「发布耗时统计」为外部构建、专项、提交和明确的审批等待配对标记。超过 60 秒先核对实际持有、阻塞和工作进度，不自动抢占或绕过审批。
+
 独立任务若任选一台已授权设备即可，coordinate 传 anyDevice=true 和按偏好排列的设备 files。只占一台，核对实际占用后操作。全忙只排首台，续等使用 pending，不再传 anyDevice。顺序验收不得任选，Codex LAN 用 device-plan --ordered 只申请当前阶段，逐台 --check。
 
 兼容任务预计在 45 秒内就绪时，用项目发布入口或下文通用入口执行 intent 整文件... --group 兼容组 --eta 剩余秒数。延误用 withdraw。预告不占队位，仍需 ready 和 wait。队首最多自动等 45 秒，独发不等。Codex LAN 在上一批发布时可于 ready 前按 README 用 prepare 提前预验收，不替代正式测试。

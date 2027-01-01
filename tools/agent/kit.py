@@ -262,7 +262,12 @@ def main():
             cmd.add_argument("--refresh", action="store_true")
     args = parser.parse_args()
     try:
-        args.run(args)
+        if sys.argv[1] in ("deploy", "acceptance", "test", "ui") and not getattr(args, "plan", False):
+            import timing
+            with timing.measure(sys.argv[1]):
+                args.run(args)
+        else:
+            args.run(args)
     except (OSError, ValueError, ET.ParseError) as exc:
         raise SystemExit(f"{type(exc).__name__}: check files and configuration") from None
 

@@ -645,6 +645,16 @@ node --test tests/peer-lab.test.mjs
 
 ### 并行验收与发布
 
+#### 发布耗时统计
+
+在仓库根执行 `python -B tools/agent/release.py timeline 任务名`，查看本轮 ready 到当前或结批的秒数、组批等待、历任负责人各阶段、超过 60 秒的阶段和未归因区间。偏移从组批开始计算。成员共享负责人时间线。自动记录发布命令、根目录 kit 的 test、deploy、ui、acceptance 以及新版 CLS 的资源等待。资源成组申请只归入一个类别，优先设备、发布、Git、文件。pending 表示本次超时，续排另计。
+
+外部构建、专项、审批和手动提交等操作前后在同一会话运行 `python -B tools/agent/timing.py begin build` 和 `python -B tools/agent/timing.py end build`，按需替换为 feature、approval、commit、push 等阶段，失败也要结束标记。标记只说明时段。嵌套时长不相加，未闭合标记单列。没有直接证据的空档不推断为模型思考或人工等待。计时不代替任何验收。计时明细仅在本机 work/cls-batches 和管家数据库保存，按写入滚动清理 30 天前的明细。旧任务和旧服务可能缺数据。
+
+多机测试必须同时使用设备、但允许延后启动时，首次 coordinate 可传 `backfillSeconds=25` 和 `waitSeconds=40`。部分设备空闲时暂缓排队，单机任务可正常取得空闲设备。设备齐备就原子申请，全部忙碌或窗口到期即正常排队。窗口最多 30 秒，计入本次等待，续排不重复使用。顺序验收按阶段申请，不等待独立长测先启动。
+
+已持有双机的长测在安全节点调用 `deviceCheckpoint`。如果排在前面的任务只需要部分设备，长测会在释放后给它最多 35 秒切换设备，且至少留出 1 秒正常排队。设备提前空闲时可立即重新申请。此窗口计入 waitSeconds，和首次申请的 backfillSeconds 分开使用。
+
 #### 减少并行等待
 
 - 预计 45 秒内能通过预验收的并行任务，在仓库根执行 `python -B tools/agent/release.py intent android/PhotoViewer.java --group android --eta 15`，填实际整文件和剩余秒数。改为独发或延误用 `withdraw`。预告不入队。队首只为同基线同组、文件不重叠且可加入的预告短等，从队首 ready 起最多 45 秒。没有预告默认立即组批，`--solo` 不等。仍须逐项 ready、wait。
@@ -678,7 +688,7 @@ python -B tools/agent/release.py wait preview-01 --window 5 --seconds 600
 python -B tools/agent/release.py inspect BATCH
 python -B tools/agent/release.py freeze BATCH ship-01
 python -B tools/agent/release.py regress BATCH
-pwsh -NoProfile -File ./work/ship-01/src/build.ps1 -Sdk "$sdk"
+python -B tools/agent/release.py build BATCH --sdk "$sdk"
 ```
 
 4. regress 对快照执行全量回归。按[设备交接](#设备交接)分阶段取得资源，逐设备用 kit.py deploy 和 acceptance 实测同一包的所有专项并记录结果。先完成测试设备的顺序验收，再执行 `seal BATCH preview-01`（多项时列全通过的名称）。名称是负责人对专项结果的声明，工具另行核对签名、版本、包摘要和本机双设备验收记录。通过后才能按规则交付主力机、同步正式包和校验文件。

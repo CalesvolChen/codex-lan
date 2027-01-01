@@ -124,6 +124,7 @@ def departed(active):
 def elect(active, now):
     # A previous leader's local delivery authorization never follows an election.
     active.pop("watch", None)
+    active.setdefault("transfers", []).append((now, who()))
     active.update(previous=active["id"], id=uuid.uuid4().hex[:16], leader=who(), seen=now)
     bind_turn(active)
     active.pop("paused", None)
@@ -259,6 +260,11 @@ def tick(state, args, now):
     for name in names:
         jobs[name]["state"] = "active"
         jobs[name]["queuedSeconds"] = round(now - jobs[name]["at"], 3)
+        jobs[name]["leaderOwner"] = job["owner"]
+        jobs[name]["startedAt"] = now
+        jobs[name].pop("transfers", None)
+        jobs[name].pop("closedAt", None)
+        jobs[name].pop("finalOwner", None)
     return view(state, job)
 
 
@@ -278,6 +284,7 @@ def close(state, reject=None, result=None):
     batch = state.pop("active")
     for n in batch["names"]:
         j = state["jobs"][n]
+        j.update(closedAt=time.time(), transfers=batch.get("transfers", []))
         if reject is None:
             j.update(state="done", result=result)
         elif n in reject:

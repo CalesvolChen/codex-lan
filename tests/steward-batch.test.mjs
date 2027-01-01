@@ -17,7 +17,7 @@ function repo(t){
  };
  const git=(...args)=>run('git',['-c','user.name=Lab','-c','user.email=lab@example.invalid',...args]);
  const cli='tools/agent/release.py';
- for(const name of [cli,'tools/agent/device_gate.py','tools/agent/snapshot.py','tools/agent/recovery.py','skills/cls/scripts/batch.py']){
+ for(const name of [cli,'tools/agent/timing.py','tools/agent/device_gate.py','tools/agent/snapshot.py','tools/agent/recovery.py','skills/cls/scripts/batch.py']){
   mkdirSync(dirname(file(name)),{recursive:true});
   copyFileSync(new URL('../'+name,import.meta.url),file(name));
  }
@@ -415,4 +415,43 @@ test('isolated preparation cannot certify a candidate, join a batch or use peer 
  write('tools/agent/kit.py','from pathlib import Path\nPath("b").write_text("changed")');
  assert.match(bad('b','prepare','drift','b','tools/agent/kit.py'),/Working file changed/);
  assert.equal(call('a','status').active.id,batch);
+});
+test('release timeline separates queue, nested checks, missing markers and failures',t=>{
+ const {call,ready,wait,bad,run}=repo(t);
+ ready('a'); const id=wait('a').batch;
+ const mark=(...args)=>run('python',['-B','tools/agent/timing.py',...args]);
+ mark('begin','build');
+ assert.match(bad('a','regress',id),/Freeze/);
+ mark('end','build');
+ mark('begin','approval');
+ call('a','reject',id,'a');
+ const result=call('a','timeline','a');
+ assert.ok(result.events.some(e=>e.stage==='regress'&&e.outcome==='failed'));
+ assert.ok(result.events.some(e=>e.stage==='build'&&e.outcome==='marked'));
+ assert.deepEqual(result.openStages,['approval']);
+ assert.ok(result.queueSeconds>=0 && result.unclassified>=0);
+ assert.deepEqual(call('a','timeline','a'),result);
+ run('python',['-B','-c',`
+import sys
+sys.path.insert(0,"tools/agent")
+import timing
+with timing.database() as db:
+ import time
+ n=time.time()
+ db.executemany('INSERT INTO spans VALUES(?,?,?,?,?)',[('x','first',n-100,n-20,'ok'),('x','nested',n-70,n-40,'ok')])
+r=timing.report('x',n-110,n)
+assert r['unclassified']==30 and len(r['longStages'])==1
+`]);
+});
+test('timed build requires tested snapshot, verifies fresh artifact and reports phase',t=>{
+ const {write,git,call,bad,ready,wait}=repo(t);
+ write('build.ps1','param($Sdk)\nNew-Item -ItemType Directory -Force "$PSScriptRoot/dist" | Out-Null\nSet-Content "$PSScriptRoot/dist/Codex-LAN.apk" test');
+ git('add','build.ps1');git('commit','-qm','test build');
+ ready('a');
+ const id=wait('a').batch;
+ call('a','freeze',id,'verify');
+ assert.match(bad('a','build',id,'--sdk','.'),/tested/);
+ call('a','regress',id);
+ assert.match(call('a','build',id,'--sdk','.').built,/^[0-9a-f]{64}$/);
+ assert.ok(call('a','timeline','a').events.some(e=>e.stage==='build'&&e.outcome==='ok'));
 });

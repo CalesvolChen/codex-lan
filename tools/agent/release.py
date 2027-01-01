@@ -10,6 +10,7 @@ import hashlib
 import time
 
 import snapshot
+import timing
 from snapshot import ROOT, head, checked, fingerprint
 
 sys.path.insert(0, str(ROOT / "skills/cls/scripts"))
@@ -297,6 +298,10 @@ def device_plan(args):
 def main():
     require(Path.cwd().resolve() == ROOT, "Run at the Codex LAN root")
     p, sub = batch.parser(generic=False)
+    build = sub.add_parser("build")
+    build.add_argument("batch")
+    build.add_argument("--sdk", required=True)
+    sub.add_parser("timeline").add_argument("name")
     prep = sub.add_parser("prepare")
     prep.add_argument("folder")
     prep.add_argument("files", nargs="+")
@@ -335,7 +340,44 @@ def main():
         if action == "seal":
             cmd.add_argument("passed", nargs="+")
     args = p.parse_args()
+    if args.cmd == "timeline":
+        state = batch.run(argparse.Namespace(cmd="status"))
+        job = state["jobs"].get(args.name)
+        if not job or "startedAt" not in job or job["state"] not in ("active", "done", "rejected"):
+            p.error("No timed batch for job")
+        end = job.get("closedAt", time.time()) if job["state"] != "active" else time.time()
+        changes = (state["active"] if job["state"] == "active" else job).get("transfers", [])
+        result = timing.report(job["leaderOwner"], job["startedAt"], end, changes)
+        result.update(queueSeconds=job["queuedSeconds"], state=job["state"],
+                      totalSeconds=round(end-job["at"], 3),
+                      transferred=bool(changes))
+        print(json.dumps(result))
+        return
+    with timing.measure(args.cmd):
+        execute(args, p)
+
+
+def execute(args, p):
     try:
+        if args.cmd == "build":
+            from device_gate import require_claims
+            inspect = argparse.Namespace(cmd="inspect", batch=args.batch)
+            c = batch.run(inspect)["batch"].get("candidate") or {}
+            require(c.get("regression") and not c.get("sha"), "Need tested unsealed candidate")
+            require_claims(["@发布"])
+            with contextlib.redirect_stdout(sys.stderr):
+                folder = verify(c)
+                apk = checked(folder, "src/dist/Codex-LAN.apk")
+                prior = apk.stat().st_mtime_ns if apk.exists() else None
+                subprocess.run(["pwsh", "-NoProfile", "-File", str(folder / "src/build.ps1"),
+                                "-Sdk", str(Path(args.sdk).resolve(strict=True))],
+                               cwd=ROOT, check=True, stdout=sys.stderr)
+                require(batch.run(inspect)["batch"].get("candidate") == c, "Candidate replaced")
+                verify(c)
+                require(checked(folder, "src/dist/Codex-LAN.apk").stat().st_mtime_ns != prior,
+                        "No fresh APK produced")
+            print(json.dumps({"built": batch.digest(checked(folder, "src/dist/Codex-LAN.apk"))}))
+            return
         if args.cmd == "device-plan":
             with contextlib.redirect_stdout(sys.stderr):
                 result = device_plan(args)
