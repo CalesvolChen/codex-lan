@@ -11,29 +11,44 @@ final class SearchPanel {
  String query,project="";
  int role,kind,period;
  ContentPane pane;
- LinearLayout expanded;
+ Runnable collapse;
  EditText field;
  SearchPanel(Main a,String id){this.a=a;this.id=id;query=id.isEmpty()?a.query:"";}
  void option(LinearLayout box,String title,String[] names,int selected,java.util.function.IntConsumer chosen){
   LinearLayout choices=a.box(true);choices.setVisibility(View.GONE);
+  choices.setBackground(a.bg(a.LIGHT,14));choices.setClipToOutline(true);
+  int[] current={selected};
   TextView v=a.button(title+"    "+names[selected],0,a.INK,()->{});
+  Runnable close=()->{
+   choices.setVisibility(View.GONE);a.ui.trail(v,"down",a.GREY,14);
+   if(android.os.Build.VERSION.SDK_INT>=30)v.setStateDescription("已收起");collapse=null;
+  };
+  if(android.os.Build.VERSION.SDK_INT>=30)v.setStateDescription("已收起");
   Ui.click(v,clicked->{
    boolean open=choices.getVisibility()!=View.VISIBLE;
-   if(expanded!=null)expanded.setVisibility(View.GONE);
+   if(collapse!=null)collapse.run();
    if(open){
-    expanded=choices;choices.setVisibility(View.VISIBLE);
-    if(choices.getChildCount()==0)for(int n=0;n<names.length;n++){
-     int i=n;TextView item=a.button(names[i],a.LIGHT,a.INK,()->{
-      chosen.accept(i);v.setText(title+"    "+names[i]);choices.setVisibility(View.GONE);pane.fit();
+    collapse=close;choices.setVisibility(View.VISIBLE);choices.removeAllViews();
+    a.ui.trail(v,"up",a.GREY,14);if(android.os.Build.VERSION.SDK_INT>=30)v.setStateDescription("已展开");
+    for(int n=0;n<names.length;n++){
+     if(n>0)a.line(choices);
+     int i=n;boolean active=i==current[0];
+     TextView item=a.button(names[i],0,active?a.BLUE:a.INK,()->{
+      current[0]=i;chosen.accept(i);v.setText(title+"    "+names[i]);close.run();pane.fit();
      });
-     item.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.one(item);a.add(choices,item,-1,44);
+     item.setBackground(a.ui.touch(0,0));item.setSelected(active);
+     if(active)a.ui.trail(item,"check",a.BLUE,18);
+     item.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.one(item);a.pad(item,12,0);
+     item.setMinHeight(a.dp(48));a.add(choices,item,-1,-2);
     }
    }
    pane.fit();
   });
   v.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
   a.one(v);a.pad(v,12,0);a.ui.trail(v,"down",a.GREY,14);
-  a.add(box,v,-1,48);box.addView(choices);a.line(box);
+  a.add(box,v,-1,48);
+  LinearLayout.LayoutParams group=new LinearLayout.LayoutParams(-1,-2);
+  group.bottomMargin=a.dp(8);box.addView(choices,group);a.line(box);
  }
  void show(){
   pane=new ContentPane(a,id.isEmpty()?"搜索消息正文":"搜索本会话");
