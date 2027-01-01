@@ -12,6 +12,7 @@ public final class Watch extends Service {
  public static final class Upgrade extends BroadcastReceiver {
   public void onReceive(Context c,Intent it){
    if(!Intent.ACTION_MY_PACKAGE_REPLACED.equals(it.getAction()))return;
+   channels(c);
    SharedPreferences p=Workspace.current(c);
    if(p.getBoolean(ENABLED,false)&&!p.getString("key","").isEmpty()&&manager(c).areNotificationsEnabled()){
     try{c.startForegroundService(new Intent(c,Watch.class));}catch(RuntimeException ignored){/* Relaunch from Main if the system restricts background starts. */}
@@ -32,7 +33,17 @@ public final class Watch extends Service {
   NotificationManager m=manager(c);
   NotificationChannel low=new NotificationChannel(SERVICE,"局域网连接",NotificationManager.IMPORTANCE_LOW);
   low.setShowBadge(false);m.createNotificationChannel(low);
-  for(int i=0;i<kinds.length;i++)NoticeSound.create(c,m,kinds[i],labels[i]);
+  for(int i=0;i<kinds.length;i++){
+   String kind=kinds[i];
+   // Keep the original channel and its user settings. Only retire the extra 1.11.28 channels.
+   if(m.getNotificationChannel(kind)==null){
+    NotificationChannel ch=new NotificationChannel(kind,labels[i],NotificationManager.IMPORTANCE_HIGH);
+    ch.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+    m.createNotificationChannel(ch);
+   }
+   String obsolete=kind+"_qinglu";
+   if(m.getNotificationChannel(obsolete)!=null)m.deleteNotificationChannel(obsolete);
+  }
  }
  static void start(Main a){
   channels(a);
@@ -66,7 +77,7 @@ public final class Watch extends Service {
   if(!a.prefs.getBoolean(ENABLED,false))return false;
   if(!manager(a).areNotificationsEnabled())return true;
   for(String kind:kinds){
-   NotificationChannel ch=manager(a).getNotificationChannel(NoticeSound.channel(manager(a),kind));
+   NotificationChannel ch=manager(a).getNotificationChannel(kind);
    if(ch!=null&&ch.getImportance()==0)return true;
   }
   long beat=a.prefs.getLong("heartbeat",0);
@@ -81,7 +92,7 @@ public final class Watch extends Service {
    +"\n后台省电 · "+(power?"已豁免":"可能限制提醒")
    +"\n"+(on&&System.currentTimeMillis()-beat>35000?"连接可能已中断，解锁后将重试。":"审批和问答等待 5 分钟后再提醒一次。");
   for(int i=0;i<kinds.length;i++){
-   NotificationChannel ch=manager(a).getNotificationChannel(NoticeSound.channel(manager(a),kinds[i]));
+   NotificationChannel ch=manager(a).getNotificationChannel(kinds[i]);
    if(ch!=null&&ch.getImportance()==0)status+="\n"+labels[i]+"频道已关闭";
   }
   return status;
@@ -127,8 +138,9 @@ public final class Watch extends Service {
   if(a.link==null)return;
   SharedPreferences global=a.getSharedPreferences("alerts-global",0);
   if(!global.contains("allHosts")&&a.prefs.contains("allHosts"))global.edit().putBoolean("allHosts",a.prefs.getBoolean("allHosts",false)).apply();
-  if(a.prefs.getBoolean(ENABLED,false)&&manager(a).areNotificationsEnabled())start(a);
-  else if(!a.prefs.contains(ENABLED)){
+  if(a.prefs.getBoolean(ENABLED,false)&&manager(a).areNotificationsEnabled()){start(a);return;}
+  channels(a);
+  if(!a.prefs.contains(ENABLED)){
    a.frame.post(()->{
     if(!a.resumed||a.ws.locked||a.isFinishing()||a.prefs.contains(ENABLED))return;
     a.prefs.edit().putBoolean(ENABLED,false).apply();show(a);
@@ -187,7 +199,7 @@ public final class Watch extends Service {
  void post(JSONObject o,String kind,boolean reminder){
   String id=o.optString("id");
   if(id.equals(visible)||prefs.getBoolean("mute:"+o.optString("projectKey"),false)||kind.equals("done")&&prefs.getBoolean("urgentOnly",false))return;
-  NotificationChannel channel=nm.getNotificationChannel(NoticeSound.channel(nm,kind));
+  NotificationChannel channel=nm.getNotificationChannel(kind);
   if(channel!=null&&channel.getImportance()==0)return;
   if(!nm.areNotificationsEnabled()||!claim(prefs,o,reminder)||stopped||id.equals(visible)||prefs!=Workspace.current(this))return;
   String label=labels[Arrays.asList(kinds).indexOf(kind)];
@@ -246,8 +258,8 @@ public final class Watch extends Service {
  void systemAlert(JSONObject o,String kind,String label){
   String id=o.optString("id");
   PendingIntent open=action(id,o.optString("state"));
-  Notification pub=new Notification.Builder(this,NoticeSound.channel(nm,kind)).setSmallIcon(getResources().getIdentifier("notice","drawable",getPackageName())).setContentTitle("Codex LAN").setContentText(label).build();
-  Notification.Builder builder=new Notification.Builder(this,NoticeSound.channel(nm,kind)).setGroup("computer-"+prefs.getString("pin","")).setSmallIcon(getResources().getIdentifier("notice","drawable",getPackageName()))
+  Notification pub=new Notification.Builder(this,kind).setSmallIcon(getResources().getIdentifier("notice","drawable",getPackageName())).setContentTitle("Codex LAN").setContentText(label).build();
+  Notification.Builder builder=new Notification.Builder(this,kind).setGroup("computer-"+prefs.getString("pin","")).setSmallIcon(getResources().getIdentifier("notice","drawable",getPackageName()))
    .setContentTitle(label+" · "+o.optString("project")).setContentText(o.optString("title"))
    .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(pub).setContentIntent(open)
    .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon)null,kind.equals("approval")?"查看审批":kind.equals("input")?"回答问题":"查看结果",open).build())
