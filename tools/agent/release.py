@@ -247,6 +247,15 @@ def main():
     mode = arm.add_mutually_exclusive_group()
     mode.add_argument("--push", metavar="REVIEWED_COMMIT")
     mode.add_argument("--wake", action="store_true")
+    mode.add_argument("--commit-tree", metavar="REVIEWED_TREE")
+    arm.add_argument("--message")
+    review = sub.add_parser("review")
+    review.add_argument("batch")
+    review.add_argument("--diff", action="store_true")
+    deliver = sub.add_parser("deliver")
+    deliver.add_argument("batch")
+    deliver.add_argument("--commit-tree", required=True)
+    deliver.add_argument("--message", required=True)
     repair = sub.add_parser("reconcile")
     repair.add_argument("batch")
     repair.add_argument("--commit", required=True)
@@ -275,9 +284,9 @@ def main():
             subprocess.run([sys.executable, "-B", str(folder / "src/tools/agent/kit.py"),
                             "test", "--all"], cwd=ROOT, check=True, stdout=sys.stderr)
         with contextlib.redirect_stdout(sys.stderr):
-            if args.cmd == "arm":
+            if args.cmd in ("arm", "review", "deliver"):
                 import recovery
-                result = recovery.arm(args)
+                result = getattr(recovery, args.cmd)(args)
             elif args.cmd == "wait":
                 result = wait(args)
             elif args.cmd == "reconcile":

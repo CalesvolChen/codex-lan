@@ -68,6 +68,9 @@ jobs={"one":dict(owner="a",state="active"),"two":dict(owner="b",state="ready")}
 rows={"a":["stamp",0,"本轮结束",0,[],1000],"b":["other",0,"中断或关闭",0,[],20000]}
 assert not r.idle(active,jobs,rows,30)
 assert r.idle(active,jobs,rows,31)
+rows['a'][2]='中断或关闭'
+assert not r.idle(active,jobs,rows,100)
+rows['a'][2]='本轮结束'
 for index,value in enumerate(["new",1,"unknown",1,["file"]]):
  old=rows['a'][index]
  rows['a'][index]=value
@@ -75,12 +78,19 @@ for index,value in enumerate(["new",1,"unknown",1,["file"]]):
  rows['a'][index]=old
 rows['c']=['another',1,None,0,['@发布'],0]
 assert not r.idle(active,jobs,rows,100)
+rows['c']=['another',1,None,0,['@设备/transport-1'],0,'third',r.ROOT]
+assert not r.idle(active,jobs,rows,100)
+active['candidate']={'sha':'sealed'}
+assert r.idle(active,jobs,rows,100)
+for lock in ['@版本管理','@发布','dist','android/AndroidManifest.xml','README.md']:
+ rows['c'][4]=[lock]
+ assert not r.idle(active,jobs,rows,100)
 del rows['b'],rows['c']
 assert not r.idle(active,jobs,rows,100)
 `]);
 });
 
-for(const mode of ['push','reconcile','wake','lost']){
+for(const mode of ['push','reconcile','wake','lost','commit','drift','deliver']){
  test('unattended release guards '+mode,t=>{
   const {call,write,run,git,wait,ready}=repo(t);
   ready('a');
@@ -97,7 +107,7 @@ for(const mode of ['push','reconcile','wake','lost']){
   write('README.md','change');
   git('add','a','android/AndroidManifest.xml','README.md');
   call('a','preflight',id);
-  if(mode==='push'){
+  if(['push','commit','drift','deliver'].includes(mode)){
    git('init','--bare','-q','-b','main','work/origin.git');
    git('remote','add','origin','work/origin.git');
    git('push','-q','origin','main');
@@ -113,14 +123,14 @@ a=s['active']
 base=a['candidate']['base']
 commit=r.head()
 remote=[commit if mode=='reconcile' else base]
-r.lan.remote_main=lambda:r.git('ls-remote','origin','refs/heads/main').split()[0] if mode=='push' else remote[0]
-r.batch.board_turns=lambda details:{a['leader']:None}
+r.lan.remote_main=lambda:r.git('ls-remote','origin','refs/heads/main').split()[0] if mode in ('push','commit','drift','deliver') else remote[0]
+r.batch.board_turns=lambda details:{a['leader']:['stamp',1,None,0,['@版本管理','@发布']]}
 r.idle=lambda *args:True
 events=[]
 publish=r.publish
-def push(c,locked):
- assert c==commit
- publish(c,locked)
+def push(c,locked,background=True):
+ assert c==r.head()
+ publish(c,locked,background)
  events.append('push')
  remote[0]=c
 def wake(*args):
@@ -128,6 +138,31 @@ def wake(*args):
  if mode=='lost':raise TimeoutError()
 r.publish=push
 r.wake=wake
+if mode in ('commit','drift','deliver'):
+ report=r.review(r.argparse.Namespace(batch=a['id'],diff=False))
+ approval=dict(tree=report['tree'],message='verified')
+ if mode=='drift':
+  r.Path("README.md").write_text("other")
+  r.git("add","README.md")
+  try:r.recover(s,a,None,False,approval)
+  except ValueError:pass
+  else:raise AssertionError()
+  assert not events and r.head()==base and r.lan.remote_main()==base
+  sys.exit()
+ if mode=='deliver':
+  args=r.argparse.Namespace(batch=a['id'],commit_tree=report['tree'],message='verified')
+  try:r.deliver(args)
+  except ValueError:pass
+  else:raise AssertionError()
+  r.update(a,lambda live:live['active'].update(wakeSent=1,wakeAttempt=1))
+  r.deliver(args)
+ else:
+  assert r.recover(s,a,None,False,approval)=='commit'
+ assert r.git('rev-parse','HEAD^{tree}')==report['tree']
+ assert r.git('rev-parse','HEAD^')==base and r.lan.remote_main()==r.head()
+ assert not r.git('diff','--cached','--name-only') and events==['push']
+ assert r.status()['jobs']['a']['result']['background']==(mode=='commit')
+ sys.exit()
 if mode=='push':
  try:r.recover(s,a,base,False)
  except ValueError:pass

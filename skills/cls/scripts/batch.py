@@ -122,6 +122,8 @@ def departed(active):
 
 
 def elect(active, now):
+    # A previous leader's local delivery authorization never follows an election.
+    active.pop("watch", None)
     active.update(previous=active["id"], id=uuid.uuid4().hex[:16], leader=who(), seen=now)
     bind_turn(active)
     active.pop("paused", None)
