@@ -348,6 +348,7 @@ final class Timeline {
  }
  void latest(){
   if(a.timeline!=this)return;
+  a.composer.mode.readChat();
   navigation++;cancelTarget();cancelWork();
   reading.touched=true;reading.moved=true;reading.schedule();
   stick=true;dragging=false;

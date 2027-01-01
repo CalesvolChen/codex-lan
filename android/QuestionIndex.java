@@ -36,6 +36,7 @@ final class QuestionIndex {
   locate(key,0,fraction);
  }
  void locate(long key,int delta,int fraction){
+  a.composer.mode.readChat();
   page.navigation++;page.cancelTarget();page.cancelWork();
   page.explicitJump=true;page.reading.touched=true;page.reading.fraction=fraction;
   page.stick=false;a.ws.offset=delta;a.ws.target=key;a.ws.locate();

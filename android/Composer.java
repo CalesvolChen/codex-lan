@@ -71,10 +71,9 @@ final class Composer {
    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
    public void onTextChanged(CharSequence s,int start,int before,int count){}
    public void afterTextChanged(Editable s){
-    if(a.composer==Composer.this){picker.decorate();picker.changed();a.tablet.enter.invalidate();mode.display();state();if(answering())a.questions.changed();if(a.handoff.applying)return;a.handoff.changed();}
+    if(a.composer==Composer.this){picker.decorate();picker.changed();a.tablet.enter.invalidate();mode.changed();mode.display();state();if(answering())a.questions.changed();if(a.handoff.applying)return;a.handoff.changed();}
     if(insertingDictation||insertingPrediction||answering())return;
-    if("/".contentEquals(s)&&a.composer==Composer.this){s.clear();a.editor.post(()->{if(a.composer==Composer.this)a.mobile.commands();});return;}
-    if(a.composer==Composer.this&&!a.tablet.spaceHold.observing)acceptPrediction();
+    if(a.composer==Composer.this&&!a.tablet.spaceHold.observing&&!a.handoff.applying)acceptPrediction();
    }
   });
  }
@@ -89,7 +88,7 @@ final class Composer {
   if(visiblePrediction())fillPrediction(a.editor.getText());
  }
  boolean canSendPrediction(){
-  return visiblePrediction()&&id.equals(a.thread)&&!asked.isEmpty()
+  return !mode.cleared&&visiblePrediction()&&id.equals(a.thread)&&!asked.isEmpty()
     &&"completed".equals(a.phase)&&a.liveKnown&&!a.prefs.contains("check:"+id);
  }
  boolean sendPrediction(){
@@ -114,8 +113,8 @@ final class Composer {
   hint();
  }
  String predictionKeys(){
-  if(!a.tablet.tablet)return "空格编辑 · 回车发送";
-  return a.tablet.connected&&a.tablet.active?"Tab 编辑 · 回车发送":"空格";
+  if(!a.tablet.tablet)return "空格编辑 · 回车填入";
+  return a.tablet.connected&&a.tablet.active?"Tab 编辑 · 回车填入":"空格";
  }
  // One full-width editor above a fixed bottom toolbar. Keep its IME connection intact.
  void layoutDock(){
@@ -201,6 +200,7 @@ final class Composer {
    if(!prediction.isEmpty()||!message.contentEquals(a.editor.getHint())){prediction="";hint();}
   }
   if(!idle||a.turn.isEmpty()||asked.equals(a.turn)||a.sending)return;
+  mode.cleared=false;
   String turn=asked=a.turn;Link l=a.link;
   a.io.execute(()->{
    try{
@@ -286,6 +286,18 @@ final class Composer {
     a.add(card,a.ui.glyph("file",a.GREY,21),34,40);
     TextView name=a.txt(p.name,14,a.INK,false);name.setMaxWidth(a.dp(150));a.one(name);name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
     a.pad(name,6,0);a.add(card,name,-2,-2);
+    if(p.bytes!=null&&p.name.startsWith("粘贴文本-")){
+     TextView insert=a.button("插入正文",a.ui.soft,a.BLUE,()->{
+      if(a.composer!=this||a.sending||queueing||answering()||!files.contains(p))return;
+      EditText field=a.editor;
+      String value=new String(p.bytes,java.nio.charset.StandardCharsets.UTF_8);
+      int l=Math.max(0,field.getSelectionStart()),r=Math.max(0,field.getSelectionEnd());
+      if(field.length()-Math.abs(l-r)+value.length()>32000){a.toast("正文超过 32000 字，已保留附件");return;}
+      mode.focus();field.getText().replace(Math.min(l,r),Math.max(l,r),value);
+      files.remove(p);render();
+     });
+     insert.setTextSize(13);a.add(card,insert,78,42);
+    }
     a.add(card,remove,42,42);a.add(row,card,-2,-2);
    }
   }

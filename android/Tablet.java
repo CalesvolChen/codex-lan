@@ -79,13 +79,10 @@ final class Tablet implements InputManager.InputDeviceListener {
   if(was!=active){
    if(a.screen.equals("chat")){
     a.mobile.applyLayout();
-    if(active&&connected&&(a.getCurrentFocus()==null||a.getCurrentFocus()==a.root))focusEditor();
    }
    if(a.screen.equals("list"))a.library.keyHints();
   }
   if(!active||!connected)cancelVoice();
-  if(old!=connected&&active&&connected&&a.hasWindowFocus()&&a.editor!=null&&
-     (a.getCurrentFocus()==null||a.getCurrentFocus()==a.root))focusEditor();
   if((old!=connected||was!=active)&&a.composer!=null)a.composer.layoutDock();
   if(a.editor!=null&&old!=connected&&a.editor.hasFocus()&&!a.ws.locked&&a.hasWindowFocus()){
    if(connected&&active)a.hide();
@@ -108,7 +105,7 @@ final class Tablet implements InputManager.InputDeviceListener {
   e.requestFocus();
  }
  void entered(){
-  if(active&&connected&&a.editor!=null&&!a.ws.locked)focusEditor();
+  if(a.editor!=null&&a.editor.hasFocus())a.root.requestFocus();
  }
  void show(){
   if(!tablet||a.ws.locked||a.isFinishing())return;
@@ -162,6 +159,13 @@ final class Tablet implements InputManager.InputDeviceListener {
   if(e.hasModifiers(META_CTRL_ON)&&k==KEYCODE_SLASH){if(fire)show();return true;}
   if(!active)return false;
   if(k==KEYCODE_P&&e.hasModifiers(META_CTRL_ON|META_SHIFT_ON)){if(fire)a.computers.toggle();return true;}
+  if(chat&&connected&&fire&&e.isPrintingKey()&&k!=KEYCODE_SPACE
+     &&(e.hasNoModifiers()||e.hasModifiers(META_SHIFT_ON))
+     &&(a.getCurrentFocus()==a.root||a.getCurrentFocus()==a.scroll)
+     &&a.editor.isShown()&&a.editor.isEnabled()&&!a.mobile.readonly&&a.dictation==null){
+   focusEditor();
+   if(a.editor.hasFocus())return a.editor.dispatchKeyEvent(e);
+  }
   if(chat&&k==KEYCODE_TAB)return predictionKey(e);
   if(chat&&a.timeline!=null&&k==KEYCODE_J&&(e.hasModifiers(META_CTRL_ON)||e.hasModifiers(META_CTRL_ON|META_SHIFT_ON))){
    if(a.handoff.composing()||a.composer.answering())return false;
@@ -187,7 +191,7 @@ final class Tablet implements InputManager.InputDeviceListener {
      int x=a.editor.getSelectionStart(),y=a.editor.getSelectionEnd();
      if(x>=0&&y>=0)a.editor.getText().replace(Math.min(x,y),Math.max(x,y),"\n");
     }else{
-     if(a.composer!=null&&a.editor.length()==0&&physical())a.composer.fillVisiblePrediction();
+     if(a.composer!=null&&a.editor.length()==0&&physical()&&a.composer.visiblePrediction()){a.composer.fillVisiblePrediction();return true;}
      submit();
     }
    }
@@ -232,7 +236,7 @@ final class Tablet implements InputManager.InputDeviceListener {
     return true;
    }
    if((k==KEYCODE_PAGE_UP||k==KEYCODE_PAGE_DOWN)&&a.scroll!=null&&!editing()){
-    if(down&&a.timeline!=null){a.timeline.reading.touched=true;a.timeline.reading.moved=true;a.timeline.reading.schedule();}
+    if(down&&a.timeline!=null){a.composer.mode.readChat();a.timeline.reading.touched=true;a.timeline.reading.moved=true;a.timeline.reading.schedule();}
     if(down)a.scroll.smoothScrollBy(0,(k==KEYCODE_PAGE_UP?-1:1)*a.scroll.getHeight()*4/5);
     return true;
    }

@@ -99,7 +99,7 @@ public class Main extends Activity {
 
   banners.clear();
   drawerGesture.reset();mobile.detach();
-  if(composer!=null){composer.mode.leave();column.removeView(composer.surface);composer.stash();}
+  if(composer!=null){composer.mode.remember();composer.mode.leave();column.removeView(composer.surface);composer.stash();}
   tablet.spaceHold.clear();
   if(dictation!=null)dictation.cancel();
   if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();timeline=null;}
@@ -342,7 +342,7 @@ public class Main extends Activity {
   editor.setOnFocusChangeListener((v,focus)->{
    if(!focus)tablet.cancelVoice();
    surface.setBackground(ui.border(ui.panel,focus?ui.mix(ui.line,INK,.08f):ui.line,radius));
-   if(composer!=null){composer.hint();composer.picker.changed();}
+   if(composer!=null){composer.mode.focusChanged(focus);composer.hint();composer.picker.changed();}
   });
   editor.setText(prefs.getString("draft"+thread,""));editor.setSelection(editor.length());composer=new Composer(this,surface,controls);
   add(surface,composer.mode.entry,-1,-2);add(surface,controls,-1,48);studio.restore();
@@ -664,7 +664,7 @@ public class Main extends Activity {
    if(focus)timeline.readingStarted();else timeline.scrollKeep(false);
   }
   if(!focus)tablet.cancelVoice();if(focus)h.postDelayed(()->Watch.recover(this),750);}
- public void onPause(){handoff.persist(true);tablet.spaceHold.clear();tablet.stop();if(media.previewDialog instanceof ClipPlayer)((ClipPlayer)media.previewDialog).pause();banners.stop();mobile.remember();if(Watch.front==this)Watch.front=null;if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();}Watch.visible="";if(dictation!=null)dictation.background();resumed=false;studio.stopClock();save();h.removeCallbacks(routeRefresh);h.removeCallbacks(tick);super.onPause();}
+ public void onPause(){if(composer!=null)composer.mode.remember();handoff.persist(true);tablet.spaceHold.clear();tablet.stop();if(media.previewDialog instanceof ClipPlayer)((ClipPlayer)media.previewDialog).pause();banners.stop();mobile.remember();if(Watch.front==this)Watch.front=null;if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();}Watch.visible="";if(dictation!=null)dictation.background();resumed=false;studio.stopClock();save();h.removeCallbacks(routeRefresh);h.removeCallbacks(tick);super.onPause();}
  protected void onStop(){super.onStop();if(!ws.get("lock").isEmpty()){ws.locked=true;frame.setVisibility(View.INVISIBLE);if(ws.drawer!=null)ws.drawer.dismiss();studio.close();if(files.document!=null)files.document.dismiss();media.reset();}}
  public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);tablet.changed();}
  public boolean dispatchKeyEvent(KeyEvent e){
