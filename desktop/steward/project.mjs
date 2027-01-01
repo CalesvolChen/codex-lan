@@ -58,6 +58,12 @@ function projectRules(old,enable){
 }
 async function run(){
  if(action==='overview')return overview();
+ if(action==='dispatch'||action==='dispatch-check'){
+  if(!folder||process.argv.length!==4)throw Error('请指定当前项目根目录');
+  const {dispatch}=await import('./dispatch.mjs');
+  console.log(JSON.stringify(await dispatch(realpathSync.native(folder),action==='dispatch-check')));
+  return;
+ }
  if(!folder||!['init','repair','status','disable','check'].includes(action))throw Error('请指定 init、repair、status、disable 或 check 和项目目录');
  const root=realpathSync.native(folder);
  const meta=registration(root);
