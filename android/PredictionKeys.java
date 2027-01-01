@@ -8,7 +8,8 @@ import android.text.style.ReplacementSpan;
 // the key names and remains identical to the prediction dispatch guard.
 final class PredictionKeys extends ReplacementSpan {
  private final Main a;
- PredictionKeys(Main a){this.a=a;}
+ private final boolean send;
+ PredictionKeys(Main a,boolean send){this.a=a;this.send=send;}
 
  private Paint label(Paint source){
   Paint ink=new Paint(source);
@@ -22,13 +23,13 @@ final class PredictionKeys extends ReplacementSpan {
  }
  @Override public int getSize(Paint p,CharSequence text,int start,int end,Paint.FontMetricsInt fm){
   Paint ink=label(p);
-  return (int)Math.ceil(pairWidth(ink,"编辑")+a.dp(10)+pairWidth(ink,"发送"));
+  return (int)Math.ceil(pairWidth(ink,"编辑")+(send?a.dp(10)+pairWidth(ink,"发送"):0));
  }
  @Override public void draw(Canvas c,CharSequence text,int start,int end,float x,int top,int y,int bottom,Paint p){
   Paint ink=label(p);
   float center=y+(p.ascent()+p.descent())*.5f;
   pair(c,ink,x,center,"编辑",false);
-  pair(c,ink,x+pairWidth(ink,"编辑")+a.dp(10),center,"发送",true);
+  if(send)pair(c,ink,x+pairWidth(ink,"编辑")+a.dp(10),center,"发送",true);
  }
  private void pair(Canvas c,Paint ink,float x,float mid,String action,boolean enter){
   float w=keyWidth(ink),u=ink.getTextSize()/12f;

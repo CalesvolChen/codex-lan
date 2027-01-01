@@ -14,6 +14,9 @@ final class ComposerMode {
  final TextView preview,count;
  int restoreY=-1;
  boolean cleared;
+ boolean tracking,scrolling;
+ float startX,startY;
+ int caret,initialScroll;
  void remember(){
   EditText e=a.editor;
   if(e==null||owner.answering())return;
@@ -34,6 +37,7 @@ final class ComposerMode {
   }catch(NumberFormatException ignored){}
  }
  void changed(){
+  tracking=false;
   restoreY=-1;
   if(a.editor.length()>0)cleared=false;
   else if(!owner.answering()&&!a.handoff.applying)cleared=true;
@@ -74,6 +78,57 @@ final class ComposerMode {
   hints.addView(preview,-1,-2);
   preview.setOnClickListener(v->focus());
   field=new FrameLayout(a){
+   // Intercept before EditText can interpret a vertical drag as a selection.
+   // Leave taps, holds, existing selections and non-finger input to Android.
+   final int slop=ViewConfiguration.get(a).getScaledTouchSlop();
+   boolean collapsedTouch,tap;
+   public boolean dispatchTouchEvent(MotionEvent event){
+    int action=event.getActionMasked();
+    if(action==MotionEvent.ACTION_DOWN){
+     scrolling=false;
+     collapsedTouch=tap=!full&&!e.hasFocus()&&hints.getVisibility()==VISIBLE
+       &&event.getToolType(0)==MotionEvent.TOOL_TYPE_FINGER;
+     tracking=e.hasFocus()&&e.isEnabled()&&e.length()>0&&!e.hasSelection()
+       &&event.getToolType(0)==MotionEvent.TOOL_TYPE_FINGER&&hints.getVisibility()!=VISIBLE;
+     startX=event.getX();startY=event.getY();
+     caret=e.getSelectionEnd();initialScroll=e.getScrollY();
+    }
+    // A collapsed preview has no scroll range. A tap anywhere in its bounds
+    // should edit immediately, even when keyboard navigation owns focus.
+    if(collapsedTouch){
+     if(event.getPointerCount()!=1||Math.hypot(event.getX()-startX,event.getY()-startY)>slop)tap=false;
+     if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+      collapsedTouch=false;
+      if(action==MotionEvent.ACTION_UP&&tap&&event.getEventTime()-event.getDownTime()<ViewConfiguration.getLongPressTimeout())
+       preview.performClick();
+     }
+     return true;
+    }
+    if(event.getPointerCount()!=1||!e.hasFocus())tracking=false;
+    if(tracking&&action==MotionEvent.ACTION_MOVE){
+     float dx=Math.abs(event.getX()-startX),dy=Math.abs(event.getY()-startY);
+     if(event.getEventTime()-event.getDownTime()>=ViewConfiguration.getLongPressTimeout())tracking=false;
+     else if(Math.max(dx,dy)>slop){
+      tracking=false;
+      if(dy>dx*1.35f&&e.getLayout()!=null&&caret>=0){
+       scrolling=true;
+       MotionEvent cancel=MotionEvent.obtain(event);
+       cancel.setAction(MotionEvent.ACTION_CANCEL);
+       try{super.dispatchTouchEvent(cancel);}finally{cancel.recycle();}
+       if(caret<=e.length()&&(e.hasSelection()||e.getSelectionEnd()!=caret))e.setSelection(caret);
+      }
+     }
+    }
+    if(scrolling){
+     if(action==MotionEvent.ACTION_MOVE&&event.getPointerCount()==1&&e.getLayout()!=null){
+      int max=e.getLayout().getHeight()+e.getCompoundPaddingTop()+e.getCompoundPaddingBottom()-e.getHeight();
+      e.scrollTo(0,Math.max(0,Math.min(max,initialScroll+Math.round(startY-event.getY()))));
+     }
+     if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)scrolling=false;
+     return true;
+    }
+    return super.dispatchTouchEvent(event);
+   }
    protected void onMeasure(int width,int height){
     // Use the animated, inset-adjusted column. A floating IME need not consume any height.
     int cap=Math.max(a.dp(44),Math.round(available*.4f)-a.dp(62));

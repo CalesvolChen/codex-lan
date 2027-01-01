@@ -105,7 +105,7 @@ final class Tablet implements InputManager.InputDeviceListener {
   e.requestFocus();
  }
  void entered(){
-  if(a.editor!=null&&a.editor.hasFocus())a.root.requestFocus();
+  if(a.editor!=null&&(a.editor.hasFocus()||desktop()&&connected&&!a.ws.locked))a.root.requestFocus();
  }
  void show(){
   if(!tablet||a.ws.locked||a.isFinishing())return;

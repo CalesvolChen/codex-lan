@@ -78,20 +78,23 @@ final class Composer {
    }
   });
  }
- boolean visiblePrediction(){
+ boolean predictionReady(){
   if(a.composer!=this||a.editor.length()!=0||prediction.isEmpty()||!files.isEmpty()
      ||a.sending||queueing||a.mobile.readonly||a.dictation!=null||answering()
      ||!a.editor.isEnabled()||!"idle".equals(a.activity)||!asked.equals(a.turn))return false;
-  String hint=prediction+"  "+predictionKeys();
-  return a.editor.hasFocus()&&TextUtils.equals(hint,a.editor.getHint());
+  return a.editor.hasFocus();
+ }
+ boolean visiblePrediction(){
+  return predictionReady()&&TextUtils.equals(prediction+"  "+predictionKeys(),a.editor.getHint());
  }
  void fillVisiblePrediction(){
   if(visiblePrediction())fillPrediction(a.editor.getText());
  }
- boolean canSendPrediction(){
-  return !mode.cleared&&visiblePrediction()&&id.equals(a.thread)&&!asked.isEmpty()
+ boolean predictionSendReady(){
+  return !mode.cleared&&predictionReady()&&id.equals(a.thread)&&!asked.isEmpty()
     &&"completed".equals(a.phase)&&a.liveKnown&&!a.prefs.contains("check:"+id);
  }
+ boolean canSendPrediction(){return predictionSendReady()&&visiblePrediction();}
  boolean sendPrediction(){
   if(!canSendPrediction()||!a.resumed||a.ws.locked||!a.hasWindowFocus()||!a.editor.isShown()
      ||a.handoff.composing())return false;
@@ -114,8 +117,9 @@ final class Composer {
   hint();
  }
  String predictionKeys(){
-  if(!a.tablet.tablet)return "空格编辑 · 回车发送";
-  return a.tablet.connected&&a.tablet.active?"Tab 编辑 · 回车发送":"空格";
+  String enter=predictionSendReady()?" · 回车发送":"";
+  if(!a.tablet.tablet)return "空格编辑"+enter;
+  return a.tablet.connected&&a.tablet.active?"Tab 编辑"+enter:"空格";
  }
  // One full-width editor above a fixed bottom toolbar. Keep its IME connection intact.
  void layoutDock(){
@@ -165,6 +169,10 @@ final class Composer {
   boolean running="running".equals(a.activity);
   boolean pending="input".equals(a.activity)||"approval".equals(a.activity);
   boolean stop=!a.restricted&&running&&a.editor.length()==0&&files.isEmpty();
+  if(a.editor.length()==0&&a.editor.hasFocus()&&!prediction.isEmpty()&&files.isEmpty()&&!answering
+     &&!TextUtils.equals(a.editor.getHint(),prediction+"  "+predictionKeys())){
+   updateHint();mode.display();
+  }
   boolean predicted=canSendPrediction();
   boolean enabled=!queueing&&!a.mobile.readonly&&!a.sending&&(stop||pending||predicted||!a.editor.getText().toString().trim().isEmpty()||!files.isEmpty());
   if(answering)enabled=!a.questions.offline&&!a.questions.posting&&!a.mobile.readonly&&!a.editor.getText().toString().trim().isEmpty();
@@ -228,7 +236,7 @@ final class Composer {
   String keys=predictionKeys();
   SpannableString hint=new SpannableString(shortText+"  "+keys);
   boolean pairedKeys=!a.tablet.tablet||a.tablet.connected&&a.tablet.active;
-  hint.setSpan(pairedKeys?new PredictionKeys(a):new android.text.style.ReplacementSpan(){
+  hint.setSpan(pairedKeys?new PredictionKeys(a,predictionSendReady()):new android.text.style.ReplacementSpan(){
    public int getSize(android.graphics.Paint p,CharSequence t,int i,int j,android.graphics.Paint.FontMetricsInt fm){return (int)(p.measureText(keys)*.77f)+a.dp(12);}
    public void draw(android.graphics.Canvas c,CharSequence t,int i,int j,float x,int top,int y,int bottom,android.graphics.Paint p){
     android.graphics.Paint ink=new android.graphics.Paint(p);ink.setTextSize(p.getTextSize()*.77f);
