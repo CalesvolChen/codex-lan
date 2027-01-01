@@ -39,16 +39,15 @@ final class Media {
     c.render();
     return true;
    }
-   private boolean adoptPrediction(){
-    if(this!=a.editor||!hasFocus()||a.composer==null||!a.composer.visiblePrediction()||a.handoff.composing())return false;
-    a.composer.fillVisiblePrediction();return true;
+   private boolean sendPrediction(){
+    return this==a.editor&&hasFocus()&&a.composer!=null&&a.composer.sendPrediction();
    }
    @Override public InputConnection onCreateInputConnection(EditorInfo info){
     InputConnection base=super.onCreateInputConnection(info);
     if(base==null)return null;
     return new InputConnectionWrapper(base,false){
      private boolean enter(CharSequence text){
-      return !a.tablet.tablet&&("\n".contentEquals(text)||"\r\n".contentEquals(text)||"\r".contentEquals(text))&&adoptPrediction();
+      return !a.tablet.tablet&&("\n".contentEquals(text)||"\r\n".contentEquals(text)||"\r".contentEquals(text))&&sendPrediction();
      }
      @Override public boolean commitText(CharSequence text,int cursor){
       return attachText(text)||enter(text)||super.commitText(text,cursor);
@@ -58,7 +57,7 @@ final class Media {
      }
      @Override public boolean performEditorAction(int action){
       if(!a.tablet.tablet&&(action==EditorInfo.IME_ACTION_SEND||action==EditorInfo.IME_ACTION_DONE||
-          action==EditorInfo.IME_ACTION_UNSPECIFIED)&&adoptPrediction())return true;
+          action==EditorInfo.IME_ACTION_UNSPECIFIED)&&sendPrediction())return true;
       return super.performEditorAction(action);
      }
     };
@@ -66,7 +65,7 @@ final class Media {
    @Override public boolean onKeyDown(int key,KeyEvent e){
     if(key==KeyEvent.KEYCODE_ENTER&&e.hasNoModifiers()&&!e.isCanceled()&&e.getRepeatCount()==0
        &&(e.getDeviceId()==KeyCharacterMap.VIRTUAL_KEYBOARD||(e.getFlags()&KeyEvent.FLAG_SOFT_KEYBOARD)!=0)
-       &&adoptPrediction())return true;
+       &&sendPrediction())return true;
     return super.onKeyDown(key,e);
    }
    @Override protected void onSelectionChanged(int start,int end){

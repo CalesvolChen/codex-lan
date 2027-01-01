@@ -191,7 +191,7 @@ final class Tablet implements InputManager.InputDeviceListener {
      int x=a.editor.getSelectionStart(),y=a.editor.getSelectionEnd();
      if(x>=0&&y>=0)a.editor.getText().replace(Math.min(x,y),Math.max(x,y),"\n");
     }else{
-     if(a.composer!=null&&a.editor.length()==0&&physical()&&a.composer.visiblePrediction()){a.composer.fillVisiblePrediction();return true;}
+     if(a.composer!=null&&a.editor.length()==0&&physical()&&a.composer.visiblePrediction()){a.composer.sendPrediction();return true;}
      submit();
     }
    }

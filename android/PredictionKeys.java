@@ -22,13 +22,13 @@ final class PredictionKeys extends ReplacementSpan {
  }
  @Override public int getSize(Paint p,CharSequence text,int start,int end,Paint.FontMetricsInt fm){
   Paint ink=label(p);
-  return (int)Math.ceil(pairWidth(ink,"编辑")+a.dp(10)+pairWidth(ink,"填入"));
+  return (int)Math.ceil(pairWidth(ink,"编辑")+a.dp(10)+pairWidth(ink,"发送"));
  }
  @Override public void draw(Canvas c,CharSequence text,int start,int end,float x,int top,int y,int bottom,Paint p){
   Paint ink=label(p);
   float center=y+(p.ascent()+p.descent())*.5f;
   pair(c,ink,x,center,"编辑",false);
-  pair(c,ink,x+pairWidth(ink,"编辑")+a.dp(10),center,"填入",true);
+  pair(c,ink,x+pairWidth(ink,"编辑")+a.dp(10),center,"发送",true);
  }
  private void pair(Canvas c,Paint ink,float x,float mid,String action,boolean enter){
   float w=keyWidth(ink),u=ink.getTextSize()/12f;

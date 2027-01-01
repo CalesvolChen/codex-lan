@@ -97,8 +97,8 @@ final class Studio {
    progress=a.button("",0,a.GREEN,this::execution);progress.setTextSize(13);a.one(progress);a.pad(progress,10,4);
    progress.setVisibility(View.GONE);a.root.addView(progress,a.ui.inset(38,14,0));
   }
-  quote=a.button("",a.ui.soft,a.GREY,this::inspectQuote);quote.setTextSize(13);a.one(quote);a.pad(quote,12,4);
-  quote.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);quote.setCompoundDrawablesRelativeWithIntrinsicBounds(a.ui.icon("quote",a.GREY,15),null,a.ui.icon("right",a.GREY,16),null);
+  quote=a.button("",a.ui.soft,a.GREY,()->quote(""));quote.setTextSize(13);a.one(quote);a.pad(quote,12,4);
+  quote.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);quote.setCompoundDrawablesRelativeWithIntrinsicBounds(a.ui.icon("quote",a.GREY,15),null,a.ui.icon("clear",a.GREY,16),null);
   quote.setCompoundDrawablePadding(a.dp(8));
   quote.setVisibility(View.GONE);a.root.addView(quote,a.ui.inset(42,14,2));
   receipt=a.txt("",12,a.GREY,false);receipt.setGravity(Gravity.CENTER);receipt.setVisibility(View.GONE);a.add(a.root,receipt,-1,26);
@@ -165,19 +165,6 @@ final class Studio {
  }
  String stepName(String s){
   switch(s){case "commandExecution":return "命令";case "fileChange":return "文件变更";case "collabAgentToolCall":return "子任务";case "plan":return "计划";case "webSearch":return "搜索";case "mcpToolCall":return "工具";default:return s;}
- }
- void inspectQuote(){
-  Composer source=a.composer;String value=reference;
-  if(value.isEmpty())return;
-  Panel panel=new Panel(a,"已引用");
-  ScrollView scroll=new ScrollView(a);
-  TextView body=a.txt(value,16,a.INK,false);a.pad(body,12,8);
-  scroll.addView(body);a.fill(panel.box,scroll);
-  a.add(panel.box,a.button("移除引用",a.ui.soft,a.ui.danger,()->{
-   panel.dismiss();
-   if(a.composer==source&&reference.equals(value)&&!a.sending){quote("");source.mode.display();}
-  }),-1,46);
-  panel.showList();
  }
  void quote(String s){reference=s;if(a.composer!=null&&a.composer.voice!=null)a.composer.voice.refreshMode();quote.setText(s.isEmpty()?"":QuotedText.preview(s));a.ui.show(quote,!s.isEmpty());}
  String text(String draft){return quoted(reference,draft);}

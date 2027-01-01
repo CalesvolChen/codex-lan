@@ -126,8 +126,7 @@ final class Handoff {
    while(common<old&&common<value.length()&&a.editor.getText().charAt(common)==value.charAt(common))common++;
    int next=caret>=0&&caret<old&&caret<=common?caret:value.length();
    try{a.editor.setText(value);a.editor.setSelection(next);}finally{applying=false;}
-   if(a.composer.mode.full)a.toast("已同步其他设备的输入");
-   else a.studio.ack("已同步其他设备的输入");
+   if(!a.editor.hasFocus())a.studio.ack("已同步其他设备的输入");
   }
   a.prefs.edit().putString("draft"+id,value).putLong("base:"+id,remote.optLong("rev")).remove("conflict:"+id).putBoolean("dirty:"+id,false).apply();
  }

@@ -11,15 +11,15 @@ final class ComposerMode {
  final Main a;
  final LinearLayout entry;
  final ImageView toggle;
- final TextView preview,count,action,reference;
- int restoreY=-1,from=-1,to=-1;
+ final TextView preview,count;
+ int restoreY=-1;
  boolean cleared;
  void remember(){
   EditText e=a.editor;
   if(e==null||owner.answering())return;
   String key="caret:"+owner.id;
   if(e.length()==0){a.prefs.edit().remove(key).apply();return;}
-  int start=from>=0?from:e.getSelectionStart(),end=to>=0?to:e.getSelectionEnd();
+  int start=e.getSelectionStart(),end=e.getSelectionEnd();
   int y=e.hasFocus()?e.getScrollY():Math.max(0,restoreY);
   a.prefs.edit().putString(key,SendRecovery.digest(e.getText().toString())+":"+start+":"+end+":"+y).apply();
  }
@@ -30,12 +30,11 @@ final class ComposerMode {
   try{
    int l=Integer.parseInt(pos[1]),r=Integer.parseInt(pos[2]);
    if(Math.min(l,r)<0||Math.max(l,r)>e.length())return;
-   if(l!=r){from=l;to=r;}
    e.setSelection(r);restoreY=Integer.parseInt(pos[3]);
   }catch(NumberFormatException ignored){}
  }
  void changed(){
-  from=to=restoreY=-1;
+  restoreY=-1;
   if(a.editor.length()>0)cleared=false;
   else if(!owner.answering()&&!a.handoff.applying)cleared=true;
  }
@@ -43,9 +42,7 @@ final class ComposerMode {
   EditText e=a.editor;
   if(!focused){
    restoreY=e.getScrollY();
-   if(e.hasSelection()){
-    from=e.getSelectionStart();to=e.getSelectionEnd();e.setSelection(to);
-   }
+   if(e.hasSelection())e.setSelection(e.getSelectionEnd());
   }else if(restoreY>=0){
    int y=restoreY;
    e.post(()->{
@@ -54,15 +51,6 @@ final class ComposerMode {
     e.scrollTo(0,Math.min(y,Math.max(0,e.getLayout().getHeight()+e.getCompoundPaddingTop()+e.getCompoundPaddingBottom()-e.getHeight())));
     e.bringPointIntoView(e.getSelectionEnd());
    });
-  }
- }
- void perform(){
-  if(a.composer!=owner)return;
-  EditText e=a.editor;
-  if(e.length()==0){focus();owner.fillVisiblePrediction();return;}
-  if("/".contentEquals(e.getText())){e.setText("");a.mobile.commands();return;}
-  if(from>=0&&to>=0&&Math.max(from,to)<=e.length()){
-   e.setSelection(from,to);from=to=-1;display();
   }
  }
  final ScrollView hints;
@@ -106,13 +94,6 @@ final class ComposerMode {
   count=a.txt("",13,a.GREY,false);count.setGravity(Gravity.CENTER);
   count.setVisibility(View.GONE);a.add(c.surface,count,-1,26);
   hints.setFillViewport(true);
-  a.one(count);
-  reference=a.button("",a.ui.soft,a.GREY,a.studio::inspectQuote);
-  a.one(reference);reference.setTextSize(13);reference.setGravity(Gravity.CENTER_VERTICAL);
-  reference.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,a.ui.icon("right",a.GREY,16),null);
-  a.add(c.surface,reference,-1,38);
-  action=a.button("",a.ui.soft,a.BLUE,this::perform);
-  action.setTextSize(13);a.one(action);a.add(c.surface,action,-1,34);
   restore();display();
  }
  void focus(){
@@ -126,12 +107,6 @@ final class ComposerMode {
   boolean editing=full||e.hasFocus();
   boolean predicted=e.length()==0&&!owner.prediction.isEmpty()&&owner.files.isEmpty()&&!owner.answering();
   boolean overlay=predicted||!editing&&e.length()>0;
-  boolean show=editing&&!owner.answering()&&(predicted||from>=0||"/".contentEquals(e.getText()));
-  action.setVisibility(show?View.VISIBLE:View.GONE);
-  if(show)action.setText(predicted?"预测 · 采用并编辑":"/".contentEquals(e.getText())?"打开快捷指令":"恢复选区 · "+Math.abs(from-to)+" 字");
-  boolean quoted=full&&!a.studio.reference.isEmpty();
-  reference.setVisibility(quoted?View.VISIBLE:View.GONE);
-  if(quoted)reference.setText("引用 · "+QuotedText.preview(a.studio.reference));
   hints.setVisibility(overlay?View.VISIBLE:View.GONE);
   e.setImportantForAccessibility(overlay&&!editing?View.IMPORTANT_FOR_ACCESSIBILITY_NO:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
   if(overlay){
@@ -139,13 +114,12 @@ final class ComposerMode {
    preview.setMaxLines(editing?Integer.MAX_VALUE:2);
    preview.setEllipsize(editing?null:TextUtils.TruncateAt.END);
    CharSequence text=predicted?e.getHint():e.getText().toString();
-   if(predicted&&!editing)text="预测 · "+owner.prediction;
    if(!TextUtils.equals(preview.getText(),text)){preview.setText(text);hints.scrollTo(0,0);}
    if(!editing)hints.scrollTo(0,0);
   }
   if(full){
    CharSequence text=predicted?owner.prediction:e.getText();
-   count.setText((TextUtils.isEmpty(a.title)?"新对话":a.title)+" · "+(predicted?"预测 · ":"")+Character.codePointCount(text,0,text.length())+" 字");
+   count.setText(Character.codePointCount(text,0,text.length())+" 字");
   }
   field.requestLayout();
  }
