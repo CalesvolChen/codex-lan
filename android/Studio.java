@@ -228,7 +228,7 @@ final class Studio {
   Consumer<JSONObject> accepted=r->{
    done.run();
    if(a.composer!=composer)return;
-   if(s.equals(text(a.editor.getText().toString()))){a.editor.setText("");quote("");a.save();}
+   if(s.equals(text(a.editor.getText().toString()))){composer.mode.sent();a.editor.setText("");quote("");a.save();}
    if(queue!=null&&queue.live()){
     if(r.has("items"))jobs(queue,r);
     else w.api("/queue",obj("id",id,"mine",a.restricted),fresh->jobs(queue,fresh),queue::failed);

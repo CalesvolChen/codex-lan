@@ -84,6 +84,7 @@ final class SendRecovery {
   }
   if(same){
    if(item.optString("outgoingHash").equals(digest(a.studio.text(draft))))a.studio.quote("");
+   if(ok&&a.composer!=null)a.composer.mode.sent();
    a.editor.setText("");
   }
   if(ok&&same&&a.composer!=null&&item.optString("files").equals(files(a.composer.files))){

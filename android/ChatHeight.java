@@ -30,7 +30,7 @@ final class ChatHeight {
   });
  }
  ChatHeight(Main a,View surface){
-  this.a=a;page=a.root;
+  this.a=a;page=a.column;
   if(android.os.Build.VERSION.SDK_INT>=30)Ime.install(surface,this);
  }
  int measure(int widthSpec,int heightSpec){

@@ -40,6 +40,7 @@ final class Composer {
  final ArrayList<Part> files=new ArrayList<>();
  final LinearLayout row,surface;
  final ChatHeight motion;
+ final ComposerMode mode;
  String asked="",prediction="";
  static final int PHOTO=41,FILE=42;
  static class Part {
@@ -54,7 +55,7 @@ final class Composer {
   motion=new ChatHeight(a,surface);
   HorizontalScrollView strip=new HorizontalScrollView(a);
   row=a.box(false);strip.addView(row);
-  if(a.tablet.tablet)surface.addView(strip,-1,-2);else a.root.addView(strip);
+  surface.addView(strip,-1,-2);
   plus=a.ui.action("plus","添加附件",23,a.INK,this::choose);
   dock.addView(plus,0,new LinearLayout.LayoutParams(a.dp(42),a.dp(42)));
   mic=a.ui.action("mic","听写",22,a.INK,()->{
@@ -65,14 +66,12 @@ final class Composer {
    voice=new VoiceControl(this);a.add(dock,voice,-2,44);}
   else a.add(dock,mic,44,44);
   picker=new SkillPicker(this);
-  a.editor.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-   if(a.composer==this&&r-l!=or-ol)v.post(()->{if(a.composer==this)hint();});
-  });
+  mode=new ComposerMode(this);
   a.editor.addTextChangedListener(new TextWatcher(){
    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
    public void onTextChanged(CharSequence s,int start,int before,int count){}
    public void afterTextChanged(Editable s){
-    if(a.composer==Composer.this){picker.decorate();picker.changed();a.tablet.enter.invalidate();state();resize();if(answering())a.questions.changed();if(a.handoff.applying)return;a.handoff.changed();}
+    if(a.composer==Composer.this){picker.decorate();picker.changed();a.tablet.enter.invalidate();mode.display();state();if(answering())a.questions.changed();if(a.handoff.applying)return;a.handoff.changed();}
     if(insertingDictation||insertingPrediction||answering())return;
     if("/".contentEquals(s)&&a.composer==Composer.this){s.clear();a.editor.post(()->{if(a.composer==Composer.this)a.mobile.commands();});return;}
     if(a.composer==Composer.this&&!a.tablet.spaceHold.observing)acceptPrediction();
@@ -83,18 +82,18 @@ final class Composer {
   if(a.composer!=this||a.editor.length()!=0||prediction.isEmpty()||!files.isEmpty()
      ||a.sending||queueing||a.mobile.readonly||a.dictation!=null||answering()
      ||!a.editor.isEnabled()||!"idle".equals(a.activity)||!asked.equals(a.turn))return false;
-  String hint=!a.tablet.tablet&&!a.editor.hasFocus()?prediction:prediction+"  "+predictionKeys();
-  return TextUtils.equals(hint,a.editor.getHint());
+  String hint=prediction+"  "+predictionKeys();
+  return a.editor.hasFocus()&&TextUtils.equals(hint,a.editor.getHint());
  }
  void fillVisiblePrediction(){
   if(visiblePrediction())fillPrediction(a.editor.getText());
  }
- boolean phonePrediction(){
-  return !a.tablet.tablet&&visiblePrediction()&&id.equals(a.thread)&&!asked.isEmpty()
+ boolean canSendPrediction(){
+  return visiblePrediction()&&id.equals(a.thread)&&!asked.isEmpty()
     &&"completed".equals(a.phase)&&a.liveKnown&&!a.prefs.contains("check:"+id);
  }
  boolean sendPrediction(){
-  if(!phonePrediction()||!a.resumed||a.ws.locked||!a.hasWindowFocus()||!a.editor.isShown()
+  if(!canSendPrediction()||!a.resumed||a.ws.locked||!a.hasWindowFocus()||!a.editor.isShown()
      ||a.handoff.composing())return false;
   fillPrediction(a.editor.getText());
   a.submit();
@@ -130,6 +129,7 @@ final class Composer {
    if(a.tablet.connected)margin=Math.min(84,Math.max(12,(width-360)/2));
    if(a.tablet.landscape())margin=Math.max(margin,(width-760)/2);
   }
+  if(mode.full){mode.columns();margin=a.tablet.connected?84:12;}
   int px=a.dp(margin);
   for(View item:new View[]{a.mobile.activityBox,a.mobile.continuity==null?null:a.mobile.continuity.bar,
     a.studio.quote,a.studio.progress,a.studio.receipt,
@@ -155,6 +155,8 @@ final class Composer {
   boolean reviewing=a.approvals!=null&&a.approvals.banner.getVisibility()==View.VISIBLE;
   boolean blocked=a.mobile.viewOnly||a.restricted&&a.thread.startsWith("new:")&&(!ProjectAccess.canCreate(a)||a.mobile.readonly);
   if(blocked&&a.editor.hasFocus()){a.hide();a.editor.clearFocus();}
+  if(blocked||reviewing||answering)mode.leave();
+  mode.toggle.setVisibility(answering?View.GONE:View.VISIBLE);
   surface.setVisibility(blocked||reviewing||answering&&(!a.questions.customAllowed()||a.questions.listening!=null)?View.GONE:View.VISIBLE);
   if(directory!=null)directory.setVisibility(answering?View.GONE:View.VISIBLE);
   plus.setVisibility(answering||a.restricted?View.GONE:View.VISIBLE);
@@ -163,12 +165,12 @@ final class Composer {
   boolean running="running".equals(a.activity);
   boolean pending="input".equals(a.activity)||"approval".equals(a.activity);
   boolean stop=!a.restricted&&running&&a.editor.length()==0&&files.isEmpty();
-  boolean predicted=phonePrediction();
+  boolean predicted=canSendPrediction();
   boolean enabled=!queueing&&!a.mobile.readonly&&!a.sending&&(stop||pending||predicted||!a.editor.getText().toString().trim().isEmpty()||!files.isEmpty());
   if(answering)enabled=!a.questions.offline&&!a.questions.posting&&!a.mobile.readonly&&!a.editor.getText().toString().trim().isEmpty();
   boolean empty=a.editor.length()==0&&files.isEmpty();
   (voice==null?mic:voice).setVisibility(a.sending?View.GONE:View.VISIBLE);
-  a.send.setVisibility(!a.tablet.tablet&&empty&&!predicted&&!pending&&!running&&!a.sending?View.GONE:View.VISIBLE);
+  a.send.setVisibility((!a.tablet.tablet||!prediction.isEmpty())&&empty&&!predicted&&!pending&&!running&&!a.sending?View.GONE:View.VISIBLE);
   boolean follow=running&&!stop&&!a.sending&&!queueing;
   Workspace.FollowUp modePref=follow?a.ws.followUp():Workspace.FollowUp.APPEND;
   String next=a.sending||queueing?"more":stop?"stop":pending?"right":modePref.icon;
@@ -209,46 +211,19 @@ final class Composer {
    }catch(Exception ignored){}
   });
  }
- android.animation.ValueAnimator growing;
- int targetHeight;
- void resize(){
-  EditText e=a.editor;
-  if(e==null||e.getWidth()<1||a.composer!=this)return;
-  boolean predicted=e.length()==0&&(e.hasFocus()||!a.tablet.tablet)&&!prediction.isEmpty()&&files.isEmpty();
-  CharSequence text=e.length()>0?e.getText():predicted?e.getHint():"";
-  int width=e.getWidth()-e.getPaddingLeft()-e.getPaddingRight();
-  if(width<1||text==null)return;
-  int max=Math.max(2,Math.min(10,(a.frame.getHeight()/3-a.dp(18))/Math.max(1,e.getLineHeight())));
-  if(e.getMaxLines()!=max)e.setMaxLines(max);
-  StaticLayout layout=StaticLayout.Builder.obtain(text,0,text.length(),e.getPaint(),width)
-    .setIncludePad(e.getIncludeFontPadding()).setMaxLines(max)
-    .setLineSpacing(e.getLineSpacingExtra(),e.getLineSpacingMultiplier()).setBreakStrategy(e.getBreakStrategy()).build();
-  int h=Math.max(a.dp(44),layout.getHeight()+e.getPaddingTop()+e.getPaddingBottom()+a.dp(predicted?12:2));
-  if(h==targetHeight)return;
-  targetHeight=h;
-  if(growing!=null)growing.cancel();
-  growing=android.animation.ValueAnimator.ofInt(e.getHeight(),h);growing.setDuration(160);
-  growing.addUpdateListener(v->{
-   if(a.composer!=this)return;
-   ViewGroup.LayoutParams lp=e.getLayoutParams();lp.height=(int)v.getAnimatedValue();e.setLayoutParams(lp);
-   if(e.length()==0)e.scrollTo(0,0);
-  });
-  growing.start();
- }
  void hint(){
-  a.editor.post(()->{if(a.composer==this){resize();state();}});
+  updateHint();
+  mode.display();
+  state();
+ }
+ void updateHint(){
   if(answering()){a.editor.setHint(a.questions.last()?"输入或听写回答":"输入或听写，继续下一题");return;}
   String shortText=prediction.trim();
   if(shortText.isEmpty()||!files.isEmpty()){
    String prompt="running".equals(a.activity)?a.ws.followUp().hint:"问问 Codex";
    a.editor.setHint(prompt);return;
   }
-  if(!a.editor.hasFocus()){
-   if(!a.tablet.tablet){a.editor.setHint(shortText);return;}
-   int width=a.editor.getWidth()-a.editor.getPaddingLeft()-a.editor.getPaddingRight();
-   if(width<=0){a.editor.setHint("问问 Codex");return;}
-   a.editor.setHint(TextUtils.ellipsize(shortText.replace('\n',' '),a.editor.getPaint(),width,TextUtils.TruncateAt.END));return;
-  }
+  if(!a.editor.hasFocus()){a.editor.setHint(shortText);return;}
   String keys=predictionKeys();
   SpannableString hint=new SpannableString(shortText+"  "+keys);
   boolean pairedKeys=!a.tablet.tablet||a.tablet.connected&&a.tablet.active;

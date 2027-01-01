@@ -227,7 +227,7 @@ final class Tablet implements InputManager.InputDeviceListener {
     if(fire){EditText field=(EditText)a.getCurrentFocus();
      if(field!=a.editor&&field.length()>0)field.setText("");
      else if(field!=a.editor&&chat&&connected)focusEditor();
-     else{a.root.requestFocus();a.hide();}
+     else if(a.composer==null||!a.composer.mode.back()){a.root.requestFocus();a.hide();}
     }
     return true;
    }

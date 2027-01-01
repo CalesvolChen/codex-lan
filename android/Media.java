@@ -26,15 +26,6 @@ final class Media {
  Media(Main a){this.a=a;}
  EditText editor(){
   EditText e=new EditText(a){
-   @Override protected void onMeasure(int width,int height){
-    // The animation can supply an exact full-document height even with maxLines.
-    int rows=getMaxLines();
-    if(rows>0&&rows<=10&&MeasureSpec.getSize(height)>0){
-     int limit=rows*getLineHeight()+getPaddingTop()+getPaddingBottom()+a.dp(12);
-     if(MeasureSpec.getSize(height)>limit)height=MeasureSpec.makeMeasureSpec(limit,MeasureSpec.getMode(height));
-    }
-    super.onMeasure(width,height);
-   }
    private boolean attachText(CharSequence text){
     Composer c=a.composer;
     if(this!=a.editor||c==null||!hasFocus()||!isEnabled()||a.restricted||a.mobile.viewOnly||

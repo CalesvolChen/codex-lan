@@ -55,7 +55,7 @@ public class Main extends Activity {
  QuestionPanel questions;
  ApprovalPanel approvals;
  SharedPreferences prefs;Link link;
- LinearLayout frame,root,body,bar; SideList sidebar;long lastList;ScrollView scroll;TextView status; ImageView send;EditText editor,eSearch;
+ LinearLayout frame,column,root,body,bar; SideList sidebar;long lastList;ScrollView scroll;TextView status; ImageView send;EditText editor,eSearch;
  String etag="",screen="",thread="",title="",turn="",phase="",signature="",query="";
  JSONArray list=new JSONArray(),projectRows;
  boolean resumed,busy,sending;
@@ -99,7 +99,7 @@ public class Main extends Activity {
 
   banners.clear();
   drawerGesture.reset();mobile.detach();
-  if(composer!=null)composer.stash();
+  if(composer!=null){composer.mode.leave();column.removeView(composer.surface);composer.stash();}
   tablet.spaceHold.clear();
   if(dictation!=null)dictation.cancel();
   if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();timeline=null;}
@@ -175,17 +175,20 @@ public class Main extends Activity {
  public void onCreate(Bundle b){
   palette();super.onCreate(b);tablet.init();
   io.execute(ws::discardLegacyAlerts);
-  if(b!=null&&b.containsKey("camera")){media.cameraUri=android.net.Uri.parse(b.getString("camera"));media.cameraThread=b.getString("cameraThread");}getWindow().setStatusBarColor(WHITE);getWindow().setNavigationBarColor(WHITE);getWindow().getDecorView().setSystemUiVisibility(dark?0:8208);figures=new Figures(this);frame=box(false);frame.setBackgroundColor(WHITE);root=new LinearLayout(this){
+  if(b!=null&&b.containsKey("camera")){media.cameraUri=android.net.Uri.parse(b.getString("camera"));media.cameraThread=b.getString("cameraThread");}getWindow().setStatusBarColor(WHITE);getWindow().setNavigationBarColor(WHITE);getWindow().getDecorView().setSystemUiVisibility(dark?0:8208);figures=new Figures(this);frame=box(false);frame.setBackgroundColor(WHITE);column=new LinearLayout(this){
    protected void onMeasure(int width,int height){
-    if(composer!=null)height=composer.motion.measure(width,height);
+    if(composer!=null){
+     height=composer.motion.measure(width,height);
+     composer.mode.available=MeasureSpec.getSize(height);
+    }
     if(questions!=null&&questions.listening!=null)
      questions.listening.reserve(MeasureSpec.getSize(width),MeasureSpec.getSize(height));
     if("list".equals(screen))library.center(MeasureSpec.getSize(width));
     super.onMeasure(width,height);
    }
   };
-  root.setOrientation(LinearLayout.VERTICAL);root.setFocusableInTouchMode(true);
-  LinearLayout.LayoutParams page=new LinearLayout.LayoutParams(0,-1,1);page.gravity=Gravity.TOP;frame.addView(root,page);
+  column.setOrientation(LinearLayout.VERTICAL);root=box(true);root.setFocusableInTouchMode(true);fill(column,root);
+  LinearLayout.LayoutParams page=new LinearLayout.LayoutParams(0,-1,1);page.gravity=Gravity.TOP;frame.addView(column,page);
   ChatHeight.install(this);
   setContentView(frame);if(!ws.get("lock").isEmpty()){ws.locked=true;frame.setVisibility(View.INVISIBLE);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);}
   try{link=new Link(prefs.getString("host",""),prefs.getString("pin",""));link.token=prefs.getString("key","");
@@ -323,7 +326,7 @@ public class Main extends Activity {
   surface.setElevation(dp(tablet.tablet?1:3));pad(surface,tablet.tablet?8:5,tablet.tablet?6:4);
   surface.setBackground(ui.border(ui.panel,ui.line,radius));
   LinearLayout controls=box(false);studio.toolbar(controls);
-  editor=media.editor();editor.setMaxLines(getResources().getConfiguration().screenHeightDp<540?3:6);editor.setMinHeight(dp(44));editor.setInputType(1|131072|524288);pad(editor,12,10);editor.setGravity(Gravity.TOP|Gravity.START);editor.setHorizontallyScrolling(false);editor.setHint("问问 Codex");
+  editor=media.editor();editor.setMinHeight(dp(44));editor.setInputType(1|131072|524288);pad(editor,12,10);editor.setGravity(Gravity.TOP|Gravity.START);editor.setHorizontallyScrolling(false);editor.setHint("问问 Codex");
   editor.setLineSpacing(dp(2),1.04f);
   editor.setOnFocusChangeListener((v,focus)->{
    if(!focus)tablet.cancelVoice();
@@ -331,7 +334,7 @@ public class Main extends Activity {
    if(composer!=null){composer.hint();composer.picker.changed();}
   });
   editor.setText(prefs.getString("draft"+thread,""));editor.setSelection(editor.length());composer=new Composer(this,surface,controls);
-  LinearLayout entry=box(false);entry.setGravity(Gravity.TOP);fill(entry,editor);
+  LinearLayout entry=composer.mode.entry;
   if(timeline!=null){
    composer.directory=ui.action("queue","问题目录",20,GREY,timeline.directory::show);
    composer.directory.setOnLongClickListener(v->{timeline.directory.previous();return true;});
@@ -339,7 +342,7 @@ public class Main extends Activity {
   }
   add(surface,entry,-1,-2);add(surface,controls,-1,48);studio.restore();
   send=ui.action("send","发送消息",23,WHITE,studio::send);send.setBackground(ui.touch(INK,24));add(controls,send,40,40);space(controls,4);
-  LinearLayout.LayoutParams lp=ui.inset(-2,12,2);lp.bottomMargin=dp(12);root.addView(surface,lp);
+  LinearLayout.LayoutParams lp=ui.inset(-2,12,2);lp.bottomMargin=dp(12);column.addView(surface,lp);
   composer.restoreExtras();composer.state();if(files.shared!=null&&!ws.locked)files.applyShare();
   if(thread.startsWith("new:")){
    status.setText("");new Welcome(this).chat();
@@ -495,7 +498,7 @@ public class Main extends Activity {
      });
      if(resumed)errorBox.show();}else{
        studio.quote("");studio.ack("已送达电脑");for(Composer.Part p:c.files)p.discard();c.files.clear();c.prediction="";c.render();
-       if(editor.getText().toString().equals(s))editor.setText("");
+       if(editor.getText().toString().equals(s)){c.mode.sent();editor.setText("");}
        if(create){
         String key=response.optString("id");ws.put("model"+key,response.optString("model",model));ws.put("effort"+key,response.optString("effort",effort));ws.put("fast"+key,fast?"1":"");ws.put("fast"+id,"");ws.put("model"+id,"");ws.put("effort"+id,"");
         prefs.edit().putString("draft"+key,editor.getText().toString()).apply();
@@ -679,6 +682,7 @@ public class Main extends Activity {
  final Drawer.Gesture drawerGesture=new Drawer.Gesture();
  public boolean dispatchTouchEvent(MotionEvent e){
   computers.outside(e);
+  if(composer!=null)composer.mode.chatTouch(e);
   if(questions!=null&&questions.listening!=null){
    VoicePanel voice=questions.listening;
    if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&voice.outside(e)){
@@ -686,6 +690,7 @@ public class Main extends Activity {
    }
    return super.dispatchTouchEvent(e);
   }
+  if(composer!=null&&composer.mode.full)return super.dispatchTouchEvent(e);
   QuoteSwipe quote=timeline==null?null:timeline.quoteSwipe;
   if(quote!=null&&quote.dragging&&e.getActionMasked()!=MotionEvent.ACTION_DOWN)return quote.handle(e);
   boolean drawer=drawerGesture.handle(this,e);
@@ -702,7 +707,7 @@ public class Main extends Activity {
  public void onBackPressed(){
   if(computers.close())return;
   if(questions!=null&&questions.listening!=null){questions.listening.session.cancel();return;}
-  if(composer!=null&&composer.picker.close())return;
+  if(composer!=null&&(composer.picker.close()||composer.mode.back()))return;
   if(screen.equals("bench")){home();return;}if(screen.equals("pair")&&link!=null&&!link.token.isEmpty()){home();return;}if(screen.equals("chat")&&tablet.split()){
    if(sidebar!=null&&sidebar.search.length()>0){sidebar.search.setText("");return;}
    if(sidebar!=null&&sidebar.filtered()){sidebar.filter("");return;}
