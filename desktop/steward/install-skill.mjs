@@ -17,7 +17,7 @@ if(!existsSync(target)&&existsSync(previous)&&!lstatSync(legacy).isSymbolicLink(
  }
 }
 if(existsSync(target)&&(lstatSync(target).isSymbolicLink()||!existsSync(link)||JSON.parse(readFileSync(link,'utf8')).name!==name))throw Error('同名技能已存在，未覆盖');
-const files=['SKILL.md','agents/openai.yaml','scripts/steward.mjs'];
+const files=['SKILL.md','agents/openai.yaml','scripts/steward.mjs','scripts/batch.py'];
 for(const f of files){
  const dest=join(target,f);
  if([dirname(dest),dest].some(x=>existsSync(x)&&lstatSync(x).isSymbolicLink()))throw Error('技能目录存在重定向');

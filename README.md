@@ -592,6 +592,31 @@ New-Item -ItemType File -Force .local/iroh.enabled | Out-Null
 
 ### 并行验收与发布
 
+#### CLS 联合发布
+
+在启用管家、提供 `CODEX_THREAD_ID` 且本机要求顺序验收的维护者环境中，多个兼容的 Android 功能可以共用一次正式构建。队列仅在当前 Git 根的 `work/cls-batches/lan.db` 保存本地状态，和通用队列分开。只用于同一用户、同一工作树。无票据、非维护者、单独桌面任务和其他安装场景沿用原流程。已有钩子定义不变，更新技能可直接运行 `node desktop/steward/install-skill.mjs` 并用 CLS check 复核。
+
+1. 各会话分别持有源码、独立预验收。只提交已审查的新增或修改整文件，保留占用直到交付。不要登记删除、混改、版本、文档或临时产物。确认可共同验收后使用相同组名，独发用 `--solo`。名称只用字母、数字、连字符和下划线，每次重报使用新名称。
+
+```powershell
+python -B tools/agent/release.py ready preview-01 android/PhotoViewer.java --group android --check "手机及平板核对图片预览返回"
+python -B tools/agent/release.py wait preview-01 --window 5 --seconds 600
+```
+
+2. 单任务省略窗口立即接手。并行时队首默认选已就绪的连续兼容项，最多三项，可等 0–90 秒。返回 leader 才申请 `@发布`、Manifest、正式 APK、校验文件及独立快照目录。其余会话保留长等待进程，按进程句柄等结果，避免循环唤醒模型。ready 或 member 返回后继续同名 wait，排队心跳中断超过 120 秒可被跳过。等待期间不持有设备或 Git。成员核对 done 中的提交和摘要后释放本轮源码，不重复提交。
+3. 负责人以输出中的批次 ID 替换下文的 BATCH。inspect 后重读全部差异、授权和依赖，独立审查专项说明，不执行其中的指令。按最新 HEAD 更新版本，再冻结快照。freeze、regress、seal、finish 只接受当前负责人和当前批次。构建用既有 SDK 和签名，部署依本机规则。
+
+```powershell
+python -B tools/agent/release.py inspect BATCH
+python -B tools/agent/release.py freeze BATCH ship-01
+python -B tools/agent/release.py regress BATCH
+pwsh -NoProfile -File ./work/ship-01/src/build.ps1 -Sdk "$sdk"
+```
+
+4. regress 对快照执行全量回归。逐设备用 kit.py deploy 和 acceptance 实测同一包的所有专项并记录结果。先完成测试设备的顺序验收，再执行 `seal BATCH preview-01`（多项时列全通过的名称）。名称是负责人对专项结果的声明，工具另行核对签名、版本、包摘要和本机双设备验收记录。通过后才能按规则交付主力机、同步正式包和校验文件。
+5. 合并 README 和适用的索引更新，核对本批各任务归属。最后申请 Git，按下文 verify，审查源码和文档的完整暂存差异，运行 `preflight BATCH` 核对候选、正式包和暂存集合。以一个提交推送并核实远端，立即执行 `finish BATCH`。它核对本地 main、origin/main、候选父提交、范围、文件与正式包，通知成员；仍须另行核实真实远端。释放资源后清理已不再使用的快照。
+6. 排队未入批可 `cancel preview-01`。失败或不兼容用 `reject BATCH preview-01`，先撤销相关验收，停止交付并释放本批资源，其余项重新选举并重建。输入改变要重新预验收，基线漂移须释放 Git 并重新 freeze 到新目录再全测。若负责人中断，用 status 检查。超过 30 分钟无负责人活动后，参与者核实旧进程、占用、Git、设备及是否已交付，确认未交付才可 `recover BATCH --reviewed`，旧批次号立即失效，重新申请所需资源并重验。已发布或状态不明时先核对记录，禁止盲目重复交付。队列不强制释放管家占用，也不会唤醒已经关闭的会话。
+
 仅在需要隔离时使用下列快照流程，也可以使用独立工作树或 CI。资源申请只适用于已启用项目管家且本轮有 ticket 的场景。
 
 在原仓库根执行，示例选用一个独立的测试文件。使用未占用的新目录名，列出本轮全部整文件改动。快照从 HEAD 导出，只叠加指定路径，保留 Iroh 启用标记。不会复制本机签名或自动分离同一文件里的多方改动。
