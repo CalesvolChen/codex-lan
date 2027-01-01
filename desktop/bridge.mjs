@@ -262,7 +262,8 @@ async function inside(id,previous,prompt,review,handle){
   const auth=req('tIwb'),owner=prompt.followUpOwner;
   const live=await handle(manager,id,null,()=>ctx.scope.get(auth.chatGptAuthenticatedAccountId$)===owner.account&&ctx.scope.get(auth.o)===owner.user,true);
   if(live.error||!live.model||!live.effort)return null;
-  return {model:live.model,reasoningEffort:live.effort,serviceTier:live.fast?'priority':'default'};
+  return {model:live.model,reasoningEffort:live.effort,
+   serviceTier:live.fast&&!prompt.clsRecovery?'priority':'default'};
  }
  const live=prompt?.followUpOwner&&prompt.question!=='tool'?await liveSettings():{serviceTier:null};
  if(!live)return {error:prompt?.question?'stale':'target mismatch'};

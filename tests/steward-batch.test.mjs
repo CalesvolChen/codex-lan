@@ -17,7 +17,7 @@ function repo(t){
  };
  const git=(...args)=>run('git',['-c','user.name=Lab','-c','user.email=lab@example.invalid',...args]);
  const cli='tools/agent/release.py';
- for(const name of [cli,'tools/agent/snapshot.py','skills/cls/scripts/batch.py']){
+ for(const name of [cli,'tools/agent/snapshot.py','tools/agent/recovery.py','skills/cls/scripts/batch.py']){
   mkdirSync(dirname(file(name)),{recursive:true});
   copyFileSync(new URL('../'+name,import.meta.url),file(name));
  }
@@ -56,6 +56,94 @@ test('FIFO leader, bounded group, drift, split, cancellation and fencing',t=>{
  assert.deepEqual(Object.keys(wait('a').jobs),['a','c','d']);
  assert.match(bad('a','inspect',id),/Stale batch/);
 });
+
+test('all idle requires original turn, grace, no commands and no active claims',t=>{
+ const {run}=repo(t);
+ run('python',['-B','-c',`
+import sys
+sys.path.insert(0,"tools/agent")
+import recovery as r
+active=dict(leader="a",names=["one"],turn="stamp")
+jobs={"one":dict(owner="a",state="active"),"two":dict(owner="b",state="ready")}
+rows={"a":["stamp",0,"本轮结束",0,[],1000],"b":["other",0,"中断或关闭",0,[],20000]}
+assert not r.idle(active,jobs,rows,30)
+assert r.idle(active,jobs,rows,31)
+for index,value in enumerate(["new",1,"unknown",1,["file"]]):
+ old=rows['a'][index]
+ rows['a'][index]=value
+ assert not r.idle(active,jobs,rows,100)
+ rows['a'][index]=old
+rows['c']=['another',1,None,0,['@发布'],0]
+assert not r.idle(active,jobs,rows,100)
+del rows['b'],rows['c']
+assert not r.idle(active,jobs,rows,100)
+`]);
+});
+
+for(const mode of ['push','reconcile','wake','lost']){
+ test('unattended release guards '+mode,t=>{
+  const {call,write,run,git,wait,ready}=repo(t);
+  ready('a');
+  const id=wait('a').batch;
+  write('android/AndroidManifest.xml','new');
+  call('a','freeze',id,'ship');
+  call('a','regress',id);
+  write('work/passed','ok');
+  for(const root of ['','work/ship/src/']){
+   write(root+'dist/Codex-LAN.apk','apk');
+   write(root+'dist/Codex-LAN.sha256','test');
+  }
+  call('a','seal',id,'a');
+  write('README.md','change');
+  git('add','a','android/AndroidManifest.xml','README.md');
+  call('a','preflight',id);
+  if(mode==='push'){
+   git('init','--bare','-q','-b','main','work/origin.git');
+   git('remote','add','origin','work/origin.git');
+   git('push','-q','origin','main');
+  }
+  if(['push','reconcile'].includes(mode))git('commit','-qm','demo');
+  run('python',['-B','-c',`
+import sys
+sys.path.insert(0,"tools/agent")
+import recovery as r
+mode='${mode}'
+s=r.status()
+a=s['active']
+base=a['candidate']['base']
+commit=r.head()
+remote=[commit if mode=='reconcile' else base]
+r.lan.remote_main=lambda:r.git('ls-remote','origin','refs/heads/main').split()[0] if mode=='push' else remote[0]
+r.batch.board_turns=lambda details:{a['leader']:None}
+r.idle=lambda *args:True
+events=[]
+publish=r.publish
+def push(c,locked):
+ assert c==commit
+ publish(c,locked)
+ events.append('push')
+ remote[0]=c
+def wake(*args):
+ events.append('wake')
+ if mode=='lost':raise TimeoutError()
+r.publish=push
+r.wake=wake
+if mode=='push':
+ try:r.recover(s,a,base,False)
+ except ValueError:pass
+ else:raise AssertionError()
+ assert not events
+for attempt in range(2):
+ try:r.recover(s,a,commit if mode=='push' else None,mode in ('wake','lost'))
+ except (TimeoutError,ValueError):pass
+assert events==dict(push=['push'],reconcile=[],wake=['wake'],lost=['wake'])[mode]
+live=r.status()
+if mode=='lost':assert live['active']['paused']=='check_wake'
+elif mode=='wake':assert live['active']['wakeSent']
+else:assert live['jobs']['a']['result']['local']==mode
+`]);
+ });
+}
 
 test('overlap, stale owner, takeover, changed HEAD and path escapes fail closed',t=>{
  const {run,git,call,bad,ready,wait}=repo(t);

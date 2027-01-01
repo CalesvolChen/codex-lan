@@ -242,6 +242,11 @@ def transition(args):
 def main():
     require(Path.cwd().resolve() == ROOT, "Run at the Codex LAN root")
     p, sub = batch.parser(generic=False)
+    arm = sub.add_parser("arm")
+    arm.add_argument("batch")
+    mode = arm.add_mutually_exclusive_group()
+    mode.add_argument("--push", metavar="REVIEWED_COMMIT")
+    mode.add_argument("--wake", action="store_true")
     repair = sub.add_parser("reconcile")
     repair.add_argument("batch")
     repair.add_argument("--commit", required=True)
@@ -270,7 +275,10 @@ def main():
             subprocess.run([sys.executable, "-B", str(folder / "src/tools/agent/kit.py"),
                             "test", "--all"], cwd=ROOT, check=True, stdout=sys.stderr)
         with contextlib.redirect_stdout(sys.stderr):
-            if args.cmd == "wait":
+            if args.cmd == "arm":
+                import recovery
+                result = recovery.arm(args)
+            elif args.cmd == "wait":
                 result = wait(args)
             elif args.cmd == "reconcile":
                 result = reconcile(args)

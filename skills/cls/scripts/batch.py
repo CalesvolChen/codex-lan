@@ -69,7 +69,7 @@ def who():
     return hashlib.sha256(owner.encode()).hexdigest()[:20]
 
 
-def board_turns():
+def board_turns(details=False):
     """Read only lifecycle fields. Never read or issue a coordination ticket."""
     storage = Path.home() / ".codex-lan" / "steward"
     for root in (ROOT, *ROOT.parents):
@@ -81,12 +81,15 @@ def board_turns():
         try:
             rows = conn.execute("""SELECT session,json_extract(doc,'$.turn'),
                 json_extract(doc,'$.active'),json_extract(doc,'$.status'),
-                json_array_length(doc,'$.running'),json_extract(doc,'$.files') FROM jobs""")
+                json_array_length(doc,'$.running'),json_extract(doc,'$.files'),
+                json_extract(doc,'$.at') FROM jobs""")
             turns = {}
-            for session, turn, active, status, running, files in rows:
+            for session, turn, active, status, running, files, at in rows:
                 owner = hashlib.sha256(session.encode()).hexdigest()[:20]
                 stamp = hashlib.sha256((key + turn).encode()).hexdigest() if turn else None
                 turns[owner] = (stamp, active, status, running, json.loads(files))
+                if details:
+                    turns[owner] += (at, turn, root)
             if who() in turns:
                 return turns
         finally:
@@ -181,6 +184,8 @@ def tick(state, args, now):
     if job["state"] not in ("ready", "active"):
         return view(state, job)
     if active:
+        if active.get("dispatch"):
+            return dict(review(active, now), reason="local_recovery")
         if active.get("paused"):
             return review(active, now)
         if active["leader"] == who():
@@ -274,6 +279,11 @@ def operate(state, args, now, extension):
         return {"state": "cancelled"}
     batch = state.get("active")
     require(batch and args.batch == batch["id"], "Stale batch")
+    if cmd == "local_transition" and extension is not None:
+        return extension(state, args)
+    if batch.get("dispatch"):
+        require(cmd == "pause" and batch["leader"] == who(), "Check local recovery receipt first")
+        batch.pop("dispatch")
     if cmd in ("reconcile", "resume") and extension is not None:
         require(args.reviewed or (getattr(args, "automatic", False) and departed(batch)),
                 "Review previous delivery first")
