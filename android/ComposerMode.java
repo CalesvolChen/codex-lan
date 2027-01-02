@@ -74,10 +74,16 @@ final class ComposerMode {
   preview.setLineSpacing(e.getLineSpacingExtra(),e.getLineSpacingMultiplier());
   a.pad(preview,12,10);
   hints=new ScrollView(a);
-  hints.setFocusable(false);hints.setBackgroundColor(a.ui.panel);
+  hints.setFocusable(false);
+  hints.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
   hints.addView(preview,-1,-2);
   preview.setOnClickListener(v->focus());
   field=new FrameLayout(a){
+   // Keep the input connection, but paint only the preview over the rounded surface.
+   @Override protected boolean drawChild(android.graphics.Canvas canvas,View child,long time){
+    if(child==e&&hints.getVisibility()==VISIBLE)return false;
+    return super.drawChild(canvas,child,time);
+   }
    // Intercept before EditText can interpret a vertical drag as a selection.
    // Leave taps, holds, existing selections and non-finger input to Android.
    final int slop=ViewConfiguration.get(a).getScaledTouchSlop();
@@ -137,6 +143,12 @@ final class ComposerMode {
     boolean overlay=hints.getVisibility()==VISIBLE;
     View content=overlay?hints:e;
     content.measure(width,spec);
+    if(overlay&&!full){
+     // Allow the last line (including shortcut labels) to fit before scrolling.
+     int natural=preview.getMeasuredHeight();
+     if(natural>limit&&natural<=limit+preview.getLineHeight()&&natural<=MeasureSpec.getSize(height))
+      hints.measure(width,MeasureSpec.makeMeasureSpec(natural,MeasureSpec.EXACTLY));
+    }
     int h=Math.max(a.dp(44),content.getMeasuredHeight());
     if(overlay)e.measure(width,MeasureSpec.makeMeasureSpec(h,MeasureSpec.EXACTLY));
     setMeasuredDimension(MeasureSpec.getSize(width),h);
