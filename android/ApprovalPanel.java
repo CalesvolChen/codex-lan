@@ -81,7 +81,7 @@ final class ApprovalPanel {
   if(reason.isEmpty())reason="当前会话想要"+kind(r)+"，请先核对"+(details?"详情。":"电脑端的请求。");
   TextView question=a.txt(reason,15,a.INK,true);
   a.pad(question,0,5);a.add(content,question,-1,-2);
-  if(!r.optBoolean("allow")&&!r.optBoolean("session")){
+  if(!r.has("form")&&!r.optBoolean("allow")&&!r.optBoolean("session")){
    a.add(content,a.txt("无法在此设备允许，请在电脑核对。",13,a.AMBER,true),-1,-2);
   }
   if(details){
@@ -107,7 +107,35 @@ final class ApprovalPanel {
    session.setEnabled(!sending);session.setFilterTouchesWhenObscured(true);
    a.add(content,session,-1,46);
   }
+  JSONArray form=r.optJSONArray("form");
+  java.util.ArrayList<View> fields=new java.util.ArrayList<>();
+  if(form!=null)for(int j=0;j<form.length();j++){
+   JSONObject f=form.optJSONObject(j);
+   String label=f.optString("title",f.optString("key"));
+   a.add(content,a.txt(label+(f.optBoolean("required")?" · 必填":""),14,a.INK,true),-1,-2);
+   if(!f.optString("description").isEmpty())a.add(content,a.txt(f.optString("description"),13,a.GREY,false),-1,-2);
+   JSONArray options=f.optJSONArray("enum");
+   String type=f.optString("type");
+   View input;
+   if(options!=null||type.equals("boolean")){
+    java.util.ArrayList<String> names=new java.util.ArrayList<>();names.add("未选择");
+    if(options!=null)for(int k=0;k<options.length();k++)names.add(options.optString(k));
+    else{names.add("是");names.add("否");}
+    Spinner picker=new Spinner(a);
+    picker.setAdapter(new ArrayAdapter<String>(a,android.R.layout.simple_spinner_dropdown_item,names));
+    input=picker;
+   }else{
+    EditText edit=a.input(type.equals("integer")?"整数":type.equals("number")?"数值":"请输入");
+    edit.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+    input=edit;
+   }
+   input.setFilterTouchesWhenObscured(true);fields.add(input);a.add(content,input,-1,50);
+  }
   for(String choice:new String[]{"decline","accept"}){
+   if(form!=null&&choice.equals("accept")){
+    TextView send=a.button("核对并提交",a.INK,a.WHITE,()->reviewForm(r,form,fields));
+    send.setFilterTouchesWhenObscured(true);send.setEnabled(!sending);a.fill(actions,send);continue;
+   }
    if(choice.equals("accept")&&!r.optBoolean("allow")&&r.optBoolean("session"))continue;
    boolean yes=choice.equals("accept");
    String text=yes?("permissions".equals(r.optString("kind"))?"允许本轮":"允许一次"):"拒绝";
@@ -128,17 +156,42 @@ final class ApprovalPanel {
    a.add(extra,value,-1,-2);a.gap(extra,6);
   }
  }
- void submit(JSONObject r,String choice){
+ void reviewForm(JSONObject r,JSONArray form,java.util.List<View> fields){
+  JSONObject result=new JSONObject();StringBuilder summary=new StringBuilder();
+  for(int j=0;j<form.length();j++){
+   JSONObject f=form.optJSONObject(j);String key=f.optString("key"),type=f.optString("type");
+   View input=fields.get(j);Object value=null;
+   try{
+    if(input instanceof Spinner){
+     int pos=((Spinner)input).getSelectedItemPosition();
+     if(pos>0)value=type.equals("boolean")?Boolean.valueOf(pos==1):f.getJSONArray("enum").getString(pos-1);
+    }else{
+     String text=((EditText)input).getText().toString();
+     if(!text.trim().isEmpty()){
+      if(type.equals("integer"))value=Long.valueOf(text.trim());
+      else if(type.equals("number"))value=Double.valueOf(text.trim());
+      else value=text;
+     }
+    }
+    if(value==null&&f.optBoolean("required"))throw new IllegalArgumentException();
+    if(value!=null)result.put(key,value);
+    summary.append(key).append("  ").append(value==null?"未填写":value).append("\n");
+   }catch(Exception e){a.toast("请检查 "+key);input.requestFocus();return;}
+  }
+  a.ws.confirm("确认向当前请求提交以下回答？\n"+summary,()->submit(r,"submit",result));
+ }
+ void submit(JSONObject r,String choice){submit(r,choice,null);}
+ void submit(JSONObject r,String choice,JSONObject values){
   if(sending||!a.resumed||a.ws.locked||!banner.isShown()||requests.optJSONObject(index)!=r||a.approvals!=this)return;
-  if(!r.optBoolean("acceptForSession".equals(choice)?"session":"accept".equals(choice)?"allow":"deny"))return;
+  if("submit".equals(choice)?!r.has("form"):!r.optBoolean("acceptForSession".equals(choice)?"session":"accept".equals(choice)?"allow":"deny"))return;
   sending=true;String id=a.thread;Link link=a.link;
   banner.setAlpha(.55f);
   a.io.execute(()->{
    String result;boolean done=false;
    try{
-    JSONObject response=link.post("/decision",new JSONObject().put("id",id).put("turn",r.getString("turn")).put("key",r.getString("key")).put("choice",choice));
+    JSONObject response=link.post("/decision",new JSONObject().put("id",id).put("turn",r.getString("turn")).put("key",r.getString("key")).put("choice",choice).put("values",values));
     done=response.getBoolean("resolved");
-    result=done?(!choice.equals("decline")?"已提交允许":"已提交拒绝"):"请刷新确认处理结果";
+    result=done?("submit".equals(choice)?"已提交回答":!choice.equals("decline")?"已提交允许":"已提交拒绝"):"请刷新确认处理结果";
    }catch(Exception e){
     result="HTTP409".equals(e.getMessage())?"请求已变化或已处理，请重新查看":"未能确认审批结果，请先核对电脑端";
    }

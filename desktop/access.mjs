@@ -34,7 +34,7 @@ const common=new Set(['/info','/apk','/list','/projects','/watch','/events','/de
 const reading=new Set(['/history','/text','/tasks','/usage','/stream','/files','/attachments','/turnfiles',
  '/media','/preview','/review','/continuity','/pin','/goal','/modes']);
 const developing=new Set(['/create','/send','/receipt','/chunk','/inventory','/dictate','/predict','/answer',
- '/decision','/control','/action','/handoff','/reading','/mark','/archive']);
+ '/decision','/control','/native','/action','/handoff','/reading','/mark','/archive']);
 export function guestAllowed(route,level,body){
  if(route==='/selection')return level>=(Object.hasOwn(body,'base')||body.history===true?2:1);
  if(route==='/queue')return level===2&&(!body.op||['add','edit','drop','move','pause','resume'].includes(body.op));

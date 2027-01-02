@@ -441,6 +441,7 @@ public class Main extends Activity {
   if(!create&&turn.isEmpty()){toast("请先在电脑打开并加载此会话");return;}
   if(studio.text(editor.getText().toString()).length()>32000){toast("单条消息最多 32000 字");return;}
   if(composer.remind(this::submit))return;
+  boolean firstPlan=create&&mobile.firstPlan();
   boolean fast=create&&"1".equals(ws.get("fast"+thread));String model=create?ws.get("model"+thread):"",effort=create?ws.get("effort"+thread):"";String s=editor.getText().toString(),id=thread,prev=turn,st=phase;int rev=version;Link l=link;
   SharedPreferences journal=prefs;
   String caption=title;
@@ -456,7 +457,7 @@ public class Main extends Activity {
     if(create&&!ProjectPicker.available(l.post("/projects",Workspace.obj()),id.substring(4)))
      throw new java.io.IOException("project");
     JSONArray files=Transfers.upload(this,l,parts,id);
-    JSONObject body=new JSONObject().put("id",id).put("model",model).put("effort",effort).put("fast",fast).put("project",create?id.substring(4):"").put("turn",prev).put("status",st).put("text",outgoing.trim().isEmpty()?"":outgoing).put("files",files);
+    JSONObject body=new JSONObject().put("id",id).put("model",model).put("effort",effort).put("fast",fast).put("plan",firstPlan).put("project",create?id.substring(4):"").put("turn",prev).put("status",st).put("text",outgoing.trim().isEmpty()?"":outgoing).put("files",files);
     String hash=android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)),2);
     if(syncSent)body.put("draftRevision",journal.getLong("base:"+id,0));
     String request=journal.getString("receipt"+id,"");

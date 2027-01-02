@@ -46,7 +46,7 @@ export async function desktopReviews(manager,id,decision){
  else if(method===mcp&&selected.canReply){
   const action=decision.choice;
   const content=action==='decline'?null:
-   params.requestedSchema?.properties?.approved?.type==='boolean'?{approved:true}:{};
+   decision.content??(params.requestedSchema?.properties?.approved?.type==='boolean'?{approved:true}:{});
   await manager.replyWithMcpServerElicitationResponse(id,rid,{action,content,_meta:null});
  }else return {error:'unsupported'};
  for(let i=0;i<6;i++){
@@ -56,6 +56,39 @@ export async function desktopReviews(manager,id,decision){
  return {error:'unconfirmed'};
 }
 
+// Only render ordinary typed input. Never infer consent from defaults.
+export function formFields(schema){
+ if(schema?.type!=='object'||!schema.properties||typeof schema.properties!=='object'||Array.isArray(schema.properties))return;
+ const pairs=Object.entries(schema.properties),required=schema.required??[];
+ if(!pairs.length||pairs.length>32||!Array.isArray(required)||required.some(k=>typeof k!=='string'||!Object.hasOwn(schema.properties,k)))return;
+ if(Object.keys(schema).some(k=>!['type','properties','required','title','description','additionalProperties','$schema'].includes(k)))return;
+ const result=[];
+ for(const [key,f] of pairs){
+  if(!/^[\p{L}][\p{L}\d_.-]{0,79}$/u.test(key)||['constructor','prototype','approved'].includes(key)||
+     !['string','boolean','integer','number'].includes(f?.type)||
+     Object.keys(f).some(k=>!['type','title','description','minLength','maxLength','minimum','maximum','enum'].includes(k)))return;
+  if(f.enum!==undefined&&(f.type!=='string'||!Array.isArray(f.enum)||!f.enum.length||f.enum.length>100||f.enum.some(v=>typeof v!=='string'||!v.trim())))return;
+  if(['title','description'].some(k=>k in f&&typeof f[k]!=='string')||
+     ['minimum','maximum'].some(k=>k in f&&!Number.isFinite(f[k]))||
+     ['minLength','maxLength'].some(k=>k in f&&(!Number.isSafeInteger(f[k])||f[k]<0)))return;
+  result.push({key,...f,required:required.includes(key)});
+ }
+ return result;
+}
+export function formAnswer(fields,values){
+ if(!fields||!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).some(k=>!fields.some(f=>f.key===k)))return;
+ const result={};
+ for(const f of fields){
+  if(!Object.hasOwn(values,f.key)){if(f.required)return;continue}
+  const v=values[f.key];
+  if(f.type==='string'){
+   if(typeof v!=='string'||!v.trim()||v.length>12000||[...v].length<f.minLength||[...v].length>f.maxLength||f.enum&&!f.enum.includes(v))return;
+  }else if(f.type==='boolean'){if(typeof v!=='boolean')return}
+  else if(!Number.isFinite(v)||f.type==='integer'&&!Number.isSafeInteger(v)||v<f.minimum||v>f.maximum)return;
+  result[f.key]=v;
+ }
+ return result;
+}
 function mcpDetails(r,add){
  const p=r.params,m=p._meta??{},kind=m.codex_approval_kind;
  const server=p.serverName,tool=m.tool_name||m.tool_title;
@@ -79,7 +112,9 @@ function mcpDetails(r,add){
  const checkbox=keys?.length===1&&keys[0]==='approved'&&fields.approved?.type==='boolean';
  const simple=schema?.type==='object'&&Array.isArray(required)&&
   (keys?.length===0&&!required.length||checkbox&&required.every(k=>k==='approved'));
- if(!simple)return fallback('MCP 表单需要额外输入');
+ const form=!simple&&kind==null?formFields(schema):null;
+ if(!simple&&!form)return fallback('MCP 表单需要额外输入');
+ if(form&&/password|passphrase|pin\b|credential|secret|token|cookie|authoriz|api.?key|private.?key|otp|verification|验证码|口令|密码|凭据|密钥|令牌|授权码/i.test(JSON.stringify([p.message,schema])))return fallback('需要在电脑填写敏感信息');
  if(!text(server)||!text(p.message)||!record(m)||
     kind==='mcp_tool_call'&&(!text(tool)||!record(m.tool_params)||
      m.codex_request_type!=null&&m.codex_request_type!=='approval_request'))
@@ -97,7 +132,8 @@ function mcpDetails(r,add){
  add('工具参数',m.tool_params);
  add('参数说明',m.tool_params_display);
  if(checkbox)add('确认项',fields.approved);
- return {allow:true,deny:true};
+ if(form)add('表单说明',schema.description);
+ return {allow:true,deny:true,form};
 }
 
 function reviewTurn(r){
@@ -126,7 +162,7 @@ export function describe(r){
   add('文件变更',r.changes);
   if(!p.command)add('操作',p.commandActions);
  }
- const text=JSON.stringify(parts);
+ const text=JSON.stringify([parts,mcp?.form]);
  const complete=mcp?mcp.allow:kind==='commandExecution'?!!(p.command||p.networkApprovalContext):
   kind==='permissions'?!!Object.keys(p.permissions||{}).length:
   kind==='fileChange'&&!!Object.keys(r.changes||{}).length&&!p.grantRoot;
@@ -135,16 +171,24 @@ export function describe(r){
  return {key,kind,turn:reviewTurn(r),parts:safe?parts:[{name:'请求原因',value:'请求过长或包含隐藏字符，请在电脑核对。'}],
   session:safe&&Array.isArray(actions)&&allowed('acceptForSession')&&
    (kind==='commandExecution'&&complete||kind==='fileChange'&&(!!p.grantRoot||complete)),
-  allow:!!complete&&safe&&allowed('accept'),deny:(mcp?.deny??true)&&allowed('decline'),
+  ...(safe&&mcp?.form&&allowed('accept')?{form:mcp.form}:{}),
+  allow:!!complete&&safe&&!mcp?.form&&allowed('accept'),deny:(mcp?.deny??true)&&allowed('decline'),
   scope:kind==='permissions'?'仅本轮授予上述权限':'仅允许本次操作'};
 }
 
-export async function resolveReview(call,id,turn,key,choice,stillAuthorized){
- if(!['accept','decline','acceptForSession'].includes(choice)||typeof key!=='string')return 400;
+export async function resolveReview(call,id,turn,key,choice,stillAuthorized,values){
+ if(!['accept','decline','acceptForSession','submit'].includes(choice)||typeof key!=='string')return 400;
  const {pending}=await call(id,null,null,{});
  const req=pending?.find(r=>reviewTurn(r)===turn&&describe(r).key===key);
  if(!req)return 409;
  const details=describe(req);
+ if(choice==='submit'){
+  if(!stillAuthorized()||!details.form)return 403;
+  const content=formAnswer(details.form,values);
+  if(!content)return 400;
+  const result=await call(id,null,null,{snapshot:JSON.stringify(req),choice:'accept',content});
+  return result.resolved?200:result.error==='stale'?409:502;
+ }
  if(!stillAuthorized()||!(choice==='acceptForSession'?details.session:choice==='accept'?details.allow:details.deny))return 403;
  const response=await call(id,null,null,{snapshot:JSON.stringify(req),choice});
  return response.resolved?200:response.error==='stale'?409:502;

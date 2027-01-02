@@ -241,16 +241,28 @@ final class Mobile {
   if(stepStatus!=null&&expanded)stepStatus.setText(fail>0?fail+" 步异常":"本轮执行记录");
   a.ui.show(details,expanded&&!special&&rail==null);
  }
+ int planVersion=-1;
+ boolean firstPlan(){return planVersion==a.version;}
  void commands(){
   boolean fresh=a.thread.startsWith("new:");
   if(a.mobile.readonly){a.toast("只读会话");return;}
   Studio.Menu actions=new Studio.Menu(a.studio,"快捷指令");
   actions.add("tools>","/skills    本机技能",()->catalog(true))
    .add("tools>","/plugins    插件",()->catalog(false));
-  actions.add(fresh?"tasks":"tasks>",fresh?"/plan    插入计划提示词":"/plan    下一轮模式",()->{
-    if(fresh)w.insert("请先制定详细计划，列出步骤、风险和验收标准，等我确认后再执行。\n");
+  actions.add(fresh?"tasks":"tasks>",fresh?(firstPlan()?"/plan    首轮计划模式 · 已选":"/plan    首轮模式"):"/plan    下一轮模式",()->{
+    if(fresh){
+     Composer editor=a.composer;
+     w.menu("首轮原生模式",new String[]{"计划模式","默认模式"},i->{
+      if(editor!=a.composer||a.sending)return;
+      planVersion=i==0?a.version:-1;
+      a.toast(i==0?"本次新会话将使用原生计划模式":"本次新会话使用默认模式");
+     });
+    }
     else modes();
    });
+  if(!fresh&&!a.restricted)actions.add("tools>","插件管理",()->new NativeTools(a).open("plugins"));
+  if(!fresh)actions.add("tasks>","子代理进度",()->new NativeTools(a).open("agents"))
+   .add("clock>","本会话自动化",()->new NativeTools(a).open("timers"));
   if(!fresh)actions.add("|tasks","/goal    会话目标",this::goal)
    .add("select","/compact    压缩上下文",()->action("compact",0,""));
   actions.show();
@@ -263,7 +275,8 @@ final class Mobile {
       if(!current.equals(a.turn)){a.toast("轮次已变化，请刷新");return;}
       String status=r.optString("status");
       if(!status.isEmpty()&&!status.equals("completed")&&!status.equals("complete")){
-       new Prompt(a).setTitle("已有目标 · "+status).setMessage(r.optString("objective")+"\n\n请先在电脑端管理已有目标。").setPositiveButton("关闭",null).show();return;
+       new Prompt(a).setTitle("会话目标 · "+new NativeTools(a).status(status)).setMessage(r.optString("objective"))
+        .setNegativeButton("关闭",null).setPositiveButton("管理",(d,i)->{if(current.equals(a.turn))new NativeTools(a).goal(r);}).show();return;
       }
       w.input("长期目标","",s->{if(current.equals(a.turn))action("goal",0,s);else a.toast("轮次已变化，请刷新");});
      });
@@ -288,7 +301,7 @@ final class Mobile {
    }
    pane.rows((skills?"技能":"插件")+(live?"":" · 本机缓存，仅引用名称")+" · "+refs.size()+" 项",labels,true,i->{
     JSONObject x=refs.get(i);String name=x.optString("name");
-    if(live&&!skills&&!x.optBoolean("enabled")){a.toast("请先在电脑端启用插件");return;}
+    if(live&&!skills&&!x.optBoolean("enabled")){a.toast(a.restricted?"请联系管理员启用插件":"请在快捷指令的插件管理中启用");return;}
     if(live&&skills&&a.composer!=null)a.composer.picker.rememberLabel(x);
     pane.win.dismiss();w.insert(live?"【"+(skills?"技能":"插件")+"·"+name+"】 ":skills?"$"+name+" ":"请在可用时使用插件 "+name+" ");
    });

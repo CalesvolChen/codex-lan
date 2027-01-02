@@ -19,7 +19,7 @@ export function firstTurnOptions(id,prompt){
   ...(id.general?{}:{projectAssignment:{projectKind:'local',projectId:id.create}}),
   input:prompt.text?[{type:'text',text:prompt.text,text_elements:[]},...prompt.items]:prompt.items,
   model,reasoningEffort,serviceTier,requireServiceTier:true,useAppServerPermissionDefault:true,
-  collaborationMode:{mode:'default',settings:{model,reasoning_effort:reasoningEffort,developer_instructions:null}}
+  collaborationMode:{mode:prompt.plan===true?'plan':'default',settings:{model,reasoning_effort:reasoningEffort,developer_instructions:null}}
  };
 }
 

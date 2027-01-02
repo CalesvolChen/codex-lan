@@ -11,6 +11,7 @@ import {applySidebar} from './sidebar.mjs';
 import {revocations,stopRevoked} from './revocations.mjs';
 import {queue} from './queue.mjs';
 import {review,transfer,assemble,part,projectRoot} from './library.mjs';
+import {children} from './native-tools.mjs';
 import {preview,disconnectPreview} from './preview.mjs';
 import {dirname,basename,resolve,relative} from 'node:path';
 import {workspace,models,defaultModel,settings,find,tasks,media,assistantText,toolParts} from './workspace.mjs';
@@ -325,7 +326,7 @@ setInterval(()=>{try{prune()}catch{}},3600000).unref();
 const waiting=new Set();
 const streams=liveStreams(follow);
 function receiptStamp(b,create){
- return hash(JSON.stringify([...(create?[b.project]:[b.id,b.turn]),b.text,b.files,b.model,b.effort,...(b.fast===true?['fast']:[])]));
+ return hash(JSON.stringify([...(create?[b.project]:[b.id,b.turn]),b.text,b.files,b.model,b.effort,...(b.fast===true?['fast']:[]),...(create&&b.plan===true?['plan']:[])]));
 }
 function receipt(b,device){
  const create=typeof b.id==='string'&&b.id.startsWith('new:');
@@ -584,7 +585,7 @@ async function route(q,b,reply,r){
   let selected;
   try{selected=firstSelection(b)}catch{return reply(412)}
   if(general)fs.mkdirSync(project.rootPaths[0],{recursive:true});
-  const prompt={...await pack(device,b,project.rootPaths[0]),...selected};
+  const prompt={...await pack(device,b,project.rootPaths[0]),...selected,plan:b.plan===true};
   if(!current()||guest&&access().level(device,b.project)!==2)return reply(403);
   const token=secret();
   delivery.begin(b.request,stamp,device.id,true,token);
@@ -737,6 +738,27 @@ async function route(q,b,reply,r){
  if(q.url==='/continuity')return reply(200,await continuity(db,b.id,b.preview===true));
  if(q.url==='/usage')return reply(200,usage(db,b.id));
  if(!test&&q.url==='/modes')return reply(200,await call(b.id,null,{modes:true}));
+ if(!test&&q.url==='/native'){
+  const {op}=b;
+  if(!canReview()||target.archived||!['agents','plugins','pluginInstall','pluginToggle','timers','timerCreate','timerPause','timerResume','timerEdit'].includes(op))return reply(403);
+  if(op.startsWith('plugin')&&guest)return reply(403);
+  if(op==='agents')return reply(200,children(db,target,identity));
+  const writing=!['plugins','timers'].includes(op);
+  const slot=op.startsWith('plugin')?'native:plugins':b.id;
+  if(writing){
+   if(claimed.has(slot)||b.confirm!==true||!b.turn||db('thread_history_1',d=>latest(d,b.id)).turn!==b.turn)return reply(409);
+   claimed.add(slot);
+  }
+  try{
+   if(!await identify(true)||!identity?.compatible||!canReview()||!maySend(device.id,target))return reply(403);
+   const {key,enabled,version,hours,name,text,updatedAt}=b;
+   const owner={account:identity.account,user:identity.user};
+   const nativeTools={op,key,enabled,version,hours,name,text,updatedAt,cwd:target.cwd.replace(/^\\\\\?\\/,'')};
+   const result=await call(b.id,null,{owner,nativeTools},null,null,guard);
+   if(result.error)return reply(result.error==='stale'?409:412);
+   return reply(200,result);
+  }finally{if(writing)claimed.delete(slot)}
+ }
  if(!test&&q.url==='/goal'){
   const cur=db('thread_history_1',d=>latest(d,b.id));
   if(!cur.turn||b.turn!==cur.turn)return reply(409);
@@ -745,7 +767,7 @@ async function route(q,b,reply,r){
   return goal.error?reply(412):reply(200,goal)
  }
  if(!test&&q.url==='/action'){
-  if(!canReview()||!['fork','goal','compact','plan','default'].includes(b.action))return reply(403);
+  if(!canReview()||!['fork','goal','manageGoal','compact','plan','default'].includes(b.action))return reply(403);
   if(!/^[-a-f0-9]{36}$/.test(b.request)||!b.turn||claimed.has(b.id))return reply(409);
   const cur=db('thread_history_1',d=>latest(d,b.id));
   if(cur.status!=='completed'||b.turn!==cur.turn||jobs.action(b.id,{}).items.length)return reply(409);
@@ -756,7 +778,12 @@ async function route(q,b,reply,r){
    if(!item)return reply(409);
    data.target=item.target;data.cwd=target.cwd.replace(/^\\\\\?\\/,'');
   }
-  if(b.action==='goal'){
+  if(b.action==='manageGoal'){
+   if(!Number.isSafeInteger(b.updatedAt)||typeof b.before!=='string'||!['active','paused','complete','edit'].includes(b.change)||
+      !['active','paused','blocked','usageLimited','budgetLimited'].includes(b.status))return reply(400);
+   Object.assign(data,{change:b.change,updatedAt:b.updatedAt,status:b.status,before:b.before});
+  }
+  if(b.action==='goal'||b.action==='manageGoal'&&b.change==='edit'){
    if(typeof b.objective!=='string'||!b.objective.trim()||b.objective.length>3000)return reply(400);
    data.objective=b.objective.trim()
   }
@@ -964,7 +991,7 @@ async function route(q,b,reply,r){
   try{
    // Turnless MCP requests use the request snapshot, not a synthetic turn.
    if(b.turn&&!await ready(b.turn))return;
-   const status=await resolveReview((id,turn,prompt,review)=>call(id,turn,prompt,review,null,guard),b.id,b.turn,b.key,b.choice,canReview);
+   const status=await resolveReview((id,turn,prompt,review)=>call(id,turn,prompt,review,null,guard),b.id,b.turn,b.key,b.choice,canReview,b.values);
    return reply(status,{resolved:status===200});
   }finally{claimed.delete(b.id)}
  }

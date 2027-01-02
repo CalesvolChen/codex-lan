@@ -3,6 +3,7 @@ import {selection} from './selection.mjs';
 import {prepareHistory} from './follow-up.mjs';
 import {reflectDraft} from './composer-sync.mjs';
 import {assistantText} from './workspace.mjs';
+import {desktopTools} from './native-tools.mjs';
 import {desktopReviews} from './reviews.mjs';
 import {readSidebar} from './sidebar.mjs';
 export async function readFlags(manager,id,prompt){
@@ -164,6 +165,11 @@ async function inside(id,previous,prompt,review,handle){
   return {text:result?.text?.trim()||''};
  }
  const manager=ctx.getManagerForHost(ctx.scope,'local');
+ if(prompt?.nativeTools){
+  const auth=req('tIwb'),owner=prompt.owner;
+  const authorized=()=>ctx.scope.get(auth.chatGptAuthenticatedAccountId$)===owner.account&&ctx.scope.get(auth.o)===owner.user;
+  return handle(manager,req('J3me').appServices,id,prompt.nativeTools,authorized);
+ }
  if(prompt?.prepareHistory||prompt?.followUpOwner){
   const auth=req('tIwb'),owner=prompt.prepareHistory??prompt.followUpOwner;
   const authorized=()=>!!owner.account&&!!owner.user&&ctx.scope.get(auth.chatGptAuthenticatedAccountId$)===owner.account&&ctx.scope.get(auth.o)===owner.user;
@@ -201,7 +207,7 @@ async function inside(id,previous,prompt,review,handle){
     if(p.installed&&p.id)rows.push({type:'plugin',name:p.name||p.id,pluginId:p.id,enabled:!!p.enabled});
    }plugins=true}finally{r?.[Symbol.dispose]?.()}
   }catch{}
-  return {skills,plugins,rows:rows.slice(0,600)};
+  return {skills,plugins,rows};
  }
  if(prompt?.stream){
   const t=await manager.getLatestTurnMessages(id);
@@ -250,6 +256,11 @@ async function inside(id,previous,prompt,review,handle){
   return {id:created?.projectId}
  }
  if(id?.create||id?.general){
+  if(prompt.plan===true){
+   const modes=await manager.sendRequest('collaborationMode/list',{});
+   try{if(!modes.data.some(m=>m.mode==='plan'))return {error:'unavailable'}}
+   finally{modes?.[Symbol.dispose]?.()}
+  }
   const result=await req('yy1r').g(ctx.scope,'local',handle(id,prompt),{});
   return completed({id:result.conversationId,turn:result.firstTurn?.turnId,status:result.firstTurn?.status,error:result.firstTurn?.message?.slice(0,120)});
  }
@@ -277,7 +288,7 @@ async function inside(id,previous,prompt,review,handle){
   try{
    if(!meta?.historyAttached||meta.latestTurnId!==previous)return {error:'stale'};
    const result=await manager.sendRequest("thread/goal/get",{threadId:id});
-   try{return {status:result.goal?.status||'',objective:result.goal?.objective||''}}
+   try{return {status:result.goal?.status||'',objective:result.goal?.objective||'',updatedAt:result.goal?.updatedAt}}
    finally{result?.[Symbol.dispose]?.()}
   }finally{meta?.[Symbol.dispose]?.()}
  }
@@ -297,6 +308,18 @@ async function inside(id,previous,prompt,review,handle){
      if(!modes.data.some(m=>m.mode===prompt.action))return {error:'unavailable'};
      await manager.updateThreadSettingsForNextTurn(id,{collaborationMode:{mode:prompt.action,settings:{model:prompt.model,reasoning_effort:prompt.effort,developer_instructions:null}}});
     }finally{modes?.[Symbol.dispose]?.()}
+   }
+   else if(prompt.action==='manageGoal'){
+    const current=await manager.sendRequest('thread/goal/get',{threadId:id});
+    try{
+     if(!current.goal||current.goal.updatedAt!==prompt.updatedAt||current.goal.status!==prompt.status||
+        current.goal.objective!==prompt.before)return {error:'stale'};
+    }finally{current?.[Symbol.dispose]?.()}
+    const patch=prompt.change==='edit'?{objective:prompt.objective}:{status:prompt.change};
+    const result=await manager.sendRequest('thread/goal/set',{threadId:id,...patch,origin:'user'});
+    try{
+     if(!result.goal||Object.keys(patch).some(k=>result.goal[k]!==patch[k]))return {error:'unconfirmed'};
+    }finally{result?.[Symbol.dispose]?.()}
    }
    else if(prompt.action==='goal'){
     const current=await manager.sendRequest('thread/goal/get',{threadId:id});
@@ -375,7 +398,7 @@ export async function call(id,previous,prompt,review,connection,dispatch){
    if(timeout<=0)return fail(Error('Prediction deadline expired'));
    const timer=setTimeout(()=>fail(Error('Timeout, do not retry')),timeout);timer.unref();
    const send=()=>{try{
-    const packet=JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(id?.create||id?.general?firstTurnOptions.toString():prompt?.readFlags?readFlags.toString():prompt?.followUpOwner?selection.toString():prompt?.sidebar?readSidebar.toString():prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}});
+    const packet=JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+inside.toString()+')('+[id,previous,prompt,review].map(v=>JSON.stringify(v??null)).join(',')+','+(id?.create||id?.general?firstTurnOptions.toString():prompt?.nativeTools?desktopTools.toString():prompt?.readFlags?readFlags.toString():prompt?.followUpOwner?selection.toString():prompt?.sidebar?readSidebar.toString():prompt?.prepareHistory?prepareHistory.toString():review?desktopReviews.toString():prompt?.mirrorDraft?reflectDraft.toString():'null')+')',returnByValue:true,awaitPromise:true,silent:true}});
     dispatch?.();
     ws.send(packet);
    }catch(error){fail(error)}};
