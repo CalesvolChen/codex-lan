@@ -252,15 +252,22 @@ final class Composer {
   if(a.mobile.readonly){a.toast("只读会话不能添加附件");return;}
   if(a.sending)return;
   if(files.size()>=128){a.toast("单条消息最多 128 项");return;}
-  AttachMenu.show(a,plus,index->{int i=new int[]{2,0,1}[index];if(i==2){a.media.camera();return;}
+  AttachMenu.show(a,plus,index->{
+   if(index==0){a.media.camera();return;}
+   boolean gallery=index==1;
    Intent it;
-   if(i==0){
-    it=new Intent("android.provider.action.PICK_IMAGES").setType("image/*");
-    if(android.os.Build.VERSION.SDK_INT>=33&&files.size()<127)it.putExtra("android.provider.extra.PICK_IMAGES_MAX",Math.min(android.provider.MediaStore.getPickImagesMaxLimit(),128-files.size()));
+   if(gallery){
+    // Leaving the type unset lets the system photo picker return both photos and videos.
+    it=new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+    int remaining=128-files.size();
+    if(android.os.Build.VERSION.SDK_INT>=33&&remaining>1)
+     it.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX,Math.min(android.provider.MediaStore.getPickImagesMaxLimit(),remaining));
     try{a.startActivityForResult(it,PHOTO);return;}catch(ActivityNotFoundException ignored){}
-    it=new Intent(Intent.ACTION_PICK,android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+    it=new Intent(Intent.ACTION_PICK).setType("*/*")
+     .putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"})
+     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,remaining>1);
    }else it=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
-   try{a.startActivityForResult(it,i==0?PHOTO:FILE);}catch(Exception e){a.toast(i==0?"系统相册不可用":"系统文件选择器不可用");}
+   try{a.startActivityForResult(it,gallery?PHOTO:FILE);}catch(Exception e){a.toast(gallery?"系统相册不可用":"系统文件选择器不可用");}
   });
  }
  void result(int code,Intent data){
@@ -270,11 +277,23 @@ final class Composer {
    Uri u=clip==null?data.getData():clip.getItemAt(n).getUri();
    if(u==null||!"content".equals(u.getScheme()))continue;
    if(files.size()>=128){a.toast("仅添加前 128 项");break;}
-   String name=code==PHOTO?"image.jpg":"file";
+   String name=null;
    try(Cursor c=a.getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
     if(c!=null&&c.moveToFirst()&&!c.isNull(0))name=c.getString(0);
    }catch(Exception ignored){}
-   files.add(new Part(u,name,code==PHOTO));
+   boolean image=false;
+   if(code==PHOTO){
+    String type=null;
+    try{type=a.getContentResolver().getType(u);}catch(RuntimeException ignored){}
+    if(type==null||type.equals("application/octet-stream")){
+     int kind=FileFilter.kind(name==null?"":name);
+     if(kind==3){a.toast("请选择图片或视频");continue;}
+     image=kind==1;
+    }else if(type.startsWith("image/"))image=true;
+    else if(!type.startsWith("video/")){a.toast("请选择图片或视频");continue;}
+   }
+   if(TextUtils.isEmpty(name))name=code==FILE?"file":image?"image.jpg":"video.mp4";
+   files.add(new Part(u,name,image));
   }
   render();
  }

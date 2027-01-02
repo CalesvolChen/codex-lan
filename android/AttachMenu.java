@@ -11,7 +11,7 @@ final class AttachMenu {
   a.studio.close();
   PopupDialog d=new PopupDialog(a);a.studio.sheet=d;d.requestWindowFeature(Window.FEATURE_NO_TITLE);
   LinearLayout box=a.box(true);box.setBackground(a.bg(a.ui.panel,23));a.pad(box,8,7);
-  String[] names={"拍照","上传照片","上传文件"},icons={"camera","image","file"};
+  String[] names={"拍照","上传图片/视频","上传文件"},icons={"camera","image","file"};
   for(int n=0;n<3;n++){
    int i=n;
    a.add(box,a.ui.menuRow(names[i],icons[i],INK,()->{d.dismiss();select.accept(i);}),-1,54);
