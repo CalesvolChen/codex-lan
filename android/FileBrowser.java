@@ -38,6 +38,11 @@ final class FileBrowser {
    if(f.optBoolean("dir")){folder=name(f);if(query.isEmpty())reset();else search.setText("");}
    else previewProject(f);
   });
+  if(source.equals(a.thread)&&!a.mobile.readonly)list.setOnItemLongClickListener((v,row,i,id)->{
+   JSONObject f=project.get(i);
+   if(f.optBoolean("dir"))return false;
+   new Workbench(a).open(name(f));return true;
+  });
   list.setOnScrollListener(new AbsListView.OnScrollListener(){
    public void onScrollStateChanged(AbsListView v,int state){}
    public void onScroll(AbsListView v,int first,int count,int total){

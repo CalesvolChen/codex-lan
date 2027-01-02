@@ -11,6 +11,7 @@ import {applySidebar} from './sidebar.mjs';
 import {revocations,stopRevoked} from './revocations.mjs';
 import {queue} from './queue.mjs';
 import {review,transfer,assemble,part,projectRoot} from './library.mjs';
+import {workbench} from './workbench.mjs';
 import {children} from './native-tools.mjs';
 import {preview,disconnectPreview} from './preview.mjs';
 import {dirname,basename,resolve,relative} from 'node:path';
@@ -738,6 +739,18 @@ async function route(q,b,reply,r){
  if(q.url==='/continuity')return reply(200,await continuity(db,b.id,b.preview===true));
  if(q.url==='/usage')return reply(200,usage(db,b.id));
  if(!test&&q.url==='/modes')return reply(200,await call(b.id,null,{modes:true}));
+ if(!test&&q.url==='/workbench'){
+  const roots=guest?localProjects.filter(p=>p.id===group(target).projectKey):projects(db);
+  const base=projectRoot(target.cwd,roots);
+  const allowed=()=>current()&&canReview()&&identity?.compatible&&identity.account===ownerAtStart.account&&
+   identity.user===ownerAtStart.user&&!target.archived&&base&&maySend(device.id,target);
+  if(!allowed())return reply(403);
+  const check=()=>{if(!allowed()||r.destroyed)throw Error('expired')};
+  try{
+   const result=await workbench(root,base,b,check);
+   check();return reply(200,result);
+  }catch{return reply(422)}
+ }
  if(!test&&q.url==='/native'){
   const {op}=b;
   if(!canReview()||target.archived||!['agents','plugins','pluginInstall','pluginToggle','timers','timerCreate','timerPause','timerResume','timerEdit'].includes(op))return reply(403);
@@ -1099,7 +1112,7 @@ const server=createServer({key,cert:key,minVersion:'TLSv1.2',requestTimeout:3500
  const reply=(status,data={})=>{const json=JSON.stringify(data);trafficSample(0,Buffer.byteLength(json));r.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','Content-Length':Buffer.byteLength(json)});r.end(json)};
  try{
   if(q.method!=='POST'||q.headers.origin||q.headers['content-type']!=='application/json'||(!test&&!allowed(q.socket.remoteAddress))||(overlay&&q.url==='/pair'))return reply(403);
-  const limit=q.url==='/chunk'&&devices.find(q.headers.authorization||'')?750000:q.url==='/dictate'&&devices.find(q.headers.authorization||'')?5200000:['/create','/send'].includes(q.url)&&devices.find(q.headers.authorization||'')?12*1024*1024:160000;
+  const limit=q.url==='/chunk'&&devices.find(q.headers.authorization||'')?750000:q.url==='/dictate'&&devices.find(q.headers.authorization||'')?5200000:['/create','/send','/workbench'].includes(q.url)&&devices.find(q.headers.authorization||'')?12*1024*1024:160000;
   let length=0,buf=[];
   for await(const part of q){length+=part.length;if(length>limit)return reply(413);buf.push(part)}
   trafficSample(length);await route(q,JSON.parse(Buffer.concat(buf)),reply,r);

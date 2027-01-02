@@ -391,6 +391,7 @@ final class Studio {
   if(!a.mobile.readonly)items.add("tools>","快捷指令",a.mobile::commands);
   if(!fresh)items.add("|folder>","项目文件",()->new FileBrowser(a));
   if(!fresh)items.add("file>","Git 变更",()->FileBrowser.git(a));
+  if(!fresh&&!a.mobile.readonly)items.add("tools>","开发工作台",()->new Workbench(a).menu());
   if(a.files.shared!=null)items.add("share","接收的分享",a.files::applyShare);
   items.show();
  }
