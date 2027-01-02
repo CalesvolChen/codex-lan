@@ -163,6 +163,10 @@ final class Media {
  }
  void attach(LinearLayout row,JSONObject m,boolean photosFirst,java.util.Set<Integer> placed,
              java.util.List<JSONObject> images,int only){
+  attach(row,m,photosFirst,placed,images,only,a.thread);
+ }
+ void attach(LinearLayout row,JSONObject m,boolean photosFirst,java.util.Set<Integer> placed,
+             java.util.List<JSONObject> images,int only,String owner){
   JSONArray files=m.optJSONArray("files");if(files==null)return;
   for(int i=0;i<files.length();i++){
    if(only>=0&&i!=only)continue;
@@ -171,7 +175,7 @@ final class Media {
    boolean image=fileName.isEmpty()&&name.toLowerCase(Locale.ROOT).matches(".*[.](png|jpe?g|gif|webp)");
    if(placed!=null&&placed.contains(i)||m.optBoolean("user")&&photosFirst!=image)continue;
    String label=!fileName.isEmpty()?fileName:image&&m.optBoolean("user")?"图片":name;
-   JSONObject b=Workspace.obj("id",a.thread,"pos",m.optLong("pos"),"index",i,"name",name,"size",f.optLong("size"),"displayName",label);
+   JSONObject b=Workspace.obj("id",owner,"pos",m.optLong("pos"),"index",i,"name",name,"size",f.optLong("size"),"displayName",label);
    if(Clip.video(name)&&fileName.isEmpty()){Clip.add(this,row,b,name,true,f);continue;}
    boolean photo=image&&f.optLong("size")<=16777216;
    if(photo){

@@ -134,6 +134,7 @@ final class Composer {
    if(a.tablet.landscape())margin=Math.max(margin,(width-760)/2);
   }
   if(mode.full){mode.columns();margin=a.tablet.connected?84:12;}
+  if(a.deck.expanded)margin=12;
   int px=a.dp(margin);
   for(View item:new View[]{a.mobile.activityBox,a.mobile.continuity==null?null:a.mobile.continuity.bar,
     a.studio.quote,a.studio.progress,a.studio.receipt,

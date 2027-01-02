@@ -26,6 +26,7 @@ final class ChatHeight {
     android.graphics.Insets edges=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
     v.setPadding(edges.left,edges.top,edges.right,edges.bottom);
    }else v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
+   if(a.deck.shade!=null)a.deck.shade.requestLayout();
    return i;
   });
  }

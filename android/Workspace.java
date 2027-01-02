@@ -222,6 +222,8 @@ final class Workspace {
    m.show();
    return;
   }
+  if(fromLongPress&&a.screen.equals("chat")&&!id.equals(a.thread)&&!id.isEmpty())
+   m.add("columns","临时查看",()->{if(drawer!=null)drawer.dismiss();a.deck.reveal(t);});
   m.add("edit","重命名桌面会话",()->rename(t))
    .add("pin",pin?"取消置顶":"置顶",()->mark(id,"pin",!pin));
   if(fromLongPress&&!id.isEmpty()&&!t.optString("turn").isEmpty()&&TaskScope.completed(t)&&!TaskScope.active(t)&&!t.has("queueIssue")){
@@ -284,7 +286,7 @@ final class Workspace {
  }
  void read(){
   String id=a.thread,state=a.turn+"|"+a.phase;
-  if(!a.resumed||locked||a.turn.isEmpty())return;
+  if(!a.resumed||locked||a.turn.isEmpty()||!a.column.isShown()||a.deck.shade!=null)return;
   if(notice.equals(id)){
    if(!a.liveKnown)return;
    notice="";
@@ -540,7 +542,7 @@ final class Workspace {
   b.build().authenticate(new CancellationSignal(),a.getMainExecutor(),new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
    public void onAuthenticationError(int code,CharSequence err){prompting=false;a.toast(err.toString());if(!enable)a.finish();}
    public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result){
-    prompting=false;locked=false;a.frame.setVisibility(View.VISIBLE);processNotice();
+    prompting=false;locked=false;a.frame.setVisibility(View.VISIBLE);a.deck.resume();processNotice();
     if(enable){put("lock","1");a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);a.toast("应用锁已开启");}
     if(a.resumed)a.refresh();
    }

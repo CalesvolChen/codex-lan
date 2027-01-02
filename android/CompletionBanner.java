@@ -34,7 +34,7 @@ final class CompletionBanner {
  }
  boolean eligible(JSONObject row){
   String id=row.optString("id");
-  return !id.isEmpty()&&!a.thread.equals(id);
+  return !id.isEmpty()&&!a.thread.equals(id)&&!a.deck.visible(id);
  }
  void remove(String id){
   pending.remove(id);
@@ -78,6 +78,12 @@ final class CompletionBanner {
   if(!spent.isEmpty())meta.addView(a.txt("  "+spent,12,GREY,false));
   a.gap(lines,3);
   TextView title=a.txt(row.optString("title"),15,INK,true);a.one(title);a.add(lines,title,-1,-2);
+  if(!preview&&item.peer==null){
+   TextView enter=a.deck.button("进入 ↗",()->{
+    if(card!=bar||!active()||a.ws.locked||!eligible(row)||a.sending||a.composer!=null&&a.composer.queueing)return;
+    dismiss();a.deck.full(row,false);a.ws.notice=row.optString("id");a.ws.expectedNotice=row.optString("state");
+   });a.add(bar,enter,68,36);
+  }
   a.add(bar,a.ui.action("clear","关闭提醒",17,GREY,this::dismiss),44,44);
   bar.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
   Ui.click(bar,v->{
@@ -85,7 +91,7 @@ final class CompletionBanner {
    if(preview){dismiss();return;}
    if(a.sending||a.composer!=null&&a.composer.queueing){a.toast("请等待发送完成");return;}
    if(item.peer!=null){dismiss();Watch.open(a,item.peer);return;}
-   a.mobile.remember();a.save();a.projectName=row.optString("project");a.chat(row);a.ws.notice=row.optString("id");a.ws.expectedNotice=row.optString("state");
+   dismiss();a.deck.reveal(row);
   });
   bar.setOnTouchListener(new View.OnTouchListener(){
    float y;boolean dragging;

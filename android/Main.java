@@ -16,6 +16,7 @@ import java.util.concurrent.*;
 import java.util.regex.*;
 
 public class Main extends Activity {
+ final ChatDeck deck=new ChatDeck(this);
  static int INK,GREY,LIGHT,GREEN,WHITE;
  final CompletionBanner banners=new CompletionBanner(this);
  final Ui ui=new Ui(this);
@@ -95,6 +96,7 @@ public class Main extends Activity {
   }
  }
  void reset(String mode){
+  deck.clear();
   computers.close();computers.heading=null;
   h.removeCallbacks(handoff.saveLater);handoff.resetStatus();messageTag="";expectedRev=0;
 
@@ -353,7 +355,7 @@ public class Main extends Activity {
   if(thread.startsWith("new:")){
    status.setText("");new Welcome(this).chat();
   }
-  composer.layoutDock();tablet.entered();
+  composer.layoutDock();tablet.entered();deck.start();
   if(timeline!=null)timeline.opened=opened;ui.intro(root,tablet.split()?8:18,0);
   scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if((timeline==null||timeline.stick)&&ob>b&&body.getHeight()-scroll.getScrollY()-ob+ot<dp(150))bottom();});
   refresh();
@@ -655,7 +657,7 @@ public class Main extends Activity {
   if(screen.equals("chat")&&Workspace.current(this).equals(prefs)){save();b.putString("profile",link.pin);b.putString("last",thread);b.putString("title",title);b.putString("project",projectName);b.putString("projectKey",conversationProject);}
   if(media.cameraUri!=null){b.putString("camera",media.cameraUri.toString());b.putString("cameraThread",media.cameraThread);}super.onSaveInstanceState(b);
  }
- public void onResume(){super.onResume();resumed=true;delivery.scan();retryStep=0;tablet.start();studio.tickProgress();h.postDelayed(()->Watch.recover(this),750);Watch.front=this;if(ws.locked)ws.authenticate(false);Watch.visible=thread;if(!thread.isEmpty())Watch.clearNotice(Watch.manager(this),prefs,thread);tick.run();}
+ public void onResume(){super.onResume();resumed=true;delivery.scan();retryStep=0;tablet.start();studio.tickProgress();h.postDelayed(()->Watch.recover(this),750);Watch.front=this;deck.resume();if(ws.locked)ws.authenticate(false);Watch.visible=thread;if(!thread.isEmpty())Watch.clearNotice(Watch.manager(this),prefs,thread);tick.run();}
  public void onUserInteraction(){
   super.onUserInteraction();
   if(timeline!=null&&tablet.tablet)timeline.readingStarted();
@@ -665,10 +667,11 @@ public class Main extends Activity {
    if(focus)timeline.readingStarted();else timeline.scrollKeep(false);
   }
   if(!focus)tablet.cancelVoice();if(focus)h.postDelayed(()->Watch.recover(this),750);}
- public void onPause(){if(composer!=null)composer.mode.remember();handoff.persist(true);tablet.spaceHold.clear();tablet.stop();if(media.previewDialog instanceof ClipPlayer)((ClipPlayer)media.previewDialog).pause();banners.stop();mobile.remember();if(Watch.front==this)Watch.front=null;if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();}Watch.visible="";if(dictation!=null)dictation.background();resumed=false;studio.stopClock();save();h.removeCallbacks(routeRefresh);h.removeCallbacks(tick);super.onPause();}
- protected void onStop(){super.onStop();if(!ws.get("lock").isEmpty()){ws.locked=true;frame.setVisibility(View.INVISIBLE);if(ws.drawer!=null)ws.drawer.dismiss();studio.close();if(files.document!=null)files.document.dismiss();media.reset();}}
+ public void onPause(){deck.pause();if(composer!=null)composer.mode.remember();handoff.persist(true);tablet.spaceHold.clear();tablet.stop();if(media.previewDialog instanceof ClipPlayer)((ClipPlayer)media.previewDialog).pause();banners.stop();mobile.remember();if(Watch.front==this)Watch.front=null;if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();}Watch.visible="";if(dictation!=null)dictation.background();resumed=false;studio.stopClock();save();h.removeCallbacks(routeRefresh);h.removeCallbacks(tick);super.onPause();}
+ protected void onStop(){super.onStop();if(!ws.get("lock").isEmpty()){if(deck.shade!=null)deck.clear();ws.locked=true;frame.setVisibility(View.INVISIBLE);if(ws.drawer!=null)ws.drawer.dismiss();studio.close();if(files.document!=null)files.document.dismiss();media.reset();}}
  public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);tablet.changed();}
  public boolean dispatchKeyEvent(KeyEvent e){
+  if(deck.auxiliary())return super.dispatchKeyEvent(e);
   if(questions!=null&&questions.listening!=null){
    if(e.getKeyCode()==KeyEvent.KEYCODE_ESCAPE||e.getKeyCode()==KeyEvent.KEYCODE_BACK){
     if(e.getAction()==KeyEvent.ACTION_UP&&!e.isCanceled())questions.listening.session.cancel();
@@ -678,6 +681,7 @@ public class Main extends Activity {
   }
   return composer!=null&&composer.picker.key(e)||tablet.voiceKey(e)||tablet.dispatch(e)||super.dispatchKeyEvent(e);}
  public boolean onKeyShortcut(int key,KeyEvent e){
+  if(deck.auxiliary())return super.onKeyShortcut(key,e);
   if(questions!=null&&questions.listening!=null)return true;
   if(e.isCtrlPressed()&&screen.equals("chat")&&!ws.locked&&timeline!=null){
    if(key==KeyEvent.KEYCODE_F){ws.search(thread);return true;}
@@ -687,6 +691,7 @@ public class Main extends Activity {
  }
  final Drawer.Gesture drawerGesture=new Drawer.Gesture();
  public boolean dispatchTouchEvent(MotionEvent e){
+  if(deck.shade!=null||deck.expanded||deck.auxiliary())return super.dispatchTouchEvent(e);
   computers.outside(e);
   if(composer!=null)composer.mode.chatTouch(e);
   if(questions!=null&&questions.listening!=null){
@@ -709,8 +714,9 @@ public class Main extends Activity {
   }
   return true;
  }
- public void onDestroy(){for(Composer.Extras saved:extras.values())saved.discard();extras.clear();studio.release();version++;media.close();if(figures!=null)figures.shutdown();if(dictation!=null)dictation.cancel();media.posters.pool.shutdownNow();media.worker.shutdownNow();events.shutdownNow();reads.shutdownNow();previews.shutdownNow();io.shutdown();super.onDestroy();}
+ public void onDestroy(){deck.clear();for(Composer.Extras saved:extras.values())saved.discard();extras.clear();studio.release();version++;media.close();if(figures!=null)figures.shutdown();if(dictation!=null)dictation.cancel();media.posters.pool.shutdownNow();media.worker.shutdownNow();events.shutdownNow();reads.shutdownNow();previews.shutdownNow();io.shutdown();super.onDestroy();}
  public void onBackPressed(){
+  if(deck.back())return;
   if(computers.close())return;
   if(questions!=null&&questions.listening!=null){questions.listening.session.cancel();return;}
   if(composer!=null&&(composer.picker.close()||composer.mode.back()))return;

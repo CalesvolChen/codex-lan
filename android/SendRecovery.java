@@ -76,6 +76,7 @@ final class SendRecovery {
   if(same)done.remove("draft"+id).putBoolean("dirty:"+id,true);
   done.apply();
   if(!active){
+   if(same)a.deck.delivered(id,hash);
    if(ok&&same){
     DraftFiles.delivered(a,a.prefs,id,item.optString("files"));
     a.clearExtras(id,item.optString("files"),item.optString("outgoingHash"),draft);
