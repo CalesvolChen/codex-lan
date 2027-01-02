@@ -320,30 +320,27 @@ final class SideList extends TabSwipe {
  void threads(LinearLayout box,List<JSONObject> g){
    boolean recent=view.equals("recent");
    for(JSONObject o:g){
-    LinearLayout line=a.box(false);a.pad(line,10,10);
+    LinearLayout line=a.box(false);
     String id=o.optString("id");boolean open=id.equals(selected);
-    line.setBackground(a.ui.touch(open?a.ui.shade(a.BLUE):0,13));line.setSelected(open);
-    Library.markers(a,line,o,true);
-    TextView title=a.txt(o.optString("title"),15,open?a.BLUE:Main.INK,open);a.one(title);
+    line.setSelected(open);
+    TextView title;
+    if(recent)title=a.board.content(line,o,true,true);
+    else{
+     a.pad(line,10,10);line.setBackground(a.ui.touch(open?a.ui.shade(a.BLUE):0,13));
+     Library.markers(a,line,o,true);
+     title=a.txt(o.optString("title"),15,open?a.BLUE:Main.INK,open);a.one(title);
+     if(o.has("creator")){
+      LinearLayout col=a.box(true);a.fill(line,col);col.addView(title);
+      TextView source=a.txt(Creators.caption(o),12,a.GREY,false);a.one(source);col.addView(source);
+     }else a.fill(line,title);
+     if(a.priority(a.state(o))<3)line.addView(a.badge(a.state(o)));
+    }
     if(a.tablet.landscape())highlights.put(id,()->{
      boolean active=id.equals(selected);
-     line.setSelected(active);line.setBackground(a.ui.touch(active?a.ui.shade(a.BLUE):0,13));
-     title.setTextColor(active?a.BLUE:Main.INK);
-     title.setTypeface(active?android.graphics.Typeface.create("sans-serif-medium",0):android.graphics.Typeface.DEFAULT);
+     line.setSelected(active);line.setBackground(a.ui.touch(active?a.ui.shade(a.BLUE):0,recent?12:13));
+     title.setTextColor(!recent&&active?a.BLUE:Main.INK);
+     title.setTypeface(active||(recent&&TaskScope.unread(o))?android.graphics.Typeface.create("sans-serif-medium",0):android.graphics.Typeface.DEFAULT);
     });
-    if(recent||o.has("creator")){
-     LinearLayout col=a.box(true);a.fill(line,col);col.addView(title);
-     if(recent){
-      String name=o.optString("project").trim();
-      if(name.isEmpty())name="none".equals(o.optString("projectKey","none"))?"常规会话":"未命名项目";
-      TextView project=a.txt(name,13,a.GREY,false);a.one(project);
-      project.setContentDescription("所属项目："+name);col.addView(project);
-     }
-     if(o.has("creator")){
-      TextView source=a.txt(Creators.caption(o),12,a.GREY,false);a.one(source);col.addView(source);
-     }
-    }else a.fill(line,title);
-    if(a.priority(a.state(o))<3)line.addView(a.badge(a.state(o)));
     Ui.click(line,v->{
      if(a.deck.fromSide(o))return;
      if(!line.isSelected())a.ws.open(o);

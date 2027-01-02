@@ -21,6 +21,9 @@ final class TaskFeed {
  static boolean failed(JSONObject t){
   return t.has("queueIssue")||"failed".equals(t.optString("status"))||"interrupted".equals(t.optString("status"));
  }
+ static boolean result(JSONObject t){
+  return !pending(t)&&!t.has("queueIssue")&&!TaskScope.active(t)&&(TaskScope.completed(t)||failed(t));
+ }
  static boolean pending(JSONObject t){
   String state=t.optString("activity");
   return "approval".equals(state)||"input".equals(state);
@@ -35,7 +38,7 @@ final class TaskFeed {
    if(hasDraft.test(t.optString("id")))drafts.add(t);
    if(pending(t)||t.has("queueIssue"))waiting.add(t);
    else if(TaskScope.active(t))active.add(t);
-   else if(TaskScope.completed(t)||failed(t)){
+   else if(result(t)){
     boolean fresh=TaskScope.unread(t);
     if(!fresh&&end(t)<=now-DAY)continue;
     if(fresh)unread++;

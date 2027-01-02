@@ -50,6 +50,13 @@ public class WireFixture {
    .put(obj("id","live","project","Beta","activity","running","recencyAt",2))
    .put(obj("id","none","project","Alpha","activity","approval"))
    .put(obj("id","hidden","archived",true));
+  check(TaskFeed.result(draftRows.getJSONObject(0)),"recent retains old completion");
+  for(String status:new String[]{"completed","failed","interrupted"}){
+   check(TaskFeed.result(obj("status",status)),"result "+status);
+   for(JSONObject live:new JSONObject[]{obj("queued",1),obj("activity","input"),obj("activity","running"),obj("queueIssue","paused")})
+    check(!TaskFeed.result(live.put("status",status)),"active state supersedes "+status);
+  }
+  check(!TaskFeed.result(obj("status","unknown")),"unknown is not a result");
   TaskFeed drafts=new TaskFeed(draftRows,"",now,id->!id.equals("none"));
   check(drafts.drafts.size()==2&&drafts.drafts.get(0).optString("id").equals("live"),"draft order, archived and empty");
   check(drafts.active.size()==1&&drafts.waiting.size()==1&&drafts.done.isEmpty(),"drafts preserve task groups");

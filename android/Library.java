@@ -153,7 +153,7 @@ final class Library {
   indicate(pager.position);
  }
  void renderPage(LinearLayout body,boolean recent){
-  body.removeAllViews();a.pad(body,12,0);
+  body.removeAllViews();a.pad(body,recent?14:12,0);
   boolean filtered=!a.query.trim().isEmpty();
   String prefix=collection();
   creators.filter(a,body,this::render);
@@ -422,21 +422,25 @@ final class Library {
   }
   a.gap(box,10);
  }
- void addThread(LinearLayout box,JSONObject o,boolean withProject){
-  LinearLayout row=a.box(false);row.setBackground(ui.touch(0,14));row.setPadding(a.dp(8),a.dp(5),a.dp(8),a.dp(5));
-  if(withProject)a.add(row,ui.folder(a.key(o),21),24,40);
-  else a.add(row,ui.glyph(TaskScope.unread(o)?"dot":"",a.BLUE,9),24,24);
-  a.space(row,10);
-  LinearLayout col=a.box(true);a.fill(row,col);
-  LinearLayout heading=a.box(false);a.add(col,heading,-1,-2);
-  markers(a,heading,o,withProject);
-  TextView t=a.txt(o.optString("title"),15,INK,TaskScope.unread(o));a.one(t);a.fill(heading,t);
-  if(o.has("creator")){TextView source=a.txt(Creators.caption(o),12,GREY,false);a.one(source);col.addView(source);}
-  if(!o.optString("legacyFolder").isEmpty())col.addView(a.txt("仅 LAN 隐藏",12,GREY,false));
-  if(withProject){a.gap(col,4);TextView p=a.txt(o.optString("project"),13,GREY,false);a.one(p);col.addView(p);}
-  a.space(row,10);String s=a.state(o);
-  if(!s.equals("idle"))row.addView(a.badge(s));else row.addView(a.txt(a.time(o),12,GREY,false));
-  row.setMinimumHeight(a.dp(withProject?66:46));
+ void addThread(LinearLayout box,JSONObject o,boolean recent){
+  LinearLayout row=a.box(false);
+  if(recent){
+   row.setSelected(o.optString("id").equals(a.thread));
+   a.board.content(row,o,false,true);
+  }else{
+   row.setBackground(ui.touch(0,14));a.pad(row,8,5);
+   a.add(row,ui.glyph(TaskScope.unread(o)?"dot":"",a.BLUE,9),24,24);
+   a.space(row,10);
+   LinearLayout col=a.box(true);a.fill(row,col);
+   LinearLayout heading=a.box(false);a.add(col,heading,-1,-2);
+   markers(a,heading,o,false);
+   TextView t=a.txt(o.optString("title"),15,INK,TaskScope.unread(o));a.one(t);a.fill(heading,t);
+   if(o.has("creator")){TextView source=a.txt(Creators.caption(o),12,GREY,false);a.one(source);col.addView(source);}
+   if(!o.optString("legacyFolder").isEmpty())col.addView(a.txt("仅 LAN 隐藏",12,GREY,false));
+   a.space(row,10);String s=a.state(o);
+   if(!s.equals("idle"))row.addView(a.badge(s));else row.addView(a.txt(a.time(o),12,GREY,false));
+   row.setMinimumHeight(a.dp(46));
+  }
   a.tablet.row(row,o);
   if(!o.optBoolean("viewOnly"))row.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
   Ui.click(row,v->{a.returnY=a.scroll.getScrollY();a.projectName=o.optString("project");a.chat(o);});a.add(box,row,-1,-2);
