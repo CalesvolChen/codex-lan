@@ -14,6 +14,9 @@ final class ClipPlayer extends Dialog {
  final Media media;
  final File file;
  final VideoView video;
+ final SurfaceView surface;
+ RangeVideo ranges;
+ android.media.MediaPlayer remote;
  android.media.MediaPlayer player;
  final FrameLayout root,stage,overlay;
  final LinearLayout bar,deck;
@@ -25,7 +28,7 @@ final class ClipPlayer extends Dialog {
  final Runnable tick=new Runnable(){
   public void run(){
    if(!isShowing()||!shown||!ready||dragging)return;
-   if(!finished)position(video.getCurrentPosition());
+   if(!finished)position(player.getCurrentPosition());
    if(playing)a.h.postDelayed(this,100);
   }
  };
@@ -40,6 +43,12 @@ final class ClipPlayer extends Dialog {
   root=new FrameLayout(a);root.setBackgroundColor(dark?0xff191a1e:0xfff8f9fb);
   stage=new FrameLayout(a);root.addView(stage,-1,-1);
   video=new VideoView(a);stage.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+  surface=file==null?new SurfaceView(a):null;
+  if(surface!=null){
+   video.setVisibility(View.GONE);
+   stage.addView(surface,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+   stage.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->fitStream());
+  }
   overlay=new FrameLayout(a);root.addView(overlay,-1,-1);
   preview=clock(Color.WHITE);preview.setTextSize(17);a.pad(preview,18,11);
   preview.setBackground(a.bg(0xd91c1c20,24));preview.setVisibility(View.GONE);
@@ -60,13 +69,13 @@ final class ClipPlayer extends Dialog {
    overlay.setContentDescription("单击显示或隐藏控件，双击播放或暂停，左右滑动切换媒体，拖动进度条快进快退");
    a.add(bar,a.ui.action("chat","定位原消息",20,INK,()->Album.locate(a,source)),44,46);
   }
-  if(file.length()<=16777216)a.add(bar,a.ui.action("share","分享",19,INK,()->{
+  if(file!=null&&file.length()<=16777216)a.add(bar,a.ui.action("share","分享",19,INK,()->{
    pause();media.worker.execute(()->{
     try{byte[] bytes=Transfers.read(file);a.h.post(()->{if(isShowing()&&a.resumed)media.share(name,bytes);});}
     catch(Exception failure){a.h.post(()->a.toast("请重新打开视频后分享"));}
    });
   }),44,46);
-  a.add(bar,a.ui.action("save","保存",21,INK,()->{pause();media.pendingFile=file;media.save(name,null);}),44,46);
+  a.add(bar,a.ui.action("save","保存",21,INK,()->{pause();if(file==null){media.fetch("/media",source,name,false);return;}media.pendingFile=file;media.save(name,null);}),44,46);
 
   bar.setClickable(true);
   deck=a.box(false);deck.setClickable(true);deck.setPadding(a.dp(9),0,a.dp(4),0);
@@ -95,16 +104,41 @@ final class ClipPlayer extends Dialog {
    }
    public void onStopTrackingTouch(SeekBar s){dragging=false;jump(s.getProgress());s.invalidate();}
   });
-  video.setOnPreparedListener(p->{
-   player=p;ready=true;video.setContentDescription("视频已就绪");
+  android.media.MediaPlayer.OnPreparedListener prepared=p->{
+   player=p;ready=true;fitStream();(surface==null?video:surface).setContentDescription("视频已就绪");
    seek.setMax(Math.max(1,p.getDuration()));seek.setEnabled(true);total.setText(time(p.getDuration()));
    if(a.resumed&&isShowing())start();else state(false);
-  });
-  video.setOnCompletionListener(p->{finished=true;position(seek.getMax());state(false);});
-  video.setOnErrorListener((p,what,extra)->{
+  };
+  android.media.MediaPlayer.OnCompletionListener done=p->{finished=true;position(seek.getMax());state(false);};
+  android.media.MediaPlayer.OnErrorListener failed=(p,what,extra)->{
    ready=false;seek.setEnabled(false);state(false);a.toast("无法播放，请保存后打开");return true;
-  });
+  };
+  if(surface==null){
+   video.setOnPreparedListener(prepared);video.setOnCompletionListener(done);video.setOnErrorListener(failed);
+  }else{
+   ranges=new RangeVideo(a.link,source);
+   remote=new android.media.MediaPlayer();
+   remote.setOnPreparedListener(prepared);remote.setOnCompletionListener(done);remote.setOnErrorListener(failed);
+   surface.getHolder().addCallback(new SurfaceHolder.Callback(){
+    boolean started;
+    public void surfaceCreated(SurfaceHolder h){
+     if(remote==null)return;
+     remote.setDisplay(h);
+     if(!started)try{started=true;remote.setDataSource(ranges);remote.prepareAsync();}
+     catch(Exception e){failed.onError(remote,0,0);}
+    }
+    public void surfaceChanged(SurfaceHolder h,int format,int w,int height){}
+    public void surfaceDestroyed(SurfaceHolder h){if(remote!=null){pause();remote.setDisplay(null);}}
+   });
+  }
   setOnDismissListener(d->{
+   ready=false;
+   if(remote!=null){
+    ranges.close();
+    android.media.MediaPlayer old=remote;remote=null;
+    old.setOnPreparedListener(null);old.setOnCompletionListener(null);old.setOnErrorListener(null);
+    new Thread(old::release,"video-release").start();
+   }
    a.h.removeCallbacks(fade);a.h.removeCallbacks(tick);video.stopPlayback();
    if(media.previewDialog==this)media.previewDialog=null;
   });
@@ -122,7 +156,16 @@ final class ClipPlayer extends Dialog {
   int s=Math.max(0,ms/1000);return String.format(Locale.ROOT,"%02d:%02d",s/60,s%60);
  }
  void open(){
-  media.close();media.previewDialog=this;show();getWindow().setLayout(-1,-1);video.setVideoPath(file.getAbsolutePath());
+  media.close();media.previewDialog=this;show();getWindow().setLayout(-1,-1);if(file!=null)video.setVideoPath(file.getAbsolutePath());
+ }
+ void fitStream(){
+  if(remote==null||!ready)return;
+  int w=remote.getVideoWidth(),h=remote.getVideoHeight(),height=stage.getHeight()-stage.getPaddingTop()-stage.getPaddingBottom();
+  if(w<=0||h<=0||height<=0||stage.getWidth()<=0)return;
+  double scale=Math.min((double)stage.getWidth()/w,(double)height/h);
+  int width=(int)(scale*w);height=(int)(scale*h);
+  if(surface.getLayoutParams().width!=width||surface.getLayoutParams().height!=height)
+   surface.setLayoutParams(new FrameLayout.LayoutParams(width,height,Gravity.CENTER));
  }
  void position(int ms){
   seek.setProgress(ms);
@@ -174,7 +217,7 @@ final class ClipPlayer extends Dialog {
      if(Math.max(Math.abs(dx),Math.abs(dy))<=slop)return true;
      if(Math.abs(dx)<=Math.abs(dy)){ignore=true;return true;}
      horizontal=dragging=true;resume=playing;
-     origin=finished?seek.getMax():video.getCurrentPosition();
+     origin=finished?seek.getMax():player.getCurrentPosition();
      pause();preview.setVisibility(View.VISIBLE);
     }
     int range=Math.min(120000,seek.getMax());
@@ -199,11 +242,11 @@ final class ClipPlayer extends Dialog {
   finished=false;player.seekTo(ms,android.media.MediaPlayer.SEEK_CLOSEST);position(ms);state(playing);
  }
  void start(){
-  if(finished){video.seekTo(0);finished=false;}
-  video.start();state(true);
+  if(finished){player.seekTo(0);finished=false;}
+  if(remote!=null)remote.start();else video.start();state(true);
  }
  void toggle(){if(ready){if(playing)pause();else start();}}
- void pause(){if(ready&&playing){video.pause();state(false);}}
+ void pause(){if(ready&&playing){if(remote!=null)remote.pause();else video.pause();state(false);}}
  void state(boolean run){
   playing=run;
   toggle.setContentDescription(finished?"重新播放":run?"暂停":"播放");
@@ -213,13 +256,13 @@ final class ClipPlayer extends Dialog {
  // Equal vertical insets keep the video centered even when the title needs space.
  void fitVideo(){
   int inset=immersive&&bar.getVisibility()==View.INVISIBLE?0:bar.getBottom()+a.dp(4);
-  stage.setPadding(0,inset,0,inset);
+  stage.setPadding(0,inset,0,inset);fitStream();
  }
  void showControls(boolean visible){
   a.h.removeCallbacks(fade);a.h.removeCallbacks(tick);
   if(shown!=visible){
    shown=visible;
-   if(visible&&ready&&!playing&&!finished&&!dragging)position(video.getCurrentPosition());
+   if(visible&&ready&&!playing&&!finished&&!dragging)position(player.getCurrentPosition());
    for(View v:new View[]{bar,deck}){
     v.animate().cancel();v.setVisibility(View.VISIBLE);
     v.animate().alpha(visible?1:0).translationY(visible?0:(v==deck?1:-1)*a.dp(9)).setDuration(180)

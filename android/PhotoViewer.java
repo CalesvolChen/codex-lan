@@ -81,7 +81,7 @@ final class PhotoViewer {
   backdrop=Main.dark?0xff1b1c20:0xfff8f9fb;
   root=new FrameLayout(a);root.setBackgroundColor(backdrop);
   LinearLayout column=a.box(true);root.addView(column,-1,-1);
-  toolbar=new PreviewBar(a,"",this::leave,()->media.share(name,data),()->media.save(name,data));
+  toolbar=new PreviewBar(a,"",this::leave,()->media.share(Media.proxy(source)?name+".jpg":name,data),()->{if(Media.proxy(source))media.fetch("/media",source,name,false);else media.save(name,data);});
   if(images!=null&&!images.isEmpty()&&images.get(0).optBoolean("album"))
    a.add(toolbar,a.ui.action("chat","定位原消息",20,Main.INK,()->Album.locate(a,source)),44,48);
   column.addView(toolbar);
@@ -118,7 +118,7 @@ final class PhotoViewer {
   return b!=null?b:media.thumbnails.get(a.version+":true:"+item);
  }
  void switchTo(JSONObject item){
-  if(Clip.video(item.optString("name"))||item.optLong("size")>16777216){
+  if(Clip.video(item.optString("name"))){
    dialog.dismiss();media.fetch("/media",item,item.optString("name"),true,images);
   }else load(item);
  }
@@ -129,7 +129,7 @@ final class PhotoViewer {
   if(first&&origin!=null)shade(0);
   int token=++ticket,rev=a.version,pos=images==null?-1:images.indexOf(item);
   Link link=a.link;name=item.optString("name");data=null;controls(false);
-  String label=item.optString("displayName",name);
+  String label=item.optString("displayName",name)+(Media.proxy(item)?" · 预览图，保存为原图":"");
   toolbar.title.setText(pos>=0&&images.size()>1?(pos+1)+" / "+images.size()+("图片".equals(label)?"":"   "+label):label);
   stage.removeAllViews();
   Bitmap placeholder=first?null:preview(item);

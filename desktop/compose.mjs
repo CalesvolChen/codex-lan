@@ -14,7 +14,7 @@ export function projects(db){
 
 export function validMessage({text,files}){
  return typeof text==='string'&&text.length<=32000&&
-  (text.trim().length>0||(Array.isArray(files)&&files.length>0&&files.length<=10));
+  (text.trim().length>0||(Array.isArray(files)&&files.length>0&&files.length<=128));
 }
 
 export function prepare(root,text,files=[]){

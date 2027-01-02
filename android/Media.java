@@ -31,7 +31,7 @@ final class Media {
     if(this!=a.editor||c==null||!hasFocus()||!isEnabled()||a.mobile.readonly||
        a.mobile.readonly||c.answering()||!PasteText.asFile(text))return false;
     if(a.sending||c.queueing){a.toast("请在发送完成后重新粘贴");return true;}
-    if(c.files.size()>=10){a.toast("最多添加 10 项，请移除附件后重新粘贴");return true;}
+    if(c.files.size()>=128){a.toast("最多添加 128 项，请移除附件后重新粘贴");return true;}
     Composer.Part part=new Composer.Part(null,"粘贴文本-"+java.util.UUID.randomUUID().toString().substring(0,8)+".txt",false);
     part.bytes=text.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
     c.files.add(part);
@@ -125,7 +125,7 @@ final class Media {
   File download=pendingFile;pendingFile=null;
   if(r!=Activity.RESULT_OK){if(code==88&&cameraUri!=null){LocalFiles.file(a,cameraUri).delete();cameraUri=null;}return;}
   if(code==88){
-   if(!a.thread.equals(cameraThread)){clearCamera();a.toast("会话已切换，请重新拍摄");return;}if(a.composer==null||a.composer.files.size()>=10){clearCamera();return;}
+   if(!a.thread.equals(cameraThread)){clearCamera();a.toast("会话已切换，请重新拍摄");return;}if(a.composer==null||a.composer.files.size()>=128){clearCamera();return;}
    if(cameraUri!=null&&LocalFiles.file(a,cameraUri).length()>0){
     Composer.Part shot=new Composer.Part(cameraUri,"camera.jpg",true);shot.cameraFile=LocalFiles.file(a,cameraUri);a.composer.files.add(shot);cameraUri=null;a.composer.render();return;
    }
@@ -172,12 +172,12 @@ final class Media {
    if(only>=0&&i!=only)continue;
    JSONObject f=files.optJSONObject(i);String name=f.optString("name");
    String fileName=f.optString("fileName","");
-   boolean image=fileName.isEmpty()&&name.toLowerCase(Locale.ROOT).matches(".*[.](png|jpe?g|gif|webp)");
+   boolean image=fileName.isEmpty()&&name.toLowerCase(Locale.ROOT).matches(".*[.](png|jpe?g|gif|webp|bmp|tiff?|avif|heic)");
    if(placed!=null&&placed.contains(i)||m.optBoolean("user")&&photosFirst!=image)continue;
    String label=!fileName.isEmpty()?fileName:image&&m.optBoolean("user")?"图片":name;
    JSONObject b=Workspace.obj("id",owner,"pos",m.optLong("pos"),"index",i,"name",name,"size",f.optLong("size"),"displayName",label);
    if(Clip.video(name)&&fileName.isEmpty()){Clip.add(this,row,b,name,true,f);continue;}
-   boolean photo=image&&f.optLong("size")<=16777216;
+   boolean photo=image;
    if(photo){
     boolean compact=m.optBoolean("user")&&photosFirst;
     images.add(b);ImageView thumb=new ImageView(a);
@@ -261,13 +261,14 @@ final class Media {
  private final android.util.LruCache<String,byte[]> photos=new android.util.LruCache<String,byte[]>(16*1024*1024){
   protected int sizeOf(String key,byte[] bytes){return bytes.length;}
  };
+ static boolean proxy(JSONObject b){return b!=null&&(b.optLong("size")>16777216||b.optString("name").toLowerCase(Locale.ROOT).matches(".*[.](bmp|tiff?|avif|heic)"));}
  byte[] image(Link link,JSONObject b,int revision,java.util.function.BooleanSupplier valid)throws Exception{
   String key=revision+":"+link.pin+":"+b.optString("id")+":"+b.optLong("pos")+":"+b.optInt("index")+":"+b.optString("name")+":"+b.optLong("size")+":"+b.optString("projectPath","");
   byte[] data=photos.get(key);
   if(data==null){
    Link l=new Link(link.base,link.pin);l.token=link.token;
    if(!valid.getAsBoolean())throw new InterruptedIOException();
-   data=b.optLong("size")>0&&b.optLong("size")<2097152?bytes(l,"/media",b):Transfers.read(Transfers.download(a,l,b,valid));
+   data=proxy(b)&&!b.has("tool")?bytes(l,"/media",new JSONObject(b.toString()).put("screen",true)):b.optLong("size")>0&&b.optLong("size")<2097152?bytes(l,"/media",b):Transfers.read(Transfers.download(a,l,b,valid));
    if(valid.getAsBoolean())photos.put(key,data);
   }
   return data;
@@ -275,19 +276,22 @@ final class Media {
  void fetch(String route,JSONObject b,String name,boolean preview){fetch(route,b,name,preview,null);}
  void fetch(String route,JSONObject b,String name,boolean preview,java.util.List<JSONObject> images){
   String lower=name.toLowerCase(Locale.ROOT);
-  if(preview&&route.equals("/media")&&(lower.endsWith(".zip")||lower.endsWith(".html")&&b.optLong("size")>16777216)){
+  if(preview&&route.equals("/media")&&(lower.endsWith(".html")&&b.optLong("size")>16777216)){
    if(lower.endsWith(".html"))a.toast("HTML 超过 16 MB，请保存后打开");
    fetch(route,b,name,false,images);return;
   }
   if(preview&&route.equals("/media")){a.root.requestFocus();a.hide();}
-  if(preview&&route.equals("/media")&&b.optLong("size")<=16777216&&name.toLowerCase(Locale.ROOT).matches(".*[.](png|jpe?g|gif|webp)")){
+  if(preview&&route.equals("/media")&&name.toLowerCase(Locale.ROOT).matches(".*[.](png|jpe?g|gif|webp|bmp|tiff?|avif|heic)")){
    new PhotoViewer(this,images).open(b);return;
+  }
+  if(preview&&route.equals("/media")&&Clip.video(name)&&b.optLong("size")>2097152){
+   new ClipPlayer(this,null,name,b,images).open();return;
   }
   int rev=a.version;Link connection=a.link;
   TextView detail=a.txt(name,15,a.GREY,false);
   boolean chunked=route.equals("/media");
-  boolean head=chunked&&preview&&!lower.endsWith(".html")&&TextHead.supported(name)&&b.optLong("size")>524288;
-  if(head)detail.setText(name+"\n"+android.text.format.Formatter.formatShortFileSize(a,b.optLong("size"))+" · 只读取开头");
+  boolean head=chunked&&preview&&!lower.endsWith(".html")&&TextHead.supported(name)&&b.optLong("size")>TextHead.LIMIT;
+  if(head)detail.setText(name+" · 分页读取");
   Prompt prompt=new Prompt(a).setTitle(head?"正在读取预览":preview?"正在加载文件":"正在下载").setView(detail).setNegativeButton(head?"取消":"取消下载",null);
   if(chunked&&!head)prompt.setNeutralButton("暂停并稍后续传",null);
   // Dismissing this dialog interrupts the transfer. Require an explicit action.
@@ -295,10 +299,14 @@ final class Media {
   if(progress==null)return;
   worker.execute(()->{try{Link l=new Link(connection.base,connection.pin);l.token=connection.token;
    if(head){
-    JSONObject first=l.post("/media",new JSONObject(b.toString()).put("offset",0));
+    long offset=b.optLong("textOffset");
+    JSONObject first=l.post("/media",new JSONObject(b.toString()).put("offset",offset));
     byte[] data=android.util.Base64.decode(first.getString("data"),0);
-    if(data.length!=Math.min(first.getLong("size"),524288L)||!Transfers.hash(data).equals(first.getString("check")))throw new IOException("chunk");
+    if(data.length!=Math.min(first.getLong("size")-offset,524288L)||!Transfers.hash(data).equals(first.getString("check")))throw new IOException("chunk");
+    if(b.has("textVersion")&&!first.getString("version").equals(b.optString("textVersion")))throw new IOException("changed");
     String text=TextHead.decode(data);
+    long next=offset+text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+    JSONObject more=next<first.getLong("size")?new JSONObject(b.toString()).put("textOffset",next).put("textVersion",first.getString("version")):null;
     a.h.post(()->{
      if(!progress.isShowing())return;
      progress.dismiss();if(rev!=a.version||!a.resumed||a.ws.locked)return;
@@ -307,7 +315,8 @@ final class Media {
      LinearLayout bar=a.box(false);a.add(bar,a.ui.action("back","返回",23,a.INK,d::dismiss),44,44);
      TextView title=a.txt(name,15,a.INK,true);a.one(title);a.fill(bar,title);
      a.add(bar,a.button("保存全文",a.INK,a.WHITE,()->{d.dismiss();fetch(route,b,name,false);}),-2,46);
-     box.addView(bar);box.addView(a.txt("仅预览开头 · 保存后可查看完整文件",13,a.GREY,false));
+     if(more!=null)a.add(bar,a.button("下一页",a.LIGHT,a.BLUE,()->{d.dismiss();fetch(route,more,name,true);}),-2,46);
+     box.addView(bar);box.addView(a.txt("从第 "+(offset+1)+" 字节开始 · "+(more==null?"末页":"可继续阅读"),13,a.GREY,false));
      new TextPreview(a,box,text,false);
      if(!a.ws.get("lock").isEmpty())d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
      d.setContentView(box);d.show();
@@ -325,6 +334,7 @@ final class Media {
     a.h.post(()->{
      if(!progress.isShowing())return;progress.dismiss();if(rev!=a.version||!a.resumed||a.ws.locked)return;
 
+     if(preview&&ArchivePreview.handles(lower)){ArchivePreview.open(this,file,name,rev);return;}
      if(play)new ClipPlayer(this,file,name,b,images).open();else if(small!=null)preview(small,name,0);else{pendingFile=file;save(name,null);}
     });return;
    }

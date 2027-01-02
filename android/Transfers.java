@@ -15,13 +15,13 @@ final class Transfers {
   return a.getContentResolver().openInputStream(f.uri);
  }
  static JSONArray upload(Main a,Link l,List<Composer.Part> parts,String id)throws Exception{
-  int total=0,rev=a.version;JSONArray result=new JSONArray();byte[] buf=new byte[524288];
+  int rev=a.version;JSONArray result=new JSONArray();byte[] buf=new byte[524288];
   for(Composer.Part f:parts){
    Transit.Job job=a.transit.new Job(f.name);
    try{
-   int size=0;MessageDigest digest=MessageDigest.getInstance("SHA-256");
-   try(InputStream s=open(a,f)){for(int n;(n=s.read(buf))!=-1;){if(!job.proceed())throw new InterruptedIOException("cancel");size+=n;if((total+=n)>104857600)throw new IOException("size");digest.update(buf,0,n);}}
-   if(size<=0)throw new IOException("empty");String key=hex(digest.digest());
+   long size=0;MessageDigest digest=MessageDigest.getInstance("SHA-256");
+   try(InputStream s=open(a,f)){for(int n;(n=s.read(buf))!=-1;){if(!job.proceed())throw new InterruptedIOException("cancel");size+=n;digest.update(buf,0,n);}}
+   if(size==0&&f.image)throw new IOException("empty");String key=hex(digest.digest());
    JSONObject file=obj("id",id,"digest",key,"name",f.name,"size",size,"image",f.image);
    try(InputStream input=open(a,f)){
     TransferWire.upload(l,file,input,buf,(percent,rate,eta)->{

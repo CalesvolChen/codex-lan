@@ -12,7 +12,7 @@ import {revocations,stopRevoked} from './revocations.mjs';
 import {queue} from './queue.mjs';
 import {review,transfer,assemble,part,projectRoot} from './library.mjs';
 import {dirname,basename,resolve} from 'node:path';
-import {workspace,models,defaultModel,settings,find,tasks,media,assistantText} from './workspace.mjs';
+import {workspace,models,defaultModel,settings,find,tasks,media,assistantText,toolParts} from './workspace.mjs';
 import {createSocket} from 'node:dgram';
 import {answerReceipts,answerOnce} from './answer-receipts.mjs';
 import {question,batch,validate,questionStream} from './answers.mjs';
@@ -410,7 +410,7 @@ async function route(q,b,reply,r){
   const p=(localProjects||catalog()).find(p=>p.id===key);
   const folder=p&&projectRoot(p.rootPaths[0],[p]);
   if(!folder)return reply(403);
-  const request=q.url==='/media'?{op:'preview',path:b.projectPath,name:b.name,offset:b.offset}:b;
+  const request=q.url==='/media'?{op:'preview',path:b.projectPath,name:b.name,offset:b.offset,screen:b.screen}:b;
   try{return reply(200,await review(folder,request))}catch{return reply(422)}
  }
  if(guest){
@@ -775,7 +775,7 @@ async function route(q,b,reply,r){
  if(!test&&(q.url==='/review'||q.url==='/media'&&b.projectPath!=null)){
   const folder=target.folder;
   if(!folder)return reply(403);
-  const request=q.url==='/media'?{op:'preview',path:b.projectPath,name:b.name,offset:b.offset}:b;
+  const request=q.url==='/media'?{op:'preview',path:b.projectPath,name:b.name,offset:b.offset,screen:b.screen}:b;
   try{return reply(200,await review(folder,request))}catch{return reply(422)}
  }
  if(q.url==='/turnfiles'){
@@ -801,6 +801,16 @@ async function route(q,b,reply,r){
  }
  if(q.url==='/tasks')return reply(200,tasks(db,target,b));
  if(q.url==='/media'){
+  if(Number.isSafeInteger(b.tool)&&Number.isSafeInteger(b.pos)){
+   const row=db('thread_history_1',d=>d.prepare("SELECT item_json FROM thread_items WHERE thread_id=? AND rollout_ordinal=? AND item_type='mcpToolCall'").get(b.id,b.pos));
+   const part=row&&toolParts(JSON.parse(row.item_json)).find(p=>p.index===b.tool&&p.name===b.name);
+   if(!part)return reply(404);
+   const bytes=Buffer.from(part.data,'base64'),size=bytes.length;
+   if(b.offset==null)return size<=16777216?reply(200,{data:part.data}):reply(413);
+   if(!Number.isSafeInteger(b.offset)||b.offset<0||b.offset>=size)return reply(416);
+   const chunk=bytes.subarray(b.offset,b.offset+524288);
+   return reply(200,{size,version:hash(bytes),data:chunk.toString('base64'),check:hash(chunk)});
+  }
   const row=db('thread_history_1',d=>d.prepare("SELECT item_json FROM thread_items WHERE thread_id=? AND rollout_ordinal=? AND item_type IN ('userMessage','agentMessage')").get(b.id,b.pos));
   if(b.visualization!=null){
    const result=row&&await visualization(JSON.parse(row.item_json),target.id,b.visualization).catch(()=>null);
@@ -809,8 +819,8 @@ async function route(q,b,reply,r){
   const item=row&&media(JSON.parse(row.item_json),target,root)[b.index];
   if(!item?.path||item.name!==b.name)return reply(404);
   if(item.projectDoc&&!target.projectFiles)return reply(403);
-  if(b.thumbnail===true){
-   const image=await thumbnail(item);
+  if(b.thumbnail===true||b.screen===true){
+   const image=await thumbnail(item,b.screen===true);
    return image?reply(200,image):reply(404);
   }
   if(b.posterKey&&b.offset==null){

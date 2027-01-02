@@ -252,12 +252,12 @@ final class Composer {
  void choose(){
   if(a.mobile.readonly){a.toast("只读会话不能添加附件");return;}
   if(a.sending)return;
-  if(files.size()>=10){a.toast("最多选择 10 项");return;}
+  if(files.size()>=128){a.toast("单条消息最多 128 项");return;}
   AttachMenu.show(a,plus,index->{int i=new int[]{2,0,1}[index];if(i==2){a.media.camera();return;}
    Intent it;
    if(i==0){
     it=new Intent("android.provider.action.PICK_IMAGES").setType("image/*");
-    if(files.size()<9)it.putExtra("android.provider.extra.PICK_IMAGES_MAX",10-files.size());
+    if(android.os.Build.VERSION.SDK_INT>=33&&files.size()<127)it.putExtra("android.provider.extra.PICK_IMAGES_MAX",Math.min(android.provider.MediaStore.getPickImagesMaxLimit(),128-files.size()));
     try{a.startActivityForResult(it,PHOTO);return;}catch(ActivityNotFoundException ignored){}
     it=new Intent(Intent.ACTION_PICK,android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
    }else it=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
@@ -270,7 +270,7 @@ final class Composer {
   for(int n=0;n<(clip==null?1:clip.getItemCount());n++){
    Uri u=clip==null?data.getData():clip.getItemAt(n).getUri();
    if(u==null||!"content".equals(u.getScheme()))continue;
-   if(files.size()>=10){a.toast("仅添加前 10 项");break;}
+   if(files.size()>=128){a.toast("仅添加前 128 项");break;}
    String name=code==PHOTO?"image.jpg":"file";
    try(Cursor c=a.getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
     if(c!=null&&c.moveToFirst()&&!c.isNull(0))name=c.getString(0);

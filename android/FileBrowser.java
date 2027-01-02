@@ -15,6 +15,7 @@ final class FileBrowser {
  final ContentPane.Empty empty;
  final ListView list;
  final ArrayList<JSONObject> project=new ArrayList<>();
+ String cursor="";
  int offset,ticket;
  boolean busy,error;
  String folder="",query="";
@@ -52,7 +53,7 @@ final class FileBrowser {
  }
  String name(JSONObject f){return f.optString("path",f.optString("name"));}
  void reset(){
-  ticket++;a.h.removeCallbacks(lookup);project.clear();offset=0;busy=true;error=false;
+  ticket++;a.h.removeCallbacks(lookup);project.clear();cursor="";offset=0;busy=true;error=false;
   pane.metadata("");status.setVisibility(!query.isEmpty()||folder.isEmpty()?View.GONE:View.VISIBLE);
   status.setText("‹  "+folder);empty.setText("正在加载…");adapter.notifyDataSetChanged();list.setSelection(0);
   a.h.postDelayed(lookup,query.isEmpty()?0:300);
@@ -60,14 +61,17 @@ final class FileBrowser {
  void load(){
   if(!pane.live()||offset<0)return;
   int token=ticket;busy=true;error=false;
-  a.ws.api("/review",obj("id",source,"op",query.isEmpty()?"tree":"search","path",folder,"query",query,"offset",offset),r->{
+  a.ws.api("/review",obj("id",source,"op",query.isEmpty()?"tree":"search","path",folder,"query",query,"offset",offset,"cursor",cursor),r->{
    if(!pane.live()||token!=ticket)return;
+   if(r.optBoolean("reset")){reset();return;}
+   cursor=r.optString("cursor");
    busy=false;JSONArray rows=r.optJSONArray("rows");
    for(int i=0;i<rows.length();i++)project.add(rows.optJSONObject(i));
-   offset=query.isEmpty()&&rows.length()>0&&project.size()<r.optInt("total")?project.size():-1;
+   offset=!cursor.isEmpty()||query.isEmpty()&&rows.length()>0&&project.size()<r.optInt("total")?project.size():-1;
    status.setVisibility(!query.isEmpty()||folder.isEmpty()?View.GONE:View.VISIBLE);
    status.setText("‹  "+folder);
-   pane.metadata(project.size()+" 项");empty.setText(query.isEmpty()?"此目录为空":"没有匹配的文件");pane.fit();
+   pane.metadata(project.size()+" 项"+(cursor.isEmpty()?"":" · 更多"));empty.setText(query.isEmpty()?"此目录为空":cursor.isEmpty()?"没有匹配的文件":"正在搜索…");pane.fit();
+   if(!cursor.isEmpty()&&rows.length()==0){busy=true;a.h.postDelayed(lookup,50);}
    adapter.notifyDataSetChanged();
   },()->{if(token==ticket&&pane.live()){busy=false;error=true;status.setVisibility(View.VISIBLE);status.setText("点此重试");empty.setText("文件加载失败");pane.fit();}});
  }

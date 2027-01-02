@@ -364,6 +364,20 @@ final class Studio {
   }
  }
  void step(JSONObject x,int offset){
+  JSONArray assets=x.optJSONArray("assets");
+  if(offset==0&&assets!=null&&assets.length()>0){
+   String id=a.thread;
+   String[] names=new String[assets.length()+1];names[0]="查看完整工具结果";
+   for(int i=1;i<names.length;i++)names[i]=assets.optJSONObject(i-1).optString("name");
+   menu("工具输出",names,i->{
+    if(!a.thread.equals(id))return;
+    if(i==0){stepText(x,0);return;}
+    JSONObject part=assets.optJSONObject(i-1);
+    a.media.fetch("/media",obj("id",id,"pos",x.optLong("pos"),"tool",part.optInt("index"),"name",names[i],"size",part.optLong("size")),names[i],true);
+   });
+  }else stepText(x,offset);
+ }
+ void stepText(JSONObject x,int offset){
   boolean command="commandExecution".equals(x.optString("type"));
   String title=x.optString("title"),body=x.optString("body");
   if(command&&offset==0)body=title+"\n\n"+body;

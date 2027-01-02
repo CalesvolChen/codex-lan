@@ -39,10 +39,10 @@ final class DraftFiles {
     try(InputStream in=Transfers.open(a,source);FileOutputStream out=new FileOutputStream(temp)){
      byte[] buf=new byte[65536];long total=0;
      for(int n;(n=in.read(buf))!=-1;){
-      if((total+=n)>104857600)throw new IOException();
-      out.write(buf,0,n);
+      if(total%8388608==0&&temp.getUsableSpace()<33554432L+n)throw new IOException();
+      out.write(buf,0,n);total+=n;
      }
-     if(total==0)throw new IOException();
+     if(total==0&&source.image)throw new IOException();
      out.getFD().sync();
     }
     if(!temp.renameTo(target))throw new IOException();

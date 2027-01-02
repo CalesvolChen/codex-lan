@@ -87,6 +87,20 @@ export function find(db,available,b,group=t=>t){
   return {matches};
  })
 }
+// Resolve only bytes actually embedded in the selected tool call. Never open a tool-provided URI.
+const formats=new Map([['image/png','png'],['image/jpeg','jpg'],['image/gif','gif'],['image/webp','webp'],
+ ['audio/wav','wav'],['audio/mpeg','mp3'],['audio/mp4','m4a'],['application/pdf','pdf']]);
+export function toolParts(m){
+ const content=m.result?.content;
+ if(m.type!=='mcpToolCall'||!Array.isArray(content))return [];
+ return content.flatMap((p,index)=>{
+  const data=p?.resource?.blob??p?.data;
+  if(typeof data!=='string'||!data.length||!['image','audio','resource'].includes(p.type))return [];
+  const ext=formats.get(p.resource?.mimeType||p.mimeType)||'bin';
+  const size=Buffer.byteLength(data,'base64');
+  return [{index,name:'tool-'+(index+1)+'.'+ext,size,data}];
+ });
+}
 export function tasks(db,t,b={}){
  const steps=db('thread_history_1',d=>d.prepare("SELECT rollout_ordinal AS pos,item_json FROM thread_items WHERE thread_id=? AND rollout_ordinal<? AND item_type IN ('commandExecution','fileChange','plan','collabAgentToolCall','mcpToolCall','webSearch') ORDER BY rollout_ordinal DESC LIMIT 30").all(t.id,b.before||Number.MAX_SAFE_INTEGER).map(r=>{
   const m=JSON.parse(r.item_json);
@@ -98,8 +112,20 @@ export function tasks(db,t,b={}){
   }
   if(m.type==='fileChange')body=(m.changes||[]).map(c=>c.path+'\n'+c.diff).join('\n');
   if(m.agentsStates)body=JSON.stringify(m.agentsStates,null,2);
-  if(m.type==='mcpToolCall')body=m.error?.message||m.result?.content?.filter(x=>x.type==='text').map(x=>x.text).join('\n')||'';
-  return {pos:r.pos,title:String(title).slice(0,4096),type:m.type,state:m.status||'',body:String(body).slice(b.offset||0,(b.offset||0)+65536),cut:String(body).length>(b.offset||0)+65536}
+  if(m.type==='mcpToolCall'){
+   const result=m.result||{},parts=[];
+   if(m.error)parts.push(JSON.stringify(m.error,null,2));
+   for(const part of Array.isArray(result.content)?result.content:[]){
+    if(part.type==='text')parts.push(part.text);
+    else if(part.type==='image'||part.type==='audio')parts.push('['+part.type+' · '+(part.mimeType||'')+']');
+    else parts.push(JSON.stringify(part,(k,v)=>k==='blob'?'[binary]':v,2));
+   }
+   const structured=result.structuredContent??result.structured_content;
+   if(structured!=null)parts.push(JSON.stringify(structured,null,2));
+   if(!parts.length)parts.push(JSON.stringify(result,null,2));
+   body=parts.join('\n');
+  }
+  return {assets:toolParts(m).map(({index,name,size})=>({index,name,size})),pos:r.pos,title:String(title).slice(0,4096),type:m.type,state:m.status||'',body:String(body).slice(b.offset||0,(b.offset||0)+65536),cut:String(body).length>(b.offset||0)+65536}
  }));
  return {model:t.model,effort:t.reasoning_effort,tokens:t.tokens_used,steps}
 }
@@ -212,7 +238,7 @@ export function media(m,t,root,visualRoot=path.join(homedir(),'.codex','visualiz
    path:x[1],embedded:/!\[[^\]\r\n]*$/.test(v.slice(Math.max(0,x.index-512),x.index))
   }));
   if(local)paths.push({path:v});
-  for(const {path:source,embedded} of paths.slice(0,20))try{
+  for(const {path:source,embedded} of paths)try{
    let p=source;
    p=decodeURIComponent(p.replace(/^<(.+)>$/,'$1')).replace(/^\/([A-Za-z]:)/,'$1');
    const agent=m.type==='agentMessage';
@@ -253,7 +279,7 @@ export function media(m,t,root,visualRoot=path.join(homedir(),'.codex','visualiz
    if(!dirs.some(d=>p.startsWith(path.resolve(d)+path.sep))&&
       !(deliverable&&threadAsset(originalPath,t.id,visualRoot)))continue;
    if(fs.realpathSync.native(p).toLowerCase()!==p.toLowerCase())continue;
-   const stat=fs.lstatSync(p);if(!stat.isFile()||stat.nlink!==1||stat.size>524288000)continue;
+   const stat=fs.lstatSync(p);if(!stat.isFile()||stat.nlink!==1)continue;
    const name=path.basename(p),original=name.replace(/^\d+-/,'');
    const fileName=m.type==='userMessage'&&v.includes('[附件 '+original+'](')&&p.startsWith(path.resolve(dirs[0])+path.sep)?original:undefined;
    links.push({name,size:stat.size,path:p,fileName,source:deliverable||m.type==="agentMessage"&&/\.(mp4|mov|m4v|webm)$/i.test(p)?source:undefined});

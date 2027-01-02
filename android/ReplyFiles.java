@@ -23,7 +23,7 @@ final class ReplyFiles {
   for(int i=0;i<names.size();i++){
    if(used.contains(i))continue;
    String name=names.get(i),src=sources.get(i);
-   boolean photo=name.toLowerCase(Locale.ROOT).matches(".*[.](png|jpe?g|gif|webp)");
+   boolean photo=name.toLowerCase(Locale.ROOT).matches(".*[.](png|jpe?g|gif|webp|bmp|tiff?|avif|heic)");
    if(image&&!photo||name.toLowerCase(Locale.ROOT).matches(".*[.](mp4|mov|webm|m4v)"))continue;
    if(src.equals(dest))return i;
    // Older desktops sometimes send only a basename. Avoid ambiguous matches.

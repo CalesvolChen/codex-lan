@@ -500,8 +500,8 @@ public class Main extends Activity {
       error=refusalMessage(reason);break;
      case "cancel":error="上传已取消，消息未发送。";break;
      case "storage":error="无法保存回执，已取消发送。";break;
-     case "size":error="附件合计不能超过 100 MiB";break;
-     case "empty":error="不能发送空文件";break;
+     case "size":error="附件大小异常，请检查文件或可用空间";break;
+     case "empty":error="图片文件为空";break;
      case "HTTP412":error="电脑暂时无法打开会话，已保留草稿。";break;
      case "HTTP409":error="会话已更新，已保留草稿。";break;
      default:error="发送中断，已保留草稿。";

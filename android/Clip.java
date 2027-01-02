@@ -13,7 +13,7 @@ import org.commonmark.node.Image;
 import org.commonmark.node.Text;
 
 final class Clip {
- static boolean video(String name){return name.toLowerCase(Locale.ROOT).matches(".*[.](mp4|mov|webm|m4v)");}
+ static boolean video(String name){return name.toLowerCase(Locale.ROOT).matches(".*[.](mp4|mov|webm|m4v|mkv|avi|3gp)");}
  static boolean inline(Media media,LinearLayout row,JSONObject msg,Node node,Set<Integer> placed){
   boolean cover=node instanceof Image;
   String dest=cover?((Image)node).getDestination():node instanceof org.commonmark.node.Link?((org.commonmark.node.Link)node).getDestination():"";
