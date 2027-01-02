@@ -14,10 +14,12 @@ export function projectFile(base,name){
  if(!safe(name)||!browsable(name)||base===path.parse(base).root)throw Error('name');
  return checkedFile(base,name);
 }
-// Only explicitly referenced screenshots, never directory browsing or document review.
-export function stillImage(base,name){
- if(base===path.parse(base).root||!/^\.fusionhub\/(?:[a-z0-9_-]+-)?stills(?:-[a-z0-9_-]+)?\/[^/]+\.(?:png|jpe?g|gif|webp)$/i.test(name)||
-    !safe(name.slice('.fusionhub/'.length)))throw Error('name');
+// Images linked by an authorized reply may live in build or hidden tool folders.
+const sensitive=/(?:^|[._ -])(?:git|svn|hg|ssh|aws|azure|gcloud|kube|gnupg|config|codex|env|secrets?|credentials?|private|auth|tokens?|passwords?|passwd|keys?|api[_-]?key|id_rsa|cookies?|sessions?|wallet|certs?|keystore|recovery)(?:[._ -]|$)/i;
+export function replyImage(base,name){
+ if(base===path.parse(base).root||!/\.(png|jpe?g|gif|webp)$/i.test(name)||
+    name.split('/').some(x=>!x||sensitive.test(x)||/[\\:*?"<>|\x00-\x1f]|[ .]$|~\d/.test(x))||
+    path.basename(name).startsWith('.'))throw Error('name');
  return checkedFile(base,name);
 }
 function checkedFile(base,name){

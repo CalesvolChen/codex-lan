@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import {projectFile,stillImage} from './library.mjs';
+import {projectFile,replyImage} from './library.mjs';
 import path from 'node:path';
 import {homedir,tmpdir} from 'node:os';
 export function models(){
@@ -215,40 +215,48 @@ export function media(m,t,root,visualRoot=path.join(homedir(),'.codex','visualiz
   for(const {path:source,embedded} of paths.slice(0,20))try{
    let p=source;
    p=decodeURIComponent(p.replace(/^<(.+)>$/,'$1')).replace(/^\/([A-Za-z]:)/,'$1');
-   if(m.type==='agentMessage'&&/^[a-z]:[\\/]/i.test(cwd)&&!p.split(/[\\/]/).some(s=>s==='..')&&!/^(?:[\\/]{2}|[a-z]+:\/\/)/i.test(p)){
+   const agent=m.type==='agentMessage';
+   if(agent&&/\.(png|jpe?g|gif|webp)$/i.test(p)){
+    // Reject traversal before normalization. Denied images never fall through to downloads.
+    if(p.split(/[\\/]/).includes('..')||/^(?:[\\/]|[a-z]:(?![\\/]))/i.test(p))continue;
+    const project=/^[a-z]:[\\/]/i.test(cwd);
+    if(!project&&!path.isAbsolute(p))continue;
+    const resolved=path.resolve(project?cwd:'.',p);
+    const inside=dir=>resolved.toLowerCase().startsWith((path.resolve(dir)+path.sep).toLowerCase());
+    let base;
+    if(inside(visualRoot)){
+     if(!threadAsset(p,t.id,visualRoot))continue;
+     base=path.join(visualRoot,...path.relative(visualRoot,resolved).split(path.sep).slice(0,4));
+    }else if(inside(dirs[0])&&path.isAbsolute(p))base=dirs[0];
+    else if(project&&inside(cwd))base=path.resolve(cwd);
+    else continue;
+    const item=replyImage(base,path.relative(base,resolved).replaceAll('\\','/'));
+    if(imageHeader(item.path))links.push({...item,source});
+    continue;
+   }
+   if(agent&&/^[a-z]:[\\/]/i.test(cwd)&&!p.split(/[\\/]/).includes('..')&&!/^(?:[\\/]{2}|[a-z]+:\/\/)/i.test(p)){
     const base=path.resolve(cwd),resolved=path.resolve(base,p);
     if(resolved.startsWith(base+path.sep)&&!dirs.some(d=>resolved.startsWith(path.resolve(d)+path.sep))){
      const relative=path.relative(base,resolved).replaceAll('\\','/');
-     const video=/\.(mp4|m4v|mov|webm)$/i.test(p),image=/\.(png|jpe?g|gif|webp)$/i.test(p);
-     // Embedded images have the same project boundary whether the
-     // destination is relative, angle-bracketed or a Windows drive path.
-     const still=image&&/^\.fusionhub\//i.test(relative);
-     if(video||image&&(still||embedded||!path.isAbsolute(p)||source.startsWith("<"))||t.projectFiles){
-      const item=still?stillImage(base,relative):projectFile(base,relative);
-      if((video||image)&&!imageHeader(resolved,video))continue;
-      links.push({...item,source,projectDoc:!image&&!video});continue;
+     const video=/\.(mp4|m4v|mov|webm)$/i.test(p);
+     if(video||t.projectFiles){
+      const item=projectFile(base,relative);
+      if(video&&!imageHeader(resolved,true))continue;
+      links.push({...item,source,projectDoc:!video});continue;
      }
     }
-   }
-   const projectImage=m.type==='agentMessage'&&!path.isAbsolute(p)&&!/[:*?"<>|]/.test(p)&&/\.(png|jpe?g|webp|gif)$/i.test(p);
-   if(projectImage){
-    if(!/^[a-z]:[\\/]/i.test(cwd)||path.resolve(cwd)===path.parse(cwd).root||p.split(/[\\/]/).some(s=>s!=="."&&s.startsWith(".")))continue;
-    p=path.resolve(cwd,p);
-    if(!p.startsWith(path.resolve(cwd)+path.sep))continue;
    }
    if(!/^[a-z]:[\\/][^:*?"<>|]+$/i.test(p)||!/\.(png|jpe?g|webp|gif|txt|md|pdf|json|csv|java|py|js|ts|html|mp4|mov|m4v|webm|mp3|wav|m4a|kt|cs|rs|go|css|xml|7z|zip|docx|xlsx|pptx)$/i.test(p))continue;
    const originalPath=p;
    p=path.resolve(p);
-   const inlineImage=m.type==='agentMessage'&&embedded&&/\.(png|jpe?g|gif|webp)$/i.test(p);
    const deliverable=m.type==='agentMessage'&&!embedded&&/\.(html|zip)$/i.test(p);
-   if(!projectImage&&!dirs.some(d=>p.startsWith(path.resolve(d)+path.sep))&&
-      !((inlineImage||deliverable)&&threadAsset(originalPath,t.id,visualRoot)))continue;
+   if(!dirs.some(d=>p.startsWith(path.resolve(d)+path.sep))&&
+      !(deliverable&&threadAsset(originalPath,t.id,visualRoot)))continue;
    if(fs.realpathSync.native(p).toLowerCase()!==p.toLowerCase())continue;
    const stat=fs.lstatSync(p);if(!stat.isFile()||stat.nlink!==1||stat.size>524288000)continue;
    const name=path.basename(p),original=name.replace(/^\d+-/,'');
    const fileName=m.type==='userMessage'&&v.includes('[附件 '+original+'](')&&p.startsWith(path.resolve(dirs[0])+path.sep)?original:undefined;
-   if((projectImage||inlineImage)&&!imageHeader(p))continue;
-   links.push({name,size:stat.size,path:p,fileName,source:projectImage||inlineImage||deliverable||m.type==="agentMessage"&&/\.(mp4|mov|m4v|webm)$/i.test(p)?source:undefined});
+   links.push({name,size:stat.size,path:p,fileName,source:deliverable||m.type==="agentMessage"&&/\.(mp4|mov|m4v|webm)$/i.test(p)?source:undefined});
   }catch{}
  }
  return links

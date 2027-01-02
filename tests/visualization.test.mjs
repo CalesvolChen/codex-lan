@@ -38,7 +38,7 @@ test('visualizations require the original assistant line, thread and a bounded s
 
 import {media} from '../desktop/workspace.mjs';
 
-test('only embedded, thread-owned visualization images are served', {skip:process.platform!=='win32'},async t=>{
+test('embedded and linked visualization images require thread ownership', {skip:process.platform!=='win32'},async t=>{
  const root=await mkdtemp(join(tmpdir(),'codex-lan-images-'));
  t.after(()=>rm(root,{recursive:true,force:true}));
  const id='00000000-0000-0000-0000-000000000001';
@@ -54,7 +54,8 @@ test('only embedded, thread-owned visualization images are served', {skip:proces
  assert.deepEqual(read(),[]);
  await writeFile(file,Buffer.from('89504e470d0a1a0a','hex'));
  assert.deepEqual(read().map(f=>[f.name,f.source]),[['board 01.png',source]]);
- assert.deepEqual(read(text.slice(1)),[]);
+ assert.deepEqual(read(text.slice(1)).map(f=>f.source),[source]);
+ assert.deepEqual(read(text.slice(1),id.replace('1','2')),[]);
  assert.deepEqual(read(text,id.replace('1','2')),[]);
  assert.deepEqual(read(text,id,'userMessage'),[]);
  assert.deepEqual(read(text.replace('board 01.png','sub/../board 01.png')),[]);

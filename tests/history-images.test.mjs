@@ -6,7 +6,7 @@ import {join,dirname} from 'node:path';
 import {media} from '../desktop/workspace.mjs';
 import {projectFile} from '../desktop/library.mjs';
 
-test('historical screenshot links and embedded images share a narrow read policy',{skip:process.platform!=='win32'},async t=>{
+test('historical image links and embeds share the same project boundary',{skip:process.platform!=='win32'},async t=>{
  const root=await mkdtemp(join(tmpdir(),'history-images-'));
  t.after(()=>rm(root,{recursive:true,force:true}));
  const cwd=join(root,'project'),dir='.fusionhub/demo-stills-0102/';
@@ -26,7 +26,26 @@ test('historical screenshot links and embedded images share a narrow read policy
   assert.deepEqual(read(body,permission,'userMessage'),[]);
  }
  assert.throws(()=>projectFile(cwd,dir+'1.png'));
+ for(const name of ['picture.png','普通项目/效果 01.png','build/ui/test.png','work/test/shot.png',
+  '.other-tool/run-17/a.png','nested/.cache/draft/new.png','outputs/a.png']){
+  const file=await put(name);
+  for(const src of [file,name,'<'+file+'>',encodeURI(file),file.replaceAll('/','\\')]){
+   for(const flag of [false,true]){
+    const body='![inline]('+src+') [open]('+src+')';
+    assert.deepEqual(read(body,flag).map(f=>f.source),[src,src]);
+   }
+  }
+ }
+ const other=await put('../project-two/.generator/new.png');
+ const text='[open]('+other+')';
+ assert.deepEqual(read(text),[]);
+ assert.deepEqual(media({type:'agentMessage',text},{cwd:join(root,'project-two')},join(root,'phone')).map(f=>f.source),[other]);
+ assert.deepEqual(read('[x](outputs/../picture.png)'),[]);
+ assert.deepEqual(read('[x](outputs/'+encodeURIComponent('../picture.png')+')'),[]);
+ assert.deepEqual(read('[x]('+await put('outputs/fake.png','no')+')'),[]);
  for(const name of ['.git/stills/a.png','.fusionhub/config/a.png',dir+'.hidden.png',dir+'private.png',
+  '.ssh/a.png','.aws/a.png','.env/a.png','outputs/token.png','work/credentials/a.png',
+  '.tool/.secrets/preview.png','build/backup-private-key.png','temp/session.png',
   dir+'token-backup.png',dir+'secret/a.png',dir+'a.txt',dir+'a.mp4','../'+dir+'other.png']){
   const file=await put(name);
   assert.deepEqual(read('![x]('+file+') [x]('+file+')'),[],name);
