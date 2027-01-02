@@ -63,9 +63,9 @@ final class Mobile {
   if(value.isEmpty())return !a.tablet.split();
   return value.equals("on");
  }
- boolean showLeft(){return a.tablet.split()||wide()&&(width()<840?w.get(leftKey()).equals("on"):w.get(leftKey()).isEmpty());}
+ boolean showLeft(){return a.host==null&&(a.tablet.split()||wide()&&(width()<840?w.get(leftKey()).equals("on"):w.get(leftKey()).isEmpty()));}
  int maxRail(){return Math.min(400,width()-(a.sidebar==null?0:leftWidth())-28-560);}
- boolean fitsRail(){return !a.deck.expanded&&width()>=1080&&maxRail()>=220&&a.timeline!=null;}
+ boolean fitsRail(){return a.host==null&&!a.deck.expanded&&width()>=1080&&maxRail()>=220&&a.timeline!=null;}
  void addRail(){
   if(fitsRail()&&showRail()){
    panel=a.box(true);panel.setBackgroundColor(a.ui.soft);a.pad(panel,16,14);

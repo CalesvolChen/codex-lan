@@ -167,7 +167,13 @@ public final class Watch extends Service {
   a.setIntent(new Intent(a,Main.class));
   try{
    JSONObject cached=new JSONObject(a.prefs.getString(SNAP,"{}")).getJSONObject(id);
-   a.save();a.projectName=cached.getString("project");a.chat(cached);a.ws.notice=id;a.ws.expectedNotice=expected==null?cached.optString("state"):expected;
+   Main owner=a;
+   if(a.deck.wide()&&a.deck.active()){
+    a.deck.full(cached);
+    if(a.deck.page(id)!=null)owner=a.deck.page(id);
+    if(!id.equals(owner.thread))return;
+   }else{a.save();a.projectName=cached.getString("project");a.chat(cached);}
+   owner.ws.notice=id;owner.ws.expectedNotice=expected==null?cached.optString("state"):expected;owner.ws.read();
    clearNotice(manager(a),a.prefs,id);manager(a).cancel(pin+id,3);
   }catch(Exception e){a.toast("会话已不在列表中");}
  }

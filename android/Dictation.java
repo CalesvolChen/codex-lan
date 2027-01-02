@@ -41,7 +41,7 @@ final class Dictation {
  static void hold(Main a){
   if(a.sending||a.composer==null||a.dictation!=null||a.composer.queueing)return;
   if(a.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
-   a.requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},HOLD_REQUEST);return;
+   a.permission(new String[]{android.Manifest.permission.RECORD_AUDIO},HOLD_REQUEST);return;
   }
   a.dictation=new Dictation(a,true);a.dictation.capture();
  }
@@ -54,7 +54,7 @@ final class Dictation {
  static void begin(Main a){
   if(a.sending||a.composer==null||a.dictation!=null)return;
   if(a.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
-   a.requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},REQUEST);return;
+   a.permission(new String[]{android.Manifest.permission.RECORD_AUDIO},REQUEST);return;
   }
   a.dictation=new Dictation(a,false);a.dictation.open();
  }

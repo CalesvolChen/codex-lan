@@ -29,7 +29,7 @@ final class Tablet implements InputManager.InputDeviceListener {
  }
  boolean split(){return tablet&&a.mobile.wide();}
  void remember(){
-  if(!split()||a.thread.isEmpty())return;
+  if(a.host!=null||!split()||a.thread.isEmpty())return;
   a.ws.put("tablet.last",Workspace.obj("id",a.thread,"title",a.title,
     "project",a.projectName,"projectKey",a.conversationProject).toString());
  }
@@ -158,7 +158,7 @@ final class Tablet implements InputManager.InputDeviceListener {
   int k=e.getKeyCode();
   if(e.hasModifiers(META_CTRL_ON)&&k==KEYCODE_SLASH){if(fire)show();return true;}
   if(!active)return false;
-  if(k==KEYCODE_P&&e.hasModifiers(META_CTRL_ON|META_SHIFT_ON)){if(fire)a.computers.toggle();return true;}
+  if(k==KEYCODE_P&&e.hasModifiers(META_CTRL_ON|META_SHIFT_ON)){if(fire)a.windowOwner().computers.toggle();return true;}
   if(chat&&connected&&fire&&e.isPrintingKey()&&k!=KEYCODE_SPACE
      &&(e.hasNoModifiers()||e.hasModifiers(META_SHIFT_ON))
      &&(a.getCurrentFocus()==a.root||a.getCurrentFocus()==a.scroll)

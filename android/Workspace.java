@@ -66,8 +66,9 @@ final class Workspace {
   if(folder.equals("unread"))return TaskScope.unread(o)&&o.optString("folder").isEmpty();
   return folder.equals(o.optString("folder"));
  }
- void open(JSONObject t){a.handoff.persist(true);if(drawer!=null)drawer.dismiss();a.save();a.projectName=t.optString("project");a.chat(t);}
+ void open(JSONObject t){a.handoff.persist(true);if(drawer!=null)drawer.dismiss();if(a.workspaceDeck().select(t.optString("id")))return;a.save();a.projectName=t.optString("project");a.chat(t);}
  void panel(){
+  if(a.host!=null){a.host.ws.panel();return;}
   a.hide();
   Drawer menu=new Drawer(a);drawer=menu;menu.open();
  }
@@ -129,7 +130,7 @@ final class Workspace {
    if(!a.restricted)items.add("edit>","管理会话",this::currentManagement);
    if(a.timeline!=null&&a.studio.last!=null)items.add("tasks","会话用量与连接能力",a.mobile::diagnostics);
    if(layout)items.add("columns>","本轮详情栏",a.mobile::layout);
-   if(a.tablet.split()&&a.sidebar!=null)items.show();else commonOptions(items);
+   if(a.host!=null||a.tablet.split()&&a.sidebar!=null)items.show();else commonOptions(items);
    return;
   }
   libraryOptions();

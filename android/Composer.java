@@ -136,6 +136,7 @@ final class Composer {
   if(mode.full){mode.columns();margin=a.tablet.connected?84:12;}
   if(a.deck.expanded)margin=12;
   int px=a.dp(margin);
+  int right=a.deck.expanded&&a.edge&&a.tablet.connected?a.dp(76):px;
   for(View item:new View[]{a.mobile.activityBox,a.mobile.continuity==null?null:a.mobile.continuity.bar,
     a.studio.quote,a.studio.progress,a.studio.receipt,
     a.questions==null?null:a.questions.banner,a.approvals==null?null:a.approvals.banner}){
@@ -146,8 +147,8 @@ final class Composer {
     item.setLayoutParams(bar);
    }
   }
-  if(lp.leftMargin!=px||lp.rightMargin!=px){
-   lp.leftMargin=lp.rightMargin=px;surface.setLayoutParams(lp);
+  if(lp.leftMargin!=px||lp.rightMargin!=right){
+   lp.leftMargin=px;lp.rightMargin=right;surface.setLayoutParams(lp);
   }
  }
  boolean queueing,insertingDictation,marked;
@@ -348,6 +349,7 @@ final class Composer {
   if(a.sending)return;
   if(a.prefs.contains("check:new:"+project)){a.toast("请先核对发送结果");a.delivery.scan();return;}
   String key="new:"+project;
+  if(!key.equals(a.thread)&&a.workspaceDeck().select(key))return;
   if(!a.thread.startsWith("new:")){
    a.save();a.projectName=name;
    a.chat(Workspace.obj("id",key,"title","新会话","projectKey",project.isEmpty()?"none":project));return;
@@ -379,6 +381,7 @@ final class Composer {
   }
   move.putString("draft"+key,saved.isEmpty()?a.editor.getText().toString():saved).apply();
   a.conversationProject=project.isEmpty()?"none":project;
+  a.workspaceDeck().renamed(a,key,Workspace.obj("id",key,"title","新会话","project",name,"projectKey",a.conversationProject));
   DraftFiles.move(a,key);a.composer.id=a.thread=key;a.composer.picker.changed();a.projectName=name;a.status.setText("");a.showProject();a.tablet.remember();a.composer.state();
   if(!saved.isEmpty()){a.editor.setText(saved);a.editor.setSelection(saved.length());}
   a.composer.restoreExtras();a.studio.updateModel(a.ws.row(key));a.save();a.body.removeAllViews();new Welcome(a).chat();

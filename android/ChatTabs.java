@@ -24,6 +24,16 @@ final class ChatTabs {
   else if(g!=null)g.selectNew(id);
   else if(groups.size()<3){groups.add(new Group(id));equal();}
  }
+ // A new conversation can acquire a project and then a server ID while
+ // other tabs are visible. Never steal the owner of an existing conversation.
+ boolean replace(String old,String next){
+  Group g=owner(old);
+  if(g==null||next.isEmpty()||owner(next)!=null)return false;
+  g.tabs.set(g.tabs.indexOf(old),next);
+  if(old.equals(g.selected))g.selected=next;
+  temporary.remove(old);
+  return true;
+ }
  void equal(){for(Group g:groups)g.weight=1;}
  void remove(String id){
   Group g=owner(id);if(g==null)return;

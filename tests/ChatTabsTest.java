@@ -21,5 +21,14 @@ public final class ChatTabsTest {
   assert !ChatTabs.matches("new","approval","input","new","request");
   assert !ChatTabs.matches("new","approval","approval","new","");
   assert ChatTabs.matches("new","approval","approval","new","request");
+  ChatTabs draft=new ChatTabs("a");
+  draft.add(null,"new:");draft.add(null,"c");
+  ChatTabs.Group middle=draft.owner("new:");
+  assert !draft.replace("new:","a")&&!draft.replace("new:","");
+  assert draft.replace("new:","new:project")&&draft.replace("new:project","b");
+  assert middle==draft.owner("b")&&middle.selected.equals("b")&&draft.owner("new:")==null;
+  assert !draft.replace("new:project","late");
+  draft.remove("a");
+  assert draft.groups.size()==2&&draft.groups.get(0)==middle&&draft.owner("c")!=middle;
  }
 }

@@ -81,7 +81,9 @@ final class CompletionBanner {
   if(!preview&&item.peer==null){
    TextView enter=a.deck.button("进入 ↗",()->{
     if(card!=bar||!active()||a.ws.locked||!eligible(row)||a.sending||a.composer!=null&&a.composer.queueing)return;
-    dismiss();a.deck.full(row,false);a.ws.notice=row.optString("id");a.ws.expectedNotice=row.optString("state");
+    dismiss();a.deck.full(row);
+    Main owner=a.deck.page(row.optString("id"));if(owner==null)owner=a;
+    owner.ws.notice=row.optString("id");owner.ws.expectedNotice=row.optString("state");owner.ws.read();
    });a.add(bar,enter,68,36);
   }
   a.add(bar,a.ui.action("clear","关闭提醒",17,GREY,this::dismiss),44,44);

@@ -16,6 +16,26 @@ import java.util.concurrent.*;
 import java.util.regex.*;
 
 public class Main extends Activity {
+ Main host;
+ boolean edge;
+ Main windowOwner(){return host==null?this:host;}
+ ChatDeck workspaceDeck(){return windowOwner().deck;}
+ public boolean hasWindowFocus(){return host==null?super.hasWindowFocus():host.hasWindowFocus()&&frame!=null&&frame.isShown();}
+ public View getCurrentFocus(){return host==null?super.getCurrentFocus():frame==null?null:frame.findFocus();}
+ final android.util.SparseArray<FullChat.Result> results=new android.util.SparseArray<>();
+ int nextResult=1024;
+ int registerResult(Main target,int code){
+  if(nextResult>=65535)throw new IllegalStateException("Too many result requests");
+  results.put(nextResult,new FullChat.Result(target,code));return nextResult++;
+ }
+ public void startActivityForResult(Intent intent,int code){
+  if(host==null){super.startActivityForResult(intent,code);return;}
+  host.startActivityForResult(intent,code<0?code:host.registerResult(this,code));
+ }
+ void permission(String[] names,int code){
+  if(host==null)requestPermissions(names,code);
+  else host.requestPermissions(names,host.registerResult(this,code));
+ }
  final ChatDeck deck=new ChatDeck(this);
  static int INK,GREY,LIGHT,GREEN,WHITE;
  final CompletionBanner banners=new CompletionBanner(this);
@@ -47,7 +67,13 @@ public class Main extends Activity {
  Dictation dictation;
  Composer composer;
  protected void onActivityResult(int request,int result,Intent data){
-  super.onActivityResult(request,result,data);if(request==88||request==89){media.result(request,result,data);return;}
+  super.onActivityResult(request,result,data);
+  if(request>=1024){
+   FullChat.Result r=results.get(request);results.remove(request);
+   if(r!=null&&r.valid(this))r.owner.onActivityResult(r.code,result,data);
+   return;
+  }
+  if(request==88||request==89){media.result(request,result,data);return;}
   if(composer!=null&&result==RESULT_OK&&data!=null&&request>=41&&request<=42)composer.result(request,data);
  }
  Figures figures;
@@ -87,7 +113,10 @@ public class Main extends Activity {
   if(Build.VERSION.SDK_INT<33)toast("已复制");
  }
  void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
- void hide(){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(root.getWindowToken(),0);}
+ void hide(){
+  Main window=windowOwner();
+  if(window.deck.active()&&window.deck.wide()&&window.getCurrentFocus() instanceof EditText&&!column.hasFocus())return;
+  ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(root.getWindowToken(),0);}
  final java.util.Map<String,Composer.Extras> extras=new java.util.HashMap<>();
  void clearExtras(String id,String files,String outgoing,String draft){
   Composer.Extras saved=extras.get(id);
@@ -95,8 +124,9 @@ public class Main extends Activity {
    extras.remove(id);saved.discard();
   }
  }
- void reset(String mode){
-  deck.clear();
+ void reset(String mode){reset(mode,false);}
+ void reset(String mode,boolean retain){
+  if(!retain)deck.clear();
   computers.close();computers.heading=null;
   h.removeCallbacks(handoff.saveLater);handoff.resetStatus();messageTag="";expectedRev=0;
 
@@ -107,7 +137,7 @@ public class Main extends Activity {
   if(dictation!=null)dictation.cancel();
   if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();timeline=null;}
   if(questions!=null)questions.persist();questions=null;
-  ws.closeInfo();studio.detach();studio.last=null;ws.target=-1;ws.offset=0;ws.seen="";ws.notice="";ws.expectedNotice="";if(ws.drawer!=null)ws.drawer.dismiss();composer=null;approvals=null;hide();version++;busy=false;media.reset();screen=mode;Watch.visible="";
+  ws.closeInfo();studio.detach();studio.last=null;ws.target=-1;ws.offset=0;ws.seen="";ws.notice="";ws.expectedNotice="";if(ws.drawer!=null)ws.drawer.dismiss();composer=null;approvals=null;hide();version++;busy=false;media.reset();screen=mode;if(host==null)Watch.visible="";
   if(mode.equals("chat")&&mobile.showLeft()){
    if(sidebar==null){sidebar=new SideList(this);frame.addView(sidebar,0,new LinearLayout.LayoutParams(dp(mobile.leftWidth()),-1));}
   }else if(sidebar!=null){frame.removeView(sidebar);sidebar=null;}
@@ -119,8 +149,8 @@ public class Main extends Activity {
   directoryButton=null;
   if(sidebar!=null&&tablet.split()&&link!=null)computers.attach(sidebar);
   if(back){
-   if(sidebar==null)add(bar,ui.action("menu","会话抽屉",23,INK,ws::panel),46,48);
-   else if(tablet.split())space(bar,8);
+   if(sidebar==null&&host==null)add(bar,ui.action("menu","会话抽屉",23,INK,ws::panel),46,48);
+   else if(host!=null||tablet.split())space(bar,8);
    else add(bar,ui.action("back","返回项目列表",23,INK,()->{save();home();}),46,48);
   }else{
    space(bar,12);ImageView logo=new ImageView(this);logo.setImageResource(getApplicationInfo().icon);
@@ -187,8 +217,9 @@ public class Main extends Activity {
   return new Composer.Extras(composer);
  }
  public void onCreate(Bundle b){
+  if(getParent() instanceof Main)host=(Main)getParent();
   palette();super.onCreate(b);tablet.init();
-  io.execute(ws::discardLegacyAlerts);
+  if(host==null)io.execute(ws::discardLegacyAlerts);
   if(b!=null&&b.containsKey("camera")){media.cameraUri=android.net.Uri.parse(b.getString("camera"));media.cameraThread=b.getString("cameraThread");}getWindow().setStatusBarColor(WHITE);getWindow().setNavigationBarColor(WHITE);getWindow().getDecorView().setSystemUiVisibility(dark?0:8208);figures=new Figures(this);frame=box(false);frame.setBackgroundColor(WHITE);column=new LinearLayout(this){
    protected void onMeasure(int width,int height){
     if(composer!=null){
@@ -203,6 +234,7 @@ public class Main extends Activity {
   };
   column.setOrientation(LinearLayout.VERTICAL);root=box(true);root.setFocusableInTouchMode(true);fill(column,root);
   LinearLayout.LayoutParams page=new LinearLayout.LayoutParams(0,-1,1);page.gravity=Gravity.TOP;frame.addView(column,page);
+  if(host!=null){FullChat.create(this,host);return;}
   ChatHeight.install(this);
   setContentView(frame);if(!ws.get("lock").isEmpty()){ws.locked=true;frame.setVisibility(View.INVISIBLE);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);}
   try{link=new Link(prefs.getString("host",""),prefs.getString("pin",""));link.token=prefs.getString("key","");
@@ -230,6 +262,11 @@ public class Main extends Activity {
   ScannerView.open(this);
  }
  public void onRequestPermissionsResult(int n,String[] p,int[] g){
+  if(n>=1024){
+   FullChat.Result r=results.get(n);results.remove(n);
+   if(r!=null&&r.valid(this))r.owner.onRequestPermissionsResult(r.code,p,g);
+   return;
+  }
   if(n==88){if(g.length>0&&g[0]==0)media.camera();return;}if(n==Watch.REQUEST){
    if(g.length>0&&g[0]==0)Watch.start(this);else toast("可在系统设置中允许通知");
    return;
@@ -264,7 +301,7 @@ public class Main extends Activity {
  boolean projectAdmin,restricted;
  void accessState(JSONObject data){
   if(data.has("admin"))computers.rememberRole(data.optBoolean("admin"));
-  projectAdmin=data.optBoolean("admin");restricted=data.has("admin")&&!projectAdmin;
+  projectAdmin=data.optBoolean("admin");restricted=data.has("admin")&&!projectAdmin;deck.updateAccess();
   if(!projectAdmin){
    SharedPreferences.Editor edit=prefs.edit().remove("recent");
    for(String key:prefs.getAll().keySet())if(key.startsWith("cache:"))edit.remove(key);
@@ -293,6 +330,7 @@ public class Main extends Activity {
   return new java.text.SimpleDateFormat(android.text.format.DateUtils.isToday(stamp)?"HH:mm":"M月d日",java.util.Locale.CHINA).format(new java.util.Date(stamp));
  }
  void home(){
+  if(host!=null){host.deck.close(thread);return;}
   boolean returning=screen.equals("chat");
   if(!returning){query="";projectRows=null;list=new JSONArray();hasSnapshot=false;folded.clear();folded.addAll(prefs.getStringSet("folded",java.util.Collections.emptySet()));}
   if(tablet.split()){tablet.resumeChat();return;}
@@ -328,10 +366,15 @@ public class Main extends Activity {
   projectLabel.setContentDescription(label);
  }
  void chat(JSONObject o){
+  String next=o.optString("id");
+  ChatDeck owner=workspaceDeck();
+  if(!thread.isEmpty()&&!next.equals(thread)&&owner.select(next))return;
+  boolean retain=host==null&&deck.active()&&deck.wide()&&(deck.rows.size()>1||thread.startsWith("new:"));
+  if((host!=null&&!thread.isEmpty())||retain)owner.renamed(this,next,o);
   long opened=SystemClock.elapsedRealtime();
-  reset("chat");activity="";thread=o.optString("id");
+  reset("chat",retain);activity="";thread=o.optString("id");
   conversationProject=thread.startsWith("new:")&&thread.length()>4?thread.substring(4):o.optString("projectKey","");
-  if(resumed){Watch.visible=thread;banners.poll();}Watch.clearNotice(Watch.manager(this),prefs,thread);if(sidebar!=null){if(thread.startsWith("new:"))sidebar.refreshOnOpen();else sidebar.update();}title=o.optString("title");turn="";phase="";header(title,true);
+  if(host==null&&resumed){Watch.visible=thread;banners.poll();}Watch.clearNotice(Watch.manager(this),prefs,thread);if(sidebar!=null){if(thread.startsWith("new:"))sidebar.refreshOnOpen();else sidebar.update();}title=o.optString("title");turn="";phase="";header(title,true);
   if(!thread.startsWith("new:"))timeline=new Timeline(this);
   tablet.remember();mobile.attach(o);
   approvals=new ApprovalPanel(this);questions=new QuestionPanel(this);
@@ -545,6 +588,7 @@ public class Main extends Activity {
  String watchTag="",sideTag="",messageTag="";long expectedRev;
  final ExecutorService events=Executors.newSingleThreadExecutor();
  void watchChanges(){
+  if(host!=null)return;
   if(!resumed||ws.locked||link==null||foregroundWatch||isDestroyed()||!hasSnapshot&&thread.isEmpty())return;
   if(prefs.getBoolean(Watch.ENABLED,false)&&System.currentTimeMillis()-prefs.getLong("heartbeat",0)<25000)return;
   foregroundWatch=true;Link l=link;String tag=watchTag;
@@ -624,7 +668,8 @@ public class Main extends Activity {
      accessState(Workspace.obj("admin",false));list=new JSONArray();projectRows=null;hasSnapshot=false;signature=sideTag=etag="";
      if(!id.isEmpty()){
       boolean hasDraft=editor!=null&&editor.length()>0;save();prefs.edit().remove("tablet.last").apply();
-      if(tablet.split()){projectName="";chat(Workspace.obj("id","new:","title","新会话"));}
+      if(host!=null)host.deck.close(id);
+      else if(tablet.split()){projectName="";chat(Workspace.obj("id","new:","title","新会话"));}
       else home();
       toast("HTTP401".equals(e.getMessage())?"配对已失效":"管理员已取消访问权限"+(hasDraft?"，草稿保留在本机":""));return;
      }
@@ -649,7 +694,7 @@ public class Main extends Activity {
   }
   return "running".equals(activity)&&screen.equals("chat")?2300:prefs.getBoolean(Watch.ENABLED,false)?11000:4500;
  }
- final Runnable tick=new Runnable(){public void run(){if(!resumed)return;banners.poll();refresh();watchChanges();h.postDelayed(this,pollDelay());}};
+ final Runnable tick=new Runnable(){public void run(){if(!resumed)return;if(host==null)banners.poll();refresh();watchChanges();h.postDelayed(this,pollDelay());}};
  protected void onSaveInstanceState(Bundle b){
   if(studio.sheet instanceof SettingsPanel&&studio.sheet.isShowing()&&((SettingsPanel)studio.sheet).page==SettingsPanel.LOOK)
    b.putBoolean("appearance",true);
@@ -657,31 +702,43 @@ public class Main extends Activity {
   if(screen.equals("chat")&&Workspace.current(this).equals(prefs)){save();b.putString("profile",link.pin);b.putString("last",thread);b.putString("title",title);b.putString("project",projectName);b.putString("projectKey",conversationProject);}
   if(media.cameraUri!=null){b.putString("camera",media.cameraUri.toString());b.putString("cameraThread",media.cameraThread);}super.onSaveInstanceState(b);
  }
- public void onResume(){super.onResume();resumed=true;delivery.scan();retryStep=0;tablet.start();studio.tickProgress();h.postDelayed(()->Watch.recover(this),750);Watch.front=this;deck.resume();if(ws.locked)ws.authenticate(false);Watch.visible=thread;if(!thread.isEmpty())Watch.clearNotice(Watch.manager(this),prefs,thread);tick.run();}
+ public void onResume(){super.onResume();resumed=true;
+  if(host!=null){tablet.start();studio.tickProgress();tick.run();return;}
+  delivery.scan();retryStep=0;tablet.start();studio.tickProgress();h.postDelayed(()->Watch.recover(this),750);Watch.front=this;deck.resume();if(ws.locked)ws.authenticate(false);Watch.visible=thread;if(!thread.isEmpty())Watch.clearNotice(Watch.manager(this),prefs,thread);tick.run();}
  public void onUserInteraction(){
   super.onUserInteraction();
+  if(host==null&&deck.touch!=null&&deck.touch.timeline!=null)deck.touch.timeline.readingStarted();
   if(timeline!=null&&tablet.tablet)timeline.readingStarted();
  }
  public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);
   if(timeline!=null&&tablet.tablet){
    if(focus)timeline.readingStarted();else timeline.scrollKeep(false);
   }
-  if(!focus)tablet.cancelVoice();if(focus)h.postDelayed(()->Watch.recover(this),750);}
- public void onPause(){deck.pause();if(composer!=null)composer.mode.remember();handoff.persist(true);tablet.spaceHold.clear();tablet.stop();if(media.previewDialog instanceof ClipPlayer)((ClipPlayer)media.previewDialog).pause();banners.stop();mobile.remember();if(Watch.front==this)Watch.front=null;if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();}Watch.visible="";if(dictation!=null)dictation.background();resumed=false;studio.stopClock();save();h.removeCallbacks(routeRefresh);h.removeCallbacks(tick);super.onPause();}
- protected void onStop(){super.onStop();if(!ws.get("lock").isEmpty()){if(deck.shade!=null)deck.clear();ws.locked=true;frame.setVisibility(View.INVISIBLE);if(ws.drawer!=null)ws.drawer.dismiss();studio.close();if(files.document!=null)files.document.dismiss();media.reset();}}
+  if(!focus){
+   tablet.cancelVoice();for(FullChat p:deck.pages.values())p.page.tablet.cancelVoice();
+  }
+  if(focus&&host==null)h.postDelayed(()->Watch.recover(this),750);}
+ public void onPause(){deck.pause();if(composer!=null)composer.mode.remember();handoff.persist(true);tablet.spaceHold.clear();tablet.stop();if(media.previewDialog instanceof ClipPlayer)((ClipPlayer)media.previewDialog).pause();banners.stop();mobile.remember();if(Watch.front==this)Watch.front=null;if(timeline!=null){timeline.quoteSwipe.reset();timeline.stop();}if(host==null)Watch.visible="";if(dictation!=null)dictation.background();resumed=false;studio.stopClock();save();h.removeCallbacks(routeRefresh);h.removeCallbacks(tick);super.onPause();}
+ protected void onStop(){super.onStop();if(host==null&&!ws.get("lock").isEmpty()){if(deck.shade!=null)deck.clear();
+  for(FullChat p:deck.pages.values()){p.page.studio.close();p.page.media.reset();if(p.page.files.document!=null)p.page.files.document.dismiss();}
+  ws.locked=true;frame.setVisibility(View.INVISIBLE);if(ws.drawer!=null)ws.drawer.dismiss();studio.close();if(files.document!=null)files.document.dismiss();media.reset();}}
  public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);tablet.changed();}
  public boolean dispatchKeyEvent(KeyEvent e){
-  if(deck.auxiliary())return super.dispatchKeyEvent(e);
+  if(deck.shade!=null)return super.dispatchKeyEvent(e);
+  return deck.focused().handleKey(e)||super.dispatchKeyEvent(e);
+ }
+ boolean handleKey(KeyEvent e){
   if(questions!=null&&questions.listening!=null){
    if(e.getKeyCode()==KeyEvent.KEYCODE_ESCAPE||e.getKeyCode()==KeyEvent.KEYCODE_BACK){
     if(e.getAction()==KeyEvent.ACTION_UP&&!e.isCanceled())questions.listening.session.cancel();
     return true;
    }
-   return super.dispatchKeyEvent(e);
+   return false;
   }
-  return composer!=null&&composer.picker.key(e)||tablet.voiceKey(e)||tablet.dispatch(e)||super.dispatchKeyEvent(e);}
+  return composer!=null&&composer.picker.key(e)||tablet.voiceKey(e)||tablet.dispatch(e);}
  public boolean onKeyShortcut(int key,KeyEvent e){
-  if(deck.auxiliary())return super.onKeyShortcut(key,e);
+  if(deck.shade!=null)return super.onKeyShortcut(key,e);
+  Main target=deck.focused();if(target!=this)return target.onKeyShortcut(key,e);
   if(questions!=null&&questions.listening!=null)return true;
   if(e.isCtrlPressed()&&screen.equals("chat")&&!ws.locked&&timeline!=null){
    if(key==KeyEvent.KEYCODE_F){ws.search(thread);return true;}
@@ -691,7 +748,10 @@ public class Main extends Activity {
  }
  final Drawer.Gesture drawerGesture=new Drawer.Gesture();
  public boolean dispatchTouchEvent(MotionEvent e){
-  if(deck.shade!=null||deck.expanded||deck.auxiliary())return super.dispatchTouchEvent(e);
+  if(deck.shade!=null)return super.dispatchTouchEvent(e);
+  return deck.touched(e).handleTouch(e)||super.dispatchTouchEvent(e);
+ }
+ boolean handleTouch(MotionEvent e){
   computers.outside(e);
   if(composer!=null)composer.mode.chatTouch(e);
   if(questions!=null&&questions.listening!=null){
@@ -699,27 +759,34 @@ public class Main extends Activity {
    if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&voice.outside(e)){
     voice.session.cancel();return true;
    }
-   return super.dispatchTouchEvent(e);
+   return false;
   }
-  if(composer!=null&&composer.mode.full)return super.dispatchTouchEvent(e);
+  if(composer!=null&&composer.mode.full)return false;
   QuoteSwipe quote=timeline==null?null:timeline.quoteSwipe;
   if(quote!=null&&quote.dragging&&e.getActionMasked()!=MotionEvent.ACTION_DOWN)return quote.handle(e);
   boolean drawer=drawerGesture.handle(this,e);
   boolean quoting=!drawer&&drawerGesture.tracking&&quote!=null&&quote.handle(e);
-  if(!drawer&&!quoting)return super.dispatchTouchEvent(e);
+  if(!drawer&&!quoting)return false;
   if(quoting)drawerGesture.tracking=false;
   if(quoting||drawerGesture.justStarted){
    MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);
-   super.dispatchTouchEvent(cancel);cancel.recycle();
+   windowOwner().cancelTouch(cancel);cancel.recycle();
   }
   return true;
  }
+ void cancelTouch(MotionEvent e){super.dispatchTouchEvent(e);}
  public void onDestroy(){deck.clear();for(Composer.Extras saved:extras.values())saved.discard();extras.clear();studio.release();version++;media.close();if(figures!=null)figures.shutdown();if(dictation!=null)dictation.cancel();media.posters.pool.shutdownNow();media.worker.shutdownNow();events.shutdownNow();reads.shutdownNow();previews.shutdownNow();io.shutdown();super.onDestroy();}
  public void onBackPressed(){
-  if(deck.back())return;
+  Main target=deck.focused();
+  if(target!=this){
+   if(target.questions!=null&&target.questions.listening!=null){target.questions.listening.session.cancel();return;}
+   if(target.composer!=null&&(target.composer.picker.close()||target.composer.mode.back()))return;
+  }
+  if(deck.shade!=null){deck.back();return;}
   if(computers.close())return;
   if(questions!=null&&questions.listening!=null){questions.listening.session.cancel();return;}
   if(composer!=null&&(composer.picker.close()||composer.mode.back()))return;
+  if(deck.back())return;
   if(screen.equals("bench")){home();return;}if(screen.equals("pair")&&link!=null&&!link.token.isEmpty()){home();return;}if(screen.equals("chat")&&tablet.split()){
    if(sidebar!=null&&sidebar.search.length()>0){sidebar.search.setText("");return;}
    if(sidebar!=null&&sidebar.filtered()){sidebar.filter("");return;}

@@ -87,7 +87,7 @@ final class ChatHeight {
      // On entry the keyboard can rise much faster than a symmetric easing
      // curve. Follow its actual edge so it never overtakes the composer.
      int bottom=insets.getInsets(WindowInsets.Type.ime()|WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()).bottom;
-     int remaining=height.a.frame.getPaddingBottom()-bottom;
+     int remaining=height.a.windowOwner().frame.getPaddingBottom()-bottom;
      float t=1f-remaining/(float)(height.start-height.available);
      height.move(Math.max(0,Math.min(1,t)));
     }else{

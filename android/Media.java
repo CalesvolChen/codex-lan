@@ -114,7 +114,7 @@ final class Media {
   if(cameraUri!=null){LocalFiles.file(a,cameraUri).delete();cameraUri=null;}
  }
  void camera(){
-  if(a.checkSelfPermission("android.permission.CAMERA")!=0){a.requestPermissions(new String[]{"android.permission.CAMERA"},88);return;}
+  if(a.checkSelfPermission("android.permission.CAMERA")!=0){a.permission(new String[]{"android.permission.CAMERA"},88);return;}
   cameraThread=a.thread;try{
    cameraUri=LocalFiles.make(a,".jpg");
    Intent take=new Intent("android.media.action.IMAGE_CAPTURE").putExtra(android.provider.MediaStore.EXTRA_OUTPUT,cameraUri).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);

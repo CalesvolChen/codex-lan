@@ -22,6 +22,7 @@ final class SendRecovery {
       .remove("quiet:"+id).remove("warned:"+id);
  }
  void scan(){
+  if(a.host!=null){a.host.delivery.scan();return;}
   if(a.resumed)QuickRecovery.resume(a.prefs);
   a.h.removeCallbacks(poll);
   if(!a.resumed||checking||a.link==null||a.isDestroyed())return;
@@ -55,7 +56,8 @@ final class SendRecovery {
     a.h.post(()->{
      if(!a.resumed||a.isDestroyed()||a.ws.locked||prefs!=a.prefs||link!=a.link||
         !ticket.equals(prefs.getString("check:"+id,"")))return;
-     settle(id,original,result);
+     Main owner=a.deck.page(id);
+     (owner==null?this:owner.delivery).settle(id,original,result);
     });
    }
    long delay=next;
