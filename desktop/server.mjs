@@ -10,8 +10,8 @@ import {alerts,coordination,sentDraft,machine,historyDelta,trafficSample} from '
 import {applySidebar} from './sidebar.mjs';
 import {revocations,stopRevoked} from './revocations.mjs';
 import {queue} from './queue.mjs';
-import {review,transfer,assemble,part} from './library.mjs';
-import {dirname} from 'node:path';
+import {review,transfer,assemble,part,projectRoot} from './library.mjs';
+import {dirname,basename,resolve} from 'node:path';
 import {workspace,models,defaultModel,settings,find,tasks,media,assistantText} from './workspace.mjs';
 import {createSocket} from 'node:dgram';
 import {answerReceipts,answerOnce} from './answer-receipts.mjs';
@@ -92,7 +92,11 @@ const lastUser=id=>db('thread_history_1',d=>d.prepare("SELECT max(rollout_ordina
 const admin=id=>devices.byId(id)?.role==='admin';
 const access=()=>permissions(devices,test?[]:projects(db));
 function maySend(id,t){
- return admin(id)||!!t&&access().level(devices.byId(id),groups(db,true)(t).projectKey)===2;
+ if(admin(id))return true;
+ const device=devices.byId(id);
+ if(!t||!device||test)return false;
+ const catalog=projects(db),key=groups(db,true)(t).projectKey;
+ return permissions(devices,catalog).level(device,key)===2&&!!projectRoot(t.cwd,catalog.filter(p=>p.id===key));
 }
 let code='',expires=0,expiry,grantReview=false;
 function clearCode(){
@@ -286,14 +290,14 @@ const mirror=composerSync({
   if(row&&!row.conflict&&row.rev>b.rev)watch.handoff(id,row.rev);
   return row;
  },
- allowed:(owner,id)=>admin(owner)&&!!identity?.compatible&&storage&&db('state_5',d=>
+ allowed:(owner,id)=>(admin(owner)||!!devices.byId(owner)&&maySend(owner,threads().find(t=>t.id===id)))&&!!identity?.compatible&&storage&&db('state_5',d=>
   !!d.prepare("SELECT 1 FROM threads WHERE id=? AND source='vscode' AND archived=0 AND creator_account_id=? AND creator_user_id=?").get(id,identity.account,identity.user)),
  reflect:(id,{draft,previous,observe})=>call(id,null,{mirrorDraft:{draft,previous,observe},account:identity.account,user:identity.user})
 });
 if(!test)setInterval(()=>mirror.tick(true).catch(()=>{}),160).unref();
 if(!test)setInterval(()=>jobs.tick().catch(()=>console.error('Queue storage unavailable')),1800).unref();
 async function pack(device,b,cwd){
- const input=await expandMentions(b.text,cwd.replace(/^\\\\\?\\/,''),device.review,call);
+ const input=await expandMentions(b.text,cwd.replace(/^\\\\\?\\/,''),true,call);
  const packed=b.files?.some(f=>f.digest)?await assemble(root,device.id,input.text,b.files):prepare(root,input.text,b.files);
  packed.items.push(...input.items);
  return packed
@@ -345,7 +349,8 @@ async function route(q,b,reply,r){
   seen.set(device.id,Date.now());
   try{fs.writeFileSync(file('last-'+device.id),new Date().toISOString())}catch{}
  }
- const canReview=()=>devices.byId(device.id)===device&&device.review===true;
+ let grant=0,bound;
+ const canReview=()=>devices.byId(device.id)===device&&(device.role==='admin'||grant===2);
  if(q.url==='/unpair'){revokeDevice(device.id,true);return reply(200,{removed:true})}
  if(typeof b!=='object'||!b)return reply(400);
  const current=()=>devices.byId(device.id)===device;
@@ -393,19 +398,40 @@ async function route(q,b,reply,r){
  const known=await identify(q.url==='/mark'&&['pin','unread'].includes(b.key)||q.url==='/selection'&&Object.hasOwn(b,'base')||['/archive','/quota','/create','/send','/control','/answer','/decision','/project'].includes(q.url));
  if(!current())return reply(403);
  const catalog=()=>test?[]:projects(db);
- const scope=guest||q.url==='/list'?permissions(devices,catalog()):null;
+ const localProjects=guest?catalog():null;
+ const scope=guest||q.url==='/list'?permissions(devices,localProjects||catalog()):null;
  const level=id=>scope.level(device,id);
  const group=guest?groups(db,true):null;
  const visible=t=>!guest||level(group(t).projectKey)>0;
+ const archivedRead=['/history','/tasks','/media','/text','/attachments','/files','/turnfiles','/review'];
+ if(!test&&(q.url==='/review'||q.url==='/media'&&b.projectPath!=null)&&typeof b.id==='string'&&b.id.startsWith('project:')){
+  const key=b.id.slice(8);
+  if(guest&&level(key)<1)return reply(403);
+  const p=(localProjects||catalog()).find(p=>p.id===key);
+  const folder=p&&projectRoot(p.rootPaths[0],[p]);
+  if(!folder)return reply(403);
+  const request=q.url==='/media'?{op:'preview',path:b.projectPath,name:b.name,offset:b.offset}:b;
+  try{return reply(200,await review(folder,request))}catch{return reply(422)}
+ }
  if(guest){
-  let grant=0;
+  // Only pre-thread operations may use a project supplied by the device.
   if(q.url==='/create'||q.url==='/receipt'&&String(b.id).startsWith('new:'))grant=level(b.project);
-  else if(!guestAllowed(q.url,0,b)){
-   if(!guestAllowed(q.url,2,b))return reply(403);
-   const target=threads().find(t=>t.id===b.id);
-   if(target)grant=level(group(target).projectKey);
+  else if(['/chunk','/dictate','/inventory'].includes(q.url)&&typeof b.id==='string'&&b.id.startsWith('new:'))grant=level(b.id.slice(4));
+  else if(q.url==='/seen'){
+   if(!Array.isArray(b.rows)||b.rows.length>1000)return reply(400);
+   const writable=new Set(threads().filter(t=>visible(t)&&level(group(t).projectKey)===2).map(t=>t.id));
+   if(!b.rows.every(row=>writable.has(row?.id)))return reply(403);
+  }else if(!guestAllowed(q.url,0,b)){
+   if(!guestAllowed(q.url,2,b)||typeof b.id!=='string')return reply(403);
+   const thread=threads(false,archivedRead.includes(q.url)||q.url==='/archive'?b.id:null).find(t=>t.id===b.id);
+   if(thread&&visible(thread)){
+    const key=group(thread).projectKey;
+    grant=level(key);bound={key,cwd:thread.cwd};
+    if((!guestAllowed(q.url,1,b)||['/files','/media','/attachments','/review','/turnfiles'].includes(q.url))&&
+       !projectRoot(thread.cwd,localProjects.filter(p=>p.id===key)))return reply(403);
+   }
   }
-  if(!guestAllowed(q.url,grant,b))return reply(403);
+  if(q.url!=='/seen'&&!guestAllowed(q.url,grant,b))return reply(403);
   if(['/create','/send','/receipt'].includes(q.url)&&typeof b.request==='string'){
    const old=record.prepare('SELECT device FROM delivery_owner WHERE request=?').get(b.request);
    if(old&&old.device!==device.id)return reply(403);
@@ -516,6 +542,16 @@ async function route(q,b,reply,r){
  }
  if(!test&&q.url==='/project'){
   if(!canReview())return reply(403);
+  if(b.folder!==undefined){
+   if(typeof b.folder!=='string'||!/^[a-z]:[\\/][^:*?"<>|]+$/i.test(b.folder))return reply(400);
+   const folder=resolve(b.folder);
+   if(!fs.statSync(folder,{throwIfNoEntry:false})?.isDirectory()||!basename(folder)||
+      fs.realpathSync.native(folder).toLowerCase()!==folder.toLowerCase())return reply(422);
+   const known=projects(db).find(p=>p.rootPaths.some(r=>resolve(r).toLowerCase()===folder.toLowerCase()));
+   const name=known?.name||basename(folder);
+   const created=known||await call({projectRoot:folder,name});
+   return created.id?reply(200,{id:created.id,name}):reply(412);
+  }
   if(typeof b.name!=='string'||!/^[\p{L}\p{N}_-][\p{L}\p{N}_ -]{0,59}$/u.test(b.name)||b.name!==b.name.trim()||/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(b.name))return reply(400);
   const base=process.env.CODEX_LAN_PROJECTS||dirname(dirname(import.meta.dirname));
   if(fs.realpathSync.native(base).toLowerCase()!==base.toLowerCase())return reply(412);
@@ -557,7 +593,7 @@ async function route(q,b,reply,r){
   firstTurns.delivered(b.request);
   return reply(200,data);
  }
- const allowArchived=['/find','/archive','/history','/tasks','/media','/text','/attachments','/files'].includes(q.url);
+ const allowArchived=archivedRead.includes(q.url)||['/find','/archive'].includes(q.url);
  const available=threads(q.url==='/list'&&b.archived===true,allowArchived&&typeof b.id==='string'?b.id:null).filter(visible);
  if(q.url==='/seen'){
   if(!Array.isArray(b.rows)||b.rows.length>1000)return reply(400);
@@ -587,7 +623,7 @@ async function route(q,b,reply,r){
   sync.annotate(data);
   const paused=jobs.issues();
   for(const t of data.threads){
-   if(!guest&&paused.has(t.id)){t.queueIssue=paused.get(t.id);t.held=jobs.action(t.id,{}).held}
+   if((!guest||level(t.projectKey)===2)&&paused.has(t.id)){t.queueIssue=paused.get(t.id);t.held=jobs.action(t.id,{}).held}
    if(!guest&&['running','approval','input','unknown'].includes(t.activity))t.takeover=handover.label(t);
    t.pin=!t.archived&&order.has(t.id);
    if(t.pin)t.threadPinOrder??=100000+order.get(t.id);
@@ -601,6 +637,7 @@ async function route(q,b,reply,r){
  if(q.url==='/find')return reply(200,find(db,available,b,group||groups(db)));
  if(typeof b.id!=='string'||!available.some(t=>t.id===b.id))return reply(404);
  let target=available.find(t=>t.id===b.id);
+ if(bound&&(group(target).projectKey!==bound.key||target.cwd!==bound.cwd))return reply(403);
  const ownerAtStart=identity;
  async function prepare(turn,status){
   if(test)return 200;
@@ -616,7 +653,7 @@ async function route(q,b,reply,r){
  }
  if(q.url==='/selection'){
   if(test||!identity?.compatible||target.archived)return reply(403);
-  if(b.history===true)return guest?reply(403):reply(200,{events:modelLog.list(b.id)});
+  if(b.history===true)return reply(200,{events:modelLog.list(b.id)});
   const write=Object.hasOwn(b,'base');
   if(write){
    if(!b.model||typeof b.fast!=='boolean')return reply(400);
@@ -663,16 +700,17 @@ async function route(q,b,reply,r){
    read:()=>threads(false,b.id).find(t=>t.id===b.id),authorized:current});
   return reply(status,{archived:!!b.archived});
  }
- if(!test&&['/files','/history','/attachments','/text','/media'].includes(q.url)&&canReview()){
-  const folder=target.cwd?.replace(/^\\\\\?\\/,'');
-  if(folder&&projects(db).some(p=>p.rootPaths.some(x=>x.toLowerCase()===folder.toLowerCase())))target={...target,projectFiles:true};
+ if(!test&&['/review','/files','/history','/attachments','/text','/media'].includes(q.url)){
+  const roots=guest?localProjects.filter(p=>p.id===group(target).projectKey):projects(db);
+  const folder=projectRoot(target.cwd,roots);
+  if(folder||!guest)target={...target,projectFiles:true,folder};
+  else target={...target,cwd:''};
  }
  if(q.url==='/files')return reply(200,related(db,target,b,root,media));
  if(q.url==='/continuity')return reply(200,await continuity(db,b.id,b.preview===true));
  if(q.url==='/usage')return reply(200,usage(db,b.id));
  if(!test&&q.url==='/modes')return reply(200,await call(b.id,null,{modes:true}));
  if(!test&&q.url==='/goal'){
-  if(!canReview())return reply(403);
   const cur=db('thread_history_1',d=>latest(d,b.id));
   if(!cur.turn||b.turn!==cur.turn)return reply(409);
   if(!await ready(b.turn))return;
@@ -728,16 +766,15 @@ async function route(q,b,reply,r){
   if(['add','edit'].includes(b.op)&&/【(?:技能|插件)·/.test(b.text))return reply(422);
   if(!current())return reply(403);
   if(!b.op&&Object.hasOwn(b,'receipt'))return reply(200,{accepted:jobs.accepted(b.id,device.id,b.receipt)});
-  if(guest&&!b.op)return reply(200,jobs.mine(b.id,device.id));
+  if(guest&&b.op&&jobs.action(b.id,{}).held)return reply(403);
   const data=jobs.action(b.id,b,device.id,db('thread_history_1',d=>latest(d,b.id)),guest?group(target).projectKey:b.op==='take'?groups(db,true)(target).projectKey:undefined);
   if(data?.held&&!guest)for(const item of data.items)if(item.held)item.sender=item.sourceName||'已撤权设备';
-  if(guest&&data)return reply(200,jobs.mine(b.id,device.id));
+  if(guest&&data?.held)return reply(200,{...jobs.mine(b.id,device.id),held:true});
   return reply(data?200:409,data||{})
  }
  if(!test&&(q.url==='/review'||q.url==='/media'&&b.projectPath!=null)){
-  if(!canReview())return reply(403);
-  const folder=target.cwd?.startsWith('\\\\?\\')?target.cwd.slice(4):target.cwd;
-  if(!folder||!projects(db).some(p=>p.rootPaths.some(x=>x.toLowerCase()===folder.toLowerCase())))return reply(403);
+  const folder=target.folder;
+  if(!folder)return reply(403);
   const request=q.url==='/media'?{op:'preview',path:b.projectPath,name:b.name,offset:b.offset}:b;
   try{return reply(200,await review(folder,request))}catch{return reply(422)}
  }
@@ -771,7 +808,7 @@ async function route(q,b,reply,r){
   }
   const item=row&&media(JSON.parse(row.item_json),target,root)[b.index];
   if(!item?.path||item.name!==b.name)return reply(404);
-  if(item.projectDoc&&!canReview())return reply(403);
+  if(item.projectDoc&&!target.projectFiles)return reply(403);
   if(b.thumbnail===true){
    const image=await thumbnail(item);
    return image?reply(200,image):reply(404);
@@ -871,12 +908,12 @@ async function route(q,b,reply,r){
  }
  if(q.url==='/answer'){
   return answerOnce(claimed,b.id,async()=>{
-   if(!admin(device.id))return reply(403);
+   if(!canReview())return reply(403);
    if(!await ready(b.turn))return;
    const {q:pending,request}=await currentQuestion(b.id);
    const status=validate(pending,b);
    if(status!==200)return reply(status);
-   if(!current()||!admin(device.id))return reply(403);
+   if(!current()||!canReview())return reply(403);
    if(answers.done(pending.key))return reply(409);
    const fresh=db('thread_history_1',d=>latest(d,b.id));
    if(fresh.turn!==pending.turn||(!request&&db('thread_history_1',d=>question(d,{...fresh,id:b.id}))?.key!==pending.key))return reply(409);
@@ -913,7 +950,7 @@ async function route(q,b,reply,r){
     page.parent=parent.source;
    }
   }
-  if(!guest&&b.reading&&!page.inherited&&!target.archived)page.reading=sync.reading(b.id);
+  if(canReview()&&b.reading&&!page.inherited&&!target.archived)page.reading=sync.reading(b.id);
   page.card=db('thread_history_1',d=>activityCard(d,b.id,page.turn));
   if(!test){
    const {projectKey,project}=(group||groups(db,true))(target);
@@ -923,7 +960,7 @@ async function route(q,b,reply,r){
   page.model=target.model||"";page.effort=target.reasoning_effort||"";
   const handoff=sync.exchange(b.id,{});
   page.syncWarning=mirror.warning(b.id);
-  const qstate=guest?jobs.mine(b.id,device.id):jobs.action(b.id,{});page.handoff=handoff.rev;page.queued=qstate.items.length;page.paused=qstate.paused;
+  const qstate=canReview()?jobs.action(b.id,{}):jobs.mine(b.id,device.id);page.handoff=handoff.rev;page.queued=qstate.items.length;page.paused=qstate.paused;
   page.step=db('thread_history_1',d=>d.prepare("SELECT item_type AS type,created_at_ms AS time FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type IN ('commandExecution','fileChange','plan','collabAgentToolCall','mcpToolCall','webSearch') ORDER BY rollout_ordinal DESC LIMIT 1").get(b.id,page.turn));
   const live=page.archived||identity?.compatible===false?null:await liveState(available.map(t=>t.id));
   page.activity=activity({...page,id:b.id},live);
@@ -933,7 +970,7 @@ async function route(q,b,reply,r){
    page.replyReady=page.activity==='idle';
   }
   page.live=!!live;
-  if(!guest&&desktopFirst&&page.live&&!b.before&&!page.readonly&&!page.inherited&&!page.question&&!['approval','input'].includes(page.activity)){
+  if(canReview()&&desktopFirst&&page.live&&!b.before&&!page.readonly&&!page.inherited&&!page.question&&!['approval','input'].includes(page.activity)){
    mirror.opened(b.id,device.id,handoff);
   }
   page.canReview=canReview()&&!!identity?.features.includes('review');
@@ -946,7 +983,7 @@ async function route(q,b,reply,r){
    page.reviews=(result.pending||[]).map(describe);
    if(page.reviews.length)page.activity='approval';
   }
-  if(loaded&&!guest&&page.activity==='input'&&page.live&&identity?.features.includes('answer')){
+  if(loaded&&canReview()&&page.activity==='input'&&page.live&&identity?.features.includes('answer')){
    const {q:pending}=await currentQuestion(b.id);
    if(pending&&pending.turn===page.turn&&!answers.done(pending.key)){
     page.form={key:pending.key,turn:pending.turn,questions:pending.questions};
@@ -971,7 +1008,7 @@ async function route(q,b,reply,r){
  if(!cur.turn||cur.turn!==b.turn||cur.status!==b.status||claimed.has(b.id))return reply(409);
  claimed.add(b.id);
  try{
-  const clear=!guest?sentDraft(sync,b.id,b.text,b.draftRevision):null;
+  const clear=canReview()?sentDraft(sync,b.id,b.text,b.draftRevision):null;
   const prompt={...(test?settings(b):{}),...await pack(device,b,target.cwd)};
   if(!current()||!maySend(device.id,target))return reply(403);
   const token=secret();

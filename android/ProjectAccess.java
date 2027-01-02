@@ -109,7 +109,7 @@ final class ProjectAccess extends CenterPanel {
   if(selected<0)return;
   LinearLayout rows=pane(page==0?"项目权限":"设备权限",false,true);
   TextView name=a.ui.heading(label(page==1,selected),16);a.pad(name,10,4);rows.addView(name);
-  note(rows,"仅查看可阅读已有和新增会话。可协作还能发文字、发起电脑任务，不能上传附件或审批。仅授权可信设备。");
+  note(rows,"仅查看可阅读已有和新增会话。仅查看可浏览和下载项目成果。可协作还能开发、审批、管理会话和队列。电脑任务沿用主机权限，仅授权可信设备。");
   if(count()==0)note(rows,page==0?"暂无协作者，请先添加设备。":"暂无本地项目");
   for(int i=0;i<count();i++){
    int index=i;

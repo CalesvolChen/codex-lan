@@ -31,12 +31,14 @@ export function permissions(registry,projects){
 }
 
 const common=new Set(['/info','/apk','/list','/projects','/watch','/events','/delivery','/find','/machine']);
-const reading=new Set(['/history','/text','/tasks','/usage','/stream']);
+const reading=new Set(['/history','/text','/tasks','/usage','/stream','/files','/attachments','/turnfiles',
+ '/media','/review','/continuity','/pin','/goal','/modes']);
+const developing=new Set(['/create','/send','/receipt','/chunk','/inventory','/dictate','/predict','/answer',
+ '/decision','/control','/action','/handoff','/reading','/mark','/archive']);
 export function guestAllowed(route,level,body){
- if(route==="/selection")return level>=(Object.hasOwn(body,"base")?2:1);
- if(route==='/queue')return level===2&&(body.op==='add'||!body.op&&body.mine===true);
+ if(route==='/selection')return level>=(Object.hasOwn(body,'base')||body.history===true?2:1);
+ if(route==='/queue')return level===2&&(!body.op||['add','edit','drop','move','pause','resume'].includes(body.op));
  if(common.has(route))return true;
  if(reading.has(route))return level>=1;
- return level===2&&['/create','/send','/receipt'].includes(route)&&
-  (!body.files||Array.isArray(body.files)&&body.files.length===0);
+ return level===2&&developing.has(route);
 }

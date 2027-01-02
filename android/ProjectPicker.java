@@ -86,6 +86,7 @@ final class ProjectPicker {
   }
   if(count==0)a.add(rows,a.ui.center(names.isEmpty()?"暂无可用项目":"没有匹配的项目",15,GREY),-1,54);
   if(shortList)rows.addView(a.ui.menuRow("查看全部项目","right",a.BLUE,()->{all=true;render();}));
+  if(!restricted&&seed==null&&query.isEmpty())rows.addView(a.ui.menuRow("打开电脑已有文件夹","folder",INK,()->{panel.dismiss();a.ws.openProject();}));
   if(!restricted&&seed==null&&query.isEmpty())rows.addView(a.ui.menuRow("新建本地项目","plus",INK,()->{panel.dismiss();a.ws.newProject();}));
   if(!restricted&&query.isEmpty()){
    View line=new View(a);line.setBackgroundColor(a.ui.line);a.add(rows,line,-1,1);

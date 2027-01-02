@@ -127,7 +127,8 @@ final class Workspace {
    boolean layout=a.tablet.split()&&a.mobile.fitsRail();
    Studio.Menu items=section(a.title).add("tasks>","执行详情",a.studio::execution)
     .add("search>","搜索本会话",()->search(a.thread));
-   if(!a.restricted)items.add("edit>","管理会话",this::currentManagement);
+   if(a.mobile.viewOnly)items.add("tools>","查看成果",a.studio::tools);
+   else items.add("edit>","管理会话",this::currentManagement);
    if(a.timeline!=null&&a.studio.last!=null)items.add("tasks","会话用量与连接能力",a.mobile::diagnostics);
    if(layout)items.add("columns>","本轮详情栏",a.mobile::layout);
    if(a.host!=null||a.tablet.split()&&a.sidebar!=null)items.show();else commonOptions(items);
@@ -208,11 +209,11 @@ final class Workspace {
   confirm("清除本机离线记录和暂存的问答？",()->{clearCache();a.toast("已清除本机离线记录");});
  }
  void longPress(JSONObject t){
-  if(!a.restricted)manage(t,true);
+  if(!t.optBoolean("viewOnly"))manage(t,true);
  }
  void manage(JSONObject t){manage(t,false);}
  void manage(JSONObject t,boolean fromLongPress){
-  if(a.restricted)return;
+  if(t.optBoolean("viewOnly"))return;
   String id=t.optString("id");
   boolean pin=t.optBoolean("pin"),archived=t.optBoolean("archived"),legacy=!t.optString("legacyFolder").isEmpty();
   Studio.Menu m=section(t.optString("title"));
@@ -301,7 +302,7 @@ final class Workspace {
     panel.announceForAccessibility("approval".equals(a.activity)?"待审批":"待回复");
    }
   }
-  if(seen.equals(id+state)||a.restricted||!"completed".equals(a.phase))return;
+  if(seen.equals(id+state)||a.mobile.readonly||!"completed".equals(a.phase))return;
   Timeline page=a.timeline;
   if(page==null||page.cached||page.history!=null||target>=0||!a.turn.equals(page.finalTurn)
     ||!a.hasWindowFocus()||page.scroll.isLayoutRequested())return;
@@ -326,7 +327,7 @@ final class Workspace {
   });
  }
  void stop(){
-  if(a.restricted){a.toast("仅管理员可停止任务");return;}
+  if(a.mobile.readonly){a.toast("只读会话不能停止任务");return;}
   String id=a.thread,turn=a.turn;
   new Prompt(a).setTitle("")
    .setPositiveButton("停止当前轮次",(d,i)->api("/control",obj("id",id,"turn",turn,"action","stop"),r->a.refresh()))
@@ -462,6 +463,10 @@ final class Workspace {
  void remember(Link l){
   
   profiles().edit().putString(l.pin,obj("host",l.base).toString()).apply();
+ }
+ void openProject(){
+  input("电脑上的本地文件夹路径","",folder->confirm("将现有文件夹加入电脑项目列表？\n"+folder,()->api("/project",obj("folder",folder),r->
+   Composer.destination(a,r.optString("id"),r.optString("name")))));
  }
  void newProject(){
   input("新建本地项目","",name->confirm("在电脑配置的项目目录下新建独立文件夹和项目「"+name+"」？",()->api("/project",obj("name",name),r->{

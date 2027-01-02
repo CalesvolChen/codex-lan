@@ -28,7 +28,7 @@ final class Media {
   EditText e=new EditText(a){
    private boolean attachText(CharSequence text){
     Composer c=a.composer;
-    if(this!=a.editor||c==null||!hasFocus()||!isEnabled()||a.restricted||a.mobile.viewOnly||
+    if(this!=a.editor||c==null||!hasFocus()||!isEnabled()||a.mobile.readonly||
        a.mobile.readonly||c.answering()||!PasteText.asFile(text))return false;
     if(a.sending||c.queueing){a.toast("请在发送完成后重新粘贴");return true;}
     if(c.files.size()>=10){a.toast("最多添加 10 项，请移除附件后重新粘贴");return true;}

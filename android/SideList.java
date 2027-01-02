@@ -307,7 +307,7 @@ final class SideList extends TabSwipe {
      }
     });
     a.tablet.row(line,o);
-    if(!a.restricted)line.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
+    if(!o.optBoolean("viewOnly"))line.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
     a.add(box,line,-1,46);
    }
  }

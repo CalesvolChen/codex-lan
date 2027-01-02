@@ -25,7 +25,7 @@ final class TransferWire {
     while(pos<size){
      int n=0;while(n<Math.min(buf.length,size-pos)){int read=s.read(buf,n,Math.min(size-pos,buf.length)-n);if(read<0)throw new EOFException();n+=read;}
      byte[] chunk=Arrays.copyOf(buf,n);
-     int end=l.post("/chunk",obj("digest",key,"size",size,"offset",pos,"data",Base64.encodeToString(chunk,Base64.NO_WRAP|Base64.URL_SAFE),"check",hash(chunk))).getInt("offset");
+     int end=l.post("/chunk",obj("id",file.optString("id"),"digest",key,"size",size,"offset",pos,"data",Base64.encodeToString(chunk,Base64.NO_WRAP|Base64.URL_SAFE),"check",hash(chunk))).getInt("offset");
      if(end!=pos+n)throw new IOException("offset");
      pos=end;int percent=(int)(pos*100L/size);
      long rate=(pos-base)*1000L/Math.max(1,android.os.SystemClock.elapsedRealtime()-started);

@@ -16,8 +16,8 @@ function setup(){
  const action=(op,owner='admin',id='chat',project='first',key)=>jobs.action(id,{op,revision:jobs.action(id,{}).revision,request:randomUUID(),text:owner,turn:'a',key},owner,cur,project);
  return {db,jobs,opts,h,action,sent};
 }
-test('guest queue is limited to own view and adding text with write access',()=>{
- for(const op of ['take','resume','pause','move','drop','edit'])assert.equal(guestAllowed('/queue',2,{op}),false);
+test('project queue management excludes takeover',()=>{
+ for(const op of ['take','resume','pause','move','drop','edit'])assert.equal(guestAllowed('/queue',2,{op}),op!=='take');
  for(const level of [0,1,2])for(const b of [{mine:true},{op:'add'}])assert.equal(guestAllowed('/queue',level,b),level===2);
  const {action,jobs}=setup();
  action('add','phone');action('add','admin');

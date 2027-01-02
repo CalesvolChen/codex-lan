@@ -236,7 +236,7 @@ export function media(m,t,root,visualRoot=path.join(homedir(),'.codex','visualiz
    }
    if(agent&&/^[a-z]:[\\/]/i.test(cwd)&&!p.split(/[\\/]/).includes('..')&&!/^(?:[\\/]{2}|[a-z]+:\/\/)/i.test(p)){
     const base=path.resolve(cwd),resolved=path.resolve(base,p);
-    if(resolved.startsWith(base+path.sep)&&!dirs.some(d=>resolved.startsWith(path.resolve(d)+path.sep))){
+    if(resolved.startsWith(base+path.sep)){
      const relative=path.relative(base,resolved).replaceAll('\\','/');
      const video=/\.(mp4|m4v|mov|webm)$/i.test(p);
      if(video||t.projectFiles){

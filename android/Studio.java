@@ -256,7 +256,7 @@ final class Studio {
  void jobs(ContentPane pane,JSONObject data){
   if(!pane.live())return;
   JSONArray arr=data.optJSONArray("items");boolean paused=data.optBoolean("paused");
-  if(a.restricted||data.optBoolean("held")){
+  if(data.optBoolean("held")){
    ArrayList<String> labels=new ArrayList<>();
    ArrayList<JSONObject> items=new ArrayList<>();
    for(int i=0;i<arr.length();i++){
@@ -330,7 +330,7 @@ final class Studio {
   });
   if(!a.mobile.readonly)actions.add("queue>","排队消息",this::jobs);
   if(!a.tablet.split()||a.sidebar==null)actions.add("tasks>","任务中心",this::hub);
-  if(running&&!a.restricted&&!a.mobile.readonly)actions.add("|stop","停止当前轮次",()->{if("running".equals(a.activity))w.stop();else a.toast("当前没有运行中的任务");});
+  if(running&&!a.mobile.readonly)actions.add("|stop","停止当前轮次",()->{if("running".equals(a.activity))w.stop();else a.toast("当前没有运行中的任务");});
   actions.show();
  }
  void timeline(long before){
@@ -372,10 +372,11 @@ final class Studio {
  void tools(){
   boolean fresh=a.thread.startsWith("new:");
   Menu items=new Menu(this,"工具");
-  if(!fresh&&!a.restricted)items.add("image>","会话媒体",a.mobile::files);
+  if(!fresh)items.add("image>","会话媒体",a.mobile::files);
   items.add("clock>","草稿历史",a.handoff::menu);
-  if(!a.restricted||fresh)items.add("tools>","快捷指令",a.mobile::commands);
-  if(!fresh&&!a.restricted)items.add("|folder>","项目文件",()->new FileBrowser(a));
+  if(!a.mobile.readonly)items.add("tools>","快捷指令",a.mobile::commands);
+  if(!fresh)items.add("|folder>","项目文件",()->new FileBrowser(a));
+  if(!fresh)items.add("file>","Git 变更",()->FileBrowser.git(a));
   if(a.files.shared!=null)items.add("share","接收的分享",a.files::applyShare);
   items.show();
  }
@@ -401,7 +402,7 @@ final class Studio {
    },"copy select share");return;
   }
   String[] labels={"复制原文","复制纯文本","选择文本","引用",user?"编辑为新消息":"以新指令请求重答","分享文本","从本轮结束处创建分支"};
-  ActionSheet.open(this,"消息",a.restricted?Arrays.copyOf(labels,6):labels,i->{
+  ActionSheet.open(this,"消息",a.mobile.readonly?Arrays.copyOf(labels,6):labels,i->{
    if(i==6)a.mobile.action("fork",pos,"");
    if(i==0)a.copyText(s);if(i==1)a.copyText(s.replaceAll("(?m)^#{1,6} |\\*\\*|__","").replaceAll("\\[([^\\]]+)\\]\\([^)]+\\)","$1"));if(i==2)a.timeline.select(s);
    if(i==3){quote(s);a.editor.requestFocus();a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(a.editor,1);}

@@ -93,7 +93,7 @@ final class Mobile {
    railHeader=a.txt("",14,a.GREEN,true);a.pad(railHeader,6,16);a.add(panel,railHeader,-1,-2);
    ScrollView sc=new ScrollView(a);rail=a.txt("",14,a.INK,false);rail.setLineSpacing(a.dp(5),1);a.pad(rail,6,8);sc.addView(rail);a.fill(panel,sc);
    a.gap(panel,8);a.line(panel);a.gap(panel,8);
-   railAction("clock","执行时间线",()->a.studio.timeline(0));if(!a.restricted)railAction("image","会话媒体",this::files);
+   railAction("clock","执行时间线",()->a.studio.timeline(0));railAction("image","会话媒体",this::files);
   }
  }
  void railAction(String icon,String name,Runnable action){
@@ -243,9 +243,9 @@ final class Mobile {
  }
  void commands(){
   boolean fresh=a.thread.startsWith("new:");
-  if(a.restricted&&!fresh){a.toast("协作设备不支持会话指令");return;}
+  if(a.mobile.readonly){a.toast("只读会话");return;}
   Studio.Menu actions=new Studio.Menu(a.studio,"快捷指令");
-  if(!a.restricted)actions.add("tools>","/skills    本机技能",()->catalog(true))
+  actions.add("tools>","/skills    本机技能",()->catalog(true))
    .add("tools>","/plugins    插件",()->catalog(false));
   actions.add(fresh?"tasks":"tasks>",fresh?"/plan    插入计划提示词":"/plan    下一轮模式",()->{
     if(fresh)w.insert("请先制定详细计划，列出步骤、风险和验收标准，等我确认后再执行。\n");

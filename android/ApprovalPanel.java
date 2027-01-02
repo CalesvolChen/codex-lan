@@ -81,7 +81,7 @@ final class ApprovalPanel {
   if(reason.isEmpty())reason="当前会话想要"+kind(r)+"，请先核对"+(details?"详情。":"电脑端的请求。");
   TextView question=a.txt(reason,15,a.INK,true);
   a.pad(question,0,5);a.add(content,question,-1,-2);
-  if(!r.optBoolean("allow")){
+  if(!r.optBoolean("allow")&&!r.optBoolean("session")){
    a.add(content,a.txt("无法在此设备允许，请在电脑核对。",13,a.AMBER,true),-1,-2);
   }
   if(details){
@@ -102,7 +102,13 @@ final class ApprovalPanel {
    a.add(content,toggle,-1,-2);a.add(content,extra,-1,-2);
   }
   actions.setVisibility(View.VISIBLE);actions.setPadding(0,a.dp(6),0,0);
+  if(r.optBoolean("session")){
+   TextView session=a.button("本会话允许",a.ui.soft,a.INK,()->submit(r,"acceptForSession"));
+   session.setEnabled(!sending);session.setFilterTouchesWhenObscured(true);
+   a.add(content,session,-1,46);
+  }
   for(String choice:new String[]{"decline","accept"}){
+   if(choice.equals("accept")&&!r.optBoolean("allow")&&r.optBoolean("session"))continue;
    boolean yes=choice.equals("accept");
    String text=yes?("permissions".equals(r.optString("kind"))?"允许本轮":"允许一次"):"拒绝";
    TextView b=a.button(text,yes?a.INK:a.ui.shade(a.ui.danger),yes?a.WHITE:a.ui.danger,()->submit(r,choice));
@@ -124,7 +130,7 @@ final class ApprovalPanel {
  }
  void submit(JSONObject r,String choice){
   if(sending||!a.resumed||a.ws.locked||!banner.isShown()||requests.optJSONObject(index)!=r||a.approvals!=this)return;
-  if(!r.optBoolean("accept".equals(choice)?"allow":"deny"))return;
+  if(!r.optBoolean("acceptForSession".equals(choice)?"session":"accept".equals(choice)?"allow":"deny"))return;
   sending=true;String id=a.thread;Link link=a.link;
   banner.setAlpha(.55f);
   a.io.execute(()->{
@@ -132,7 +138,7 @@ final class ApprovalPanel {
    try{
     JSONObject response=link.post("/decision",new JSONObject().put("id",id).put("turn",r.getString("turn")).put("key",r.getString("key")).put("choice",choice));
     done=response.getBoolean("resolved");
-    result=done?(choice.equals("accept")?"已提交允许":"已提交拒绝"):"请刷新确认处理结果";
+    result=done?(!choice.equals("decline")?"已提交允许":"已提交拒绝"):"请刷新确认处理结果";
    }catch(Exception e){
     result="HTTP409".equals(e.getMessage())?"请求已变化或已处理，请重新查看":"未能确认审批结果，请先核对电脑端";
    }

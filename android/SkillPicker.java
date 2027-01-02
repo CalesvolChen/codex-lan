@@ -49,7 +49,7 @@ final class SkillPicker {
  final Runnable update=()->{pending=false;refresh();};
  void changed(){pending=true;a.h.removeCallbacks(update);a.h.post(update);}
  int start(){
-  if(a.restricted||!live()||editor.getSelectionEnd()!=editor.getSelectionStart())return -1;
+  if(a.mobile.readonly||!live()||editor.getSelectionEnd()!=editor.getSelectionStart())return -1;
   return SkillQuery.start(editor.getText(),editor.getSelectionEnd());
  }
  void refresh(){

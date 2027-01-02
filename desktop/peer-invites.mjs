@@ -139,6 +139,8 @@ export function peerHost({directory,host,projects,adapter,clock=Date.now}){
   const target=op==='create'?null:adapter.list().find(t=>t.id===id&&visible(t));
   if(op!=='create'&&!target)return denied();
   const project=target?target.project:body.project;
+  // The isolated lab adapter journals text only.
+  if(body.files?.length)return denied();
   if(!guestAllowed('/'+op,level(project),body))return denied();
   if(op==='history')return ok({messages:adapter.history(id)});
   if(typeof body.text!=='string'||!body.text.trim()||body.text.length>8192)return {status:400};

@@ -251,7 +251,7 @@ final class Library {
   TextView create=a.button("新对话",LIGHT,INK,()->{
    sheet.dismiss();if(a.ws.drawer!=null)a.ws.drawer.dismiss();Composer.destination(a,id,name);
   });
-  if(project.optBoolean("viewOnly"))create.setVisibility(View.GONE);
+  if(project.optBoolean("viewOnly")){create.setText("项目文件");Ui.click(create,v->{sheet.dismiss();new FileBrowser(a,"project:"+id);});}
   create.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);a.pad(create,14,0);a.ui.lead(create,"plus",INK,19,9);create.setTextSize(15);a.add(sheet.box,create,-1,46);a.gap(sheet.box,10);
   LinearLayout list=a.box(true);
   for(JSONObject item:projectThreads(items)){
@@ -378,7 +378,7 @@ final class Library {
    if(head.optBoolean("admin"))a.add(group,a.ui.action("more","管理 "+name+" 的共享权限",18,GREY,
     ()->a.ws.menu(name,new String[]{head.optBoolean("shared")?"管理共享权限":"设为共享项目","按设备管理权限"},k->ProjectAccess.open(a,k==0?id:":devices"))),44,48);
    if(head.optBoolean("viewOnly")){
-    a.add(group,a.ui.center("只读",12,GREY),46,48);
+    a.add(group,a.ui.action("folder","只读查看 "+name+" 的项目文件",20,GREY,()->new FileBrowser(a,"project:"+id)),46,48);
    }else{
    ImageView add=a.ui.action("plus","在 "+name+" 新建对话",20,INK,()->{
     if(a.sending)return;
@@ -438,7 +438,7 @@ final class Library {
   if(!s.equals("idle"))row.addView(a.badge(s));else row.addView(a.txt(a.time(o),12,GREY,false));
   row.setMinimumHeight(a.dp(withProject?66:46));
   a.tablet.row(row,o);
-  if(!a.restricted)row.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
+  if(!o.optBoolean("viewOnly"))row.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
   Ui.click(row,v->{a.returnY=a.scroll.getScrollY();a.projectName=o.optString("project");a.chat(o);});a.add(box,row,-1,-2);
  }
  static void draftMarker(Main a,LinearLayout row,JSONObject o){

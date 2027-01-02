@@ -425,7 +425,6 @@ public class Main extends Activity {
   }
  }
  void submit(){
-  if(restricted&&composer!=null&&!composer.files.isEmpty()){toast("协作设备暂仅支持发送文字");return;}
   if(!ProjectGuard.selected(thread,conversationProject,restricted)){Composer.pick(this);return;}
   if(mobile.readonly){toast("只读模式");return;}
   if(questions.form!=null){if(questions.offline)toast("正在核对问题状态，请稍候");else questions.sendText();return;}
@@ -452,7 +451,7 @@ public class Main extends Activity {
    try{
     if(create&&!ProjectPicker.available(l.post("/projects",Workspace.obj()),id.substring(4)))
      throw new java.io.IOException("project");
-    JSONArray files=Transfers.upload(this,l,parts);
+    JSONArray files=Transfers.upload(this,l,parts,id);
     JSONObject body=new JSONObject().put("id",id).put("model",model).put("effort",effort).put("fast",fast).put("project",create?id.substring(4):"").put("turn",prev).put("status",st).put("text",outgoing.trim().isEmpty()?"":outgoing).put("files",files);
     String hash=android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)),2);
     if(syncSent)body.put("draftRevision",journal.getLong("base:"+id,0));
@@ -651,7 +650,7 @@ public class Main extends Activity {
       if(readPosition)timeline.reading.restore(data.optJSONObject("reading"));
       if(before==0)handoff.check(expectedRev);
       boolean live="running".equals(activity);
-      String hint=restricted&&("input".equals(activity)||"approval".equals(activity))?"等待管理员处理":"approval".equals(activity)?"待审批 · 请查看请求":"input".equals(activity)?(questions.form!=null?"待回复 · 请回答问题":"待回复 · 请在电脑查看"):live?"执行中 · "+(ws.followUp()==Workspace.FollowUp.QUEUE?"新消息将排队":ws.followUp()==Workspace.FollowUp.ASK?"发送前询问":"可追加到当前轮次"):!liveKnown?"实时状态暂不可用":turn.isEmpty()?"尚无可用轮次":"已连接";
+      String hint=data.optBoolean("viewOnly")&&("input".equals(activity)||"approval".equals(activity))?"等待管理员处理":"approval".equals(activity)?"待审批 · 请查看请求":"input".equals(activity)?(questions.form!=null?"待回复 · 请回答问题":"待回复 · 请在电脑查看"):live?"执行中 · "+(ws.followUp()==Workspace.FollowUp.QUEUE?"新消息将排队":ws.followUp()==Workspace.FollowUp.ASK?"发送前询问":"可追加到当前轮次"):!liveKnown?"实时状态暂不可用":turn.isEmpty()?"尚无可用轮次":"已连接";
       if(!sending){
        boolean idle=liveKnown&&"idle".equals(activity)&&!turn.isEmpty();
        status.setOnClickListener(null);status.setClickable(false);

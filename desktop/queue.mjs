@@ -44,7 +44,7 @@ export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Dat
     if(!cur.turn||cur.turn!==b.turn||d.items.length>=30||!/^[-a-f0-9]{36}$/.test(b.request))return null;
     if(!d.items.length){d.anchor=b.turn;d.paused=false;d.reason=''}
     d.items.push({key:randomUUID(),owner,project,text:b.text,model:b.model||'',fast:b.fast===true,effort:b.effort||'',at:Date.now()});
-   }else if(i>=0){d.items[i].text=b.text;d.items[i].owner=owner}else return null;
+   }else if(i>=0){d.items[i].text=b.text;d.items[i].owner=owner;d.items[i].project=project}else return null;
   }else if(op==='take'&&i>=0&&d.items[i].held&&cur.turn&&cur.turn===b.turn){
    const item=d.items[i];delete item.held;delete item.project;item.owner=owner;
    if(!held(d)){d.anchor=cur.turn;d.paused=false;d.reason='';d.recovered=true}

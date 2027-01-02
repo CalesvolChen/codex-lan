@@ -25,7 +25,7 @@ test('historical image links and embeds share the same project boundary',{skip:p
   assert.deepEqual(read(body,permission).map(f=>f.source),urls);
   assert.deepEqual(read(body,permission,'userMessage'),[]);
  }
- assert.throws(()=>projectFile(cwd,dir+'1.png'));
+ assert.equal(projectFile(cwd,dir+'1.png').name,'1.png');
  for(const name of ['picture.png','普通项目/效果 01.png','build/ui/test.png','work/test/shot.png',
   '.other-tool/run-17/a.png','nested/.cache/draft/new.png','outputs/a.png']){
   const file=await put(name);
@@ -46,10 +46,12 @@ test('historical image links and embeds share the same project boundary',{skip:p
  for(const name of ['.git/stills/a.png','.fusionhub/config/a.png',dir+'.hidden.png',dir+'private.png',
   '.ssh/a.png','.aws/a.png','.env/a.png','outputs/token.png','work/credentials/a.png',
   '.tool/.secrets/preview.png','build/backup-private-key.png','temp/session.png',
-  dir+'token-backup.png',dir+'secret/a.png',dir+'a.txt',dir+'a.mp4','../'+dir+'other.png']){
+  dir+'token-backup.png',dir+'secret/a.png',dir+'a.mp4','../'+dir+'other.png']){
   const file=await put(name);
   assert.deepEqual(read('![x]('+file+') [x]('+file+')'),[],name);
  }
+ const doc=await put(dir+'a.txt','hello');
+ assert.equal(read('[open]('+doc+')')[0].name,'a.txt');
  const fake=await put(dir+'fake.png','not a picture');
  assert.deepEqual(read('![x]('+fake+')'),[]);
  assert.deepEqual(read(body.replaceAll(dir,dir+'%2e%2e/demo-stills-0102/')),[]);

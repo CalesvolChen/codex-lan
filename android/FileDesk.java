@@ -95,7 +95,7 @@ final class FileDesk {
  void applyShare(){
   Intent it=shared;if(it==null){a.toast("暂无分享内容");return;}
   if(a.editor==null||w.locked)return;
-  if(a.mobile.viewOnly||a.restricted&&it.getParcelableExtra(Intent.EXTRA_STREAM)!=null){a.toast("当前权限不支持此分享");return;}
+  if(a.mobile.readonly){a.toast("当前权限不支持此分享");return;}
   String id=a.thread;
   w.confirm("将分享内容加入「"+a.title+"」草稿？",()->{
    if(!a.thread.equals(id)||a.composer==null)return;

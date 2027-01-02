@@ -139,6 +139,10 @@ final class ChatPane {
   }
   if(rows.length()>1)a.add(box,a.button("下一项",0,a.BLUE,()->{if(box.isShown())review(rows,(i+1)%rows.length());}),-1,42);
   LinearLayout line=a.box(false);a.add(box,line,-1,48);
+  if(r.optBoolean("session")){
+   TextView session=a.button("本会话允许",a.ui.soft,INK,()->decision(box,"approval",r,"/decision",Workspace.obj("choice","acceptForSession")));
+   session.setFilterTouchesWhenObscured(true);a.add(box,session,-1,46);
+  }
   for(boolean yes:new boolean[]{false,true}){
    TextView b=a.button(yes?("permissions".equals(r.optString("kind"))?"允许本轮":"允许一次"):"拒绝",yes?INK:a.ui.shade(a.ui.danger),yes?WHITE:a.ui.danger,
     ()->decision(box,"approval",r,"/decision",Workspace.obj("choice",yes?"accept":"decline")));
@@ -174,7 +178,7 @@ final class ChatPane {
    for(int i=0;pending!=null&&i<pending.length();i++){
     JSONObject live=pending.optJSONObject(i);
     if(live!=null&&key.equals(live.optString("key"))&&turn.equals(live.optString("turn"))&&
-      live.optBoolean("accept".equals(body.optString("choice"))?"allow":"deny"))found=true;
+      live.optBoolean("acceptForSession".equals(body.optString("choice"))?"session":"accept".equals(body.optString("choice"))?"allow":"deny"))found=true;
    }
    if(!found||!page.optBoolean("canReview"))return;
   }else if(!answerId.equals(turn+"/"+key))return;

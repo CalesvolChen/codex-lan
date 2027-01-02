@@ -34,8 +34,10 @@ export async function desktopReviews(manager,id,decision){
  const pending=await read();
  if(!decision)return {pending};
  const selected=pending.find(r=>JSON.stringify(r)===decision.snapshot);
- if(!selected||!['accept','decline'].includes(decision.choice))return {error:'stale'};
+ if(!selected||!['accept','decline','acceptForSession'].includes(decision.choice))return {error:'stale'};
  const {method,params,id:rid}=selected;
+ if(decision.choice==='acceptForSession'&&(![types[0],types[1]].includes(method)||
+    !Array.isArray(params.availableDecisions)||!params.availableDecisions.includes(decision.choice)))return {error:'unsupported'};
  if(method===types[0])await manager.replyWithCommandExecutionApprovalDecision(id,rid,decision.choice);
  else if(method===types[1])await manager.replyWithFileChangeApprovalDecision(id,rid,decision.choice);
  else if(method===types[2])await manager.replyWithPermissionsRequestApprovalResponse(id,rid,{
@@ -113,7 +115,7 @@ export function describe(r){
  const add=(name,value)=>{if(value!=null&&value!=='')parts.push({name,value:typeof value==='string'?value:JSON.stringify(value,null,2)})};
  const mcp=kind==='mcp'?mcpDetails(r,add):null;
  if(!mcp){
-  add('请求原因',p.grantRoot?'请求在本会话持续开放目录写入权限，请在电脑核对。':p.reason);
+  add('请求原因',p.grantRoot?'请求在本会话持续开放目录写入权限，请核对写入范围。':p.reason);
   if(p.grantRoot)add('申请说明',p.reason);
   add('工作目录',p.cwd);
   add('命令',p.command);
@@ -131,17 +133,19 @@ export function describe(r){
  const safe=text.length<=64000&&!/[\u202a-\u202e\u2066-\u2069\u200b\u200e\u200f]/u.test(text);
  const key=createHash('sha256').update(JSON.stringify(r)).digest('hex');
  return {key,kind,turn:reviewTurn(r),parts:safe?parts:[{name:'请求原因',value:'请求过长或包含隐藏字符，请在电脑核对。'}],
+  session:safe&&Array.isArray(actions)&&allowed('acceptForSession')&&
+   (kind==='commandExecution'&&complete||kind==='fileChange'&&(!!p.grantRoot||complete)),
   allow:!!complete&&safe&&allowed('accept'),deny:(mcp?.deny??true)&&allowed('decline'),
   scope:kind==='permissions'?'仅本轮授予上述权限':'仅允许本次操作'};
 }
 
 export async function resolveReview(call,id,turn,key,choice,stillAuthorized){
- if(!['accept','decline'].includes(choice)||typeof key!=='string')return 400;
+ if(!['accept','decline','acceptForSession'].includes(choice)||typeof key!=='string')return 400;
  const {pending}=await call(id,null,null,{});
  const req=pending?.find(r=>reviewTurn(r)===turn&&describe(r).key===key);
  if(!req)return 409;
  const details=describe(req);
- if(!stillAuthorized()||!(choice==='accept'?details.allow:details.deny))return 403;
+ if(!stillAuthorized()||!(choice==='acceptForSession'?details.session:choice==='accept'?details.allow:details.deny))return 403;
  const response=await call(id,null,null,{snapshot:JSON.stringify(req),choice});
  return response.resolved?200:response.error==='stale'?409:502;
 }

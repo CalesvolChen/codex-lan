@@ -5,20 +5,35 @@ import {promisify} from 'node:util';
 import {createHash} from 'node:crypto';
 const exec=promisify(execFile);
 const allowed=/\.(md|txt|css|html|java|cs|py|js|mjs|jsx|tsx?|vue|rs|go|swift|cpp|hpp|c|h|kt|sql|xml|json|yaml|yml|ps1|sh|toml|gradle|dart|bat|cmd)$/i;
-function safe(s){
- return typeof s==='string'&&s.length<500&&s.split('/').every(x=>x&&!/^[.]|[\\:*?"<>|\x00-\x1f]|[ .]$|^(node_modules|vendor|build|dist|rollback|work|__pycache__|target|secrets?|credentials?|private|auth|tokens?|password|id_rsa)([._-]|$)/i.test(x));
+// Bind disk reads to a real local project root, even for nested working directories.
+export function projectRoot(cwd,projects){
+ if(typeof cwd!=='string')return;
+ const native=p=>path.resolve(p.replace(/^\\\\\?\\/,'')),folder=native(cwd);
+ const real=p=>fs.realpathSync.native(p).toLowerCase()===p.toLowerCase();
+ try{
+  if(!real(folder))return;
+  return projects.flatMap(p=>p.rootPaths).map(native).filter(root=>root!==path.parse(root).root&&
+   (folder.toLowerCase()===root.toLowerCase()||folder.toLowerCase().startsWith(root.toLowerCase()+path.sep)))
+   .sort((a,b)=>b.length-a.length).find(real);
+ }catch{return;}
 }
-const assets=/\.(png|jpe?g|gif|webp|mp4|webm|mov|m4v|mp3|wav|m4a|pdf|csv|docx|xlsx|pptx)$/i;
-const browsable=name=>allowed.test(name)||assets.test(name);
+function safe(s){
+ return typeof s==='string'&&s.split('/').every(x=>x&&!sensitive.test(x)&&!/^\.(?:config|codex|agents|local|npmrc|netrc|docker|pypirc)(?:$|[._-])/i.test(x)&&
+  !/[\\:*?"<>|\x00-\x1f]|[ .]$|~\d|^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)|\.(?:pem|pfx|p12|jks|keystore|key)$/i.test(x));
+}
+function transferSize(base,name){
+ const st=fs.lstatSync(path.join(base,name));
+ return !allowed.test(name)||st.size>4194304?st.size:undefined;
+}
 export function projectFile(base,name){
- if(!safe(name)||!browsable(name)||base===path.parse(base).root)throw Error('name');
+ if(!safe(name)||base===path.parse(base).root)throw Error('name');
  return checkedFile(base,name);
 }
 // Images linked by an authorized reply may live in build or hidden tool folders.
-const sensitive=/(?:^|[._ -])(?:git|svn|hg|ssh|aws|azure|gcloud|kube|gnupg|config|codex|env|secrets?|credentials?|private|auth|tokens?|passwords?|passwd|keys?|api[_-]?key|id_rsa|cookies?|sessions?|wallet|certs?|keystore|recovery)(?:[._ -]|$)/i;
+const sensitive=/(?:^|[._ -])(?:git|svn|hg|ssh|aws|azure|gcloud|kube|gnupg|env|secrets?|credentials?|private|auth|tokens?|passwords?|passwd|keys?|api[_-]?key|id_rsa|cookies?|sessions?|wallet|certs?|keystore|recovery)(?:[._ -]|$)/i;
 export function replyImage(base,name){
- if(base===path.parse(base).root||!/\.(png|jpe?g|gif|webp)$/i.test(name)||
-    name.split('/').some(x=>!x||sensitive.test(x)||/[\\:*?"<>|\x00-\x1f]|[ .]$|~\d/.test(x))||
+ if(!safe(name)||base===path.parse(base).root||!/\.(png|jpe?g|gif|webp)$/i.test(name)||
+    name.split('/').some(x=>/^config$/i.test(x))||
     path.basename(name).startsWith('.'))throw Error('name');
  return checkedFile(base,name);
 }
@@ -34,15 +49,15 @@ function child(base,name){
  const file=path.resolve(base,name);
  if(!file.startsWith(base+path.sep)||fs.realpathSync.native(file).toLowerCase()!==file.toLowerCase())throw Error('outside');
  const st=fs.lstatSync(file);
- if(st.isSymbolicLink()||(!st.isDirectory()&&(!st.isFile()||st.nlink!==1||!allowed.test(name))))throw Error('type');
+ if(st.isSymbolicLink()||(!st.isDirectory()&&(!st.isFile()||st.nlink!==1)))throw Error('type');
  return {file,st}
 }
 export async function review(base,b){
- base=fs.realpathSync.native(base);
+ if(!base||path.parse(base).root===base||fs.realpathSync.native(base).toLowerCase()!==base.toLowerCase())throw Error('base');
  const git=async args=>(await exec('git',['--no-pager','--no-optional-locks','-c','core.fsmonitor=false','-c','core.quotePath=false',...args],{cwd:base,windowsHide:true,timeout:6000,maxBuffer:6000000})).stdout;
  if(b.op==='preview'){
   const item=projectFile(base,b.path);
-  if(!assets.test(b.path)&&!(/\.md$/i.test(b.path)))throw Error('type');
+
   if(b.name&&b.name!==item.name)throw Error('name');
   if(b.offset!=null)return part(item,b.offset);
   if(item.size>16777216)throw Error('limit');
@@ -53,7 +68,7 @@ export async function review(base,b){
   const rows=[];
   for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
    const name=(b.path?b.path+'/':'')+entry.name;
-   if(safe(name)&&!entry.isSymbolicLink()&&(entry.isDirectory()||entry.isFile()&&browsable(name)))rows.push({path:name,dir:entry.isDirectory(),size:entry.isFile()&&assets.test(name)?fs.statSync(path.join(base,name)).size:undefined})
+   if(safe(name)&&!entry.isSymbolicLink()&&(entry.isDirectory()||entry.isFile()))rows.push({path:name,dir:entry.isDirectory(),size:entry.isFile()?transferSize(base,name):undefined})
   }
   rows.sort((a,b)=>Number(b.dir)-Number(a.dir)||a.path.localeCompare(b.path));
   return {rows:rows.slice(b.offset||0,(b.offset||0)+120),total:rows.length}
@@ -74,13 +89,17 @@ export async function review(base,b){
     count++;const name=(f?f+'/':'')+e.name;
     if(!safe(name)||e.isSymbolicLink())continue;
     if(e.isDirectory())dirs.push(name);
-    else if(e.isFile()&&browsable(name)&&name.toLowerCase().includes(q))rows.push({path:name,size:assets.test(name)?fs.statSync(path.join(base,name)).size:undefined});
+    else if(e.isFile()&&name.toLowerCase().includes(q))rows.push({path:name,size:transferSize(base,name)});
     if(rows.length>=80)break;
    }
   }
   return {rows,total:rows.length}
  }
  if((await git(['rev-parse','--show-toplevel'])).trim().replaceAll('\\','/').toLowerCase()!==base.replaceAll('\\','/').toLowerCase())throw Error('repo');
+ if(['git','diff','changes'].includes(b.op)){
+  const top=(await git(['rev-parse','--show-toplevel'])).trim();
+  if(path.resolve(top).toLowerCase()!==path.resolve(base).toLowerCase())throw Error('outside');
+ }
  if(b.op==='git'){
   const [branch,log,refs,trees]=await Promise.all([git(['branch','--show-current']),git(['log','-20','--format=%h  %s']).catch(()=>''),git(['branch','--list','--format=%(refname:short)']),git(['worktree','list','--porcelain'])]);
   return {branch:branch.trim()||'分离 HEAD',log,refs,trees:trees.split('\n').filter(l=>l.startsWith('worktree ')).join('\n')}
@@ -95,11 +114,11 @@ export async function review(base,b){
  }
  if(b.op==='changes'){
   const lines=await git([...cmd,'--no-renames','--numstat','-z','--']);
-  const rows=lines.split('\0').filter(Boolean).map(s=>{const [plus,minus,name]=s.split('\t');return {path:name,plus,minus}}).filter(x=>safe(x.path)&&allowed.test(x.path));
-  if(!b.staged&&!b.baseRef)for(const name of (await git(['ls-files','--others','--exclude-standard','-z'])).split('\0'))if(safe(name)&&allowed.test(name))rows.push({path:name,new:true});
+  const rows=lines.split('\0').filter(Boolean).map(s=>{const [plus,minus,name]=s.split('\t');return {path:name,plus,minus}}).filter(x=>safe(x.path));
+  if(!b.staged&&!b.baseRef)for(const name of (await git(['ls-files','--others','--exclude-standard','-z'])).split('\0'))if(safe(name))rows.push({path:name,new:true});
   return {rows,total:rows.length}
  }
- if(b.op==='diff'&&safe(b.path)&&allowed.test(b.path)){
+ if(b.op==='diff'&&safe(b.path)){
   if(fs.existsSync(path.resolve(base,b.path)))child(base,b.path);
   return {data:await git([...cmd,'--',':(literal)'+b.path])}
  }

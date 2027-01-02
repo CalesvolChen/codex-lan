@@ -135,7 +135,7 @@ final class Dictation {
   new Thread(()->{
    try{
     String data=Base64.encodeToString(pcm.toByteArray(),Base64.NO_WRAP);
-    JSONObject reply=link.post("/dictate",new JSONObject().put("pcm",data));
+    JSONObject reply=link.post("/dictate",new JSONObject().put("id",thread).put("pcm",data));
     String text=reply.opt("text") instanceof String?reply.getString("text"):"";
     a.h.post(()->{
      if(cancelled)return;

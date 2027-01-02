@@ -63,7 +63,7 @@ final class Board {
   a.one(project);body.addView(project);
   a.tablet.row(card,t);
   Ui.click(card,v->open(t,false));
-  if(!a.restricted)card.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(t));return true;});
+  if(!t.optBoolean("viewOnly"))card.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(t));return true;});
   a.add(root,card,-1,-2);
  }
  void group(LinearLayout root,String label,List<JSONObject> items,boolean side){

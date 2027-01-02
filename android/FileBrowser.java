@@ -19,7 +19,10 @@ final class FileBrowser {
  boolean busy,error;
  String folder="",query="";
  final Runnable lookup=this::load;
- FileBrowser(Main a){
+ final String source;
+ FileBrowser(Main a){this(a,a.thread);}
+ FileBrowser(Main a,String source){
+  this.source=source;
   this.a=a;pane=new ContentPane(a,"项目文件");pane.body.removeAllViews();
   search=pane.search("搜索项目文件",q->{query=q;reset();});
   status=a.button("",0,a.BLUE,()->{if(error)load();else up();});status.setTextSize(13);a.one(status);
@@ -57,7 +60,7 @@ final class FileBrowser {
  void load(){
   if(!pane.live()||offset<0)return;
   int token=ticket;busy=true;error=false;
-  a.ws.api("/review",obj("id",pane.thread,"op",query.isEmpty()?"tree":"search","path",folder,"query",query,"offset",offset),r->{
+  a.ws.api("/review",obj("id",source,"op",query.isEmpty()?"tree":"search","path",folder,"query",query,"offset",offset),r->{
    if(!pane.live()||token!=ticket)return;
    busy=false;JSONArray rows=r.optJSONArray("rows");
    for(int i=0;i<rows.length();i++)project.add(rows.optJSONObject(i));
@@ -79,12 +82,39 @@ final class FileBrowser {
    a.ui.lead(row,f.optBoolean("dir")?"folder":"file",a.BLUE,20,10);return row;
   }
  };
+ static void git(Main a){
+  ContentPane panel=new ContentPane(a,"Git 变更");
+  a.ws.api("/review",obj("id",panel.thread,"op","git"),r->{
+   if(!panel.live())return;
+   panel.rows("Git · "+r.optString("branch"),new String[]{"未暂存与新增","已暂存","最近提交","本地分支"},false,i->{
+    if(i>=2){a.files.document(i==2?"最近提交":"本地分支",r.optString(i==2?"log":"refs"),false,null);return;}
+    boolean staged=i==1;
+    ContentPane files=new ContentPane(a,staged?"已暂存":"未暂存与新增");
+    a.ws.api("/review",obj("id",files.thread,"op","changes","staged",staged),data->{
+     if(!files.live())return;
+     JSONArray rows=data.optJSONArray("rows");
+     if(rows==null||rows.length()==0){files.message("没有变更");return;}
+     String[] names=new String[rows.length()];
+     for(int j=0;j<names.length;j++){
+      JSONObject row=rows.optJSONObject(j);
+      names[j]=row.optString("path")+"   "+(row.optBoolean("new")?"新增":"+"+row.optString("plus")+"  −"+row.optString("minus"));
+     }
+     files.rows(staged?"已暂存":"未暂存与新增",names,true,index->{
+      JSONObject row=rows.optJSONObject(index);String file=row.optString("path");
+      a.ws.api("/review",obj("id",files.thread,"op",row.optBoolean("new")?"read":"diff","path",file,"staged",staged),res->{
+       if(files.live())a.files.document(file,res.optString("data"),!row.optBoolean("new"),null);
+      });
+     });
+    },files::failed);
+   });
+  },panel::failed);
+ }
  void previewProject(JSONObject f){
   String path=name(f);
   if(f.has("size")){
     String base=path.substring(path.lastIndexOf('/')+1);
-    a.media.fetch("/media",obj("id",pane.thread,"projectPath",path,"name",base,"size",f.optLong("size")),base,true);
-   }else a.ws.api("/review",obj("id",pane.thread,"op","read","path",path),r->{
+    a.media.fetch("/media",obj("id",source,"projectPath",path,"name",base,"size",f.optLong("size")),base,true); // Unknown binary types can be saved from the preview.
+   }else a.ws.api("/review",obj("id",source,"op","read","path",path),r->{
     if(pane.live()&&pane.win.last()==pane.page)a.files.document(path,r.optString("data"),false,null);
    });
  }

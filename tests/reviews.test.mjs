@@ -39,7 +39,7 @@ test('Standalone boolean confirmation binds request with no turn',async()=>{
 test('Changed request, revoked device, wrong turn and unsolicited decisions fail closed',async()=>{
  const f=fixture(),[card]=await f.read();
  assert.equal(await f.submit(card,'accept',false),403);
- assert.equal(await f.submit(card,'acceptForSession'),400);
+ assert.equal(await f.submit(card,'acceptForSession'),403);
  assert.equal(await f.submit({...card,turn:'other'}),409);
  f.params._meta.tool_params.project='changed';
  assert.equal(await f.submit(card),409);
@@ -113,4 +113,19 @@ test('Session directory grants and unavailable decisions cannot become one-time 
  f.params.command='echo ok';
  f.params.availableDecisions=['decline','acceptForSession'];
  assert.equal((await f.read())[0].allow,false);
+});
+
+test('explicit session choice is revalidated and forwarded without widening one-time approvals',async()=>{
+ const f=fixture({command:'echo hello',availableDecisions:['accept','decline']});
+ f.requests[0].method='item/commandExecution/requestApproval';
+ f.manager.replyWithCommandExecutionApprovalDecision=(...args)=>{f.sent.push(args);f.requests.shift()};
+ const [old]=await f.read();
+ assert.equal(await f.submit(old,'acceptForSession'),403);
+ f.params.availableDecisions.push('acceptForSession');
+ const [card]=await f.read();
+ assert.equal(card.session,true);
+ assert.equal(await f.submit(old,'acceptForSession'),409);
+ assert.equal(await f.submit(card,'acceptForSession',false),403);
+ assert.equal(await f.submit(card,'acceptForSession'),200);
+ assert.deepEqual(f.sent,[['thread',0,'acceptForSession']]);
 });

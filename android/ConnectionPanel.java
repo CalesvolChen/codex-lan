@@ -231,7 +231,7 @@ final class ConnectionPanel extends CenterPanel {
   JSONArray issues=r.optJSONArray("issues");
   String report="手机 "+w.buildName()+" · 服务 "+r.optString("version")+" · 协议 "+r.optInt("protocol",1)
     +"\nCodex "+r.optString("desktop","未知")+" · "+(r.optBoolean("connected")?"已连接":"不可用")
-    +"\n"+(r.optBoolean("admin")?"管理员 · "+(r.optBoolean("readonly")?"桌面只读":"可读写"):"协作者 · 按项目授权 · 无审批权限");
+    +"\n"+(r.optBoolean("admin")?"管理员 · "+(r.optBoolean("readonly")?"桌面只读":"可读写"):"协作者 · 按项目权限操作");
   if(issues!=null)for(int i=0;i<issues.length();i++)report+="\n"+issues.optString(i);
   final String copy=report;
   text(body,a.link.route+"\n证书已核对 · "+ms+" ms",GREY);

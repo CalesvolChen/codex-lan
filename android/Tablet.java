@@ -253,7 +253,7 @@ final class Tablet implements InputManager.InputDeviceListener {
  }
  void row(View v,org.json.JSONObject o){
   if(!tablet)return;
-  if(!a.restricted)v.setOnContextClickListener(view->{if(!active||a.ws.locked)return false;a.ws.manage(o);return true;});
+  if(!o.optBoolean("viewOnly"))v.setOnContextClickListener(view->{if(!active||a.ws.locked)return false;a.ws.manage(o);return true;});
   v.setOnHoverListener((view,e)->{
    if(e.getActionMasked()==MotionEvent.ACTION_HOVER_EXIT)view.setForeground(null);
    else if(active&&e.getActionMasked()==MotionEvent.ACTION_HOVER_ENTER)

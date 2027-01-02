@@ -80,13 +80,13 @@ test('independent device grants, revision conflicts, atomic rejection, persisten
  reg.remove('old');
  assert.equal(read().shared.size,0);
 });
-test('restricted devices default deny and cannot acquire approval or arbitrary file access',()=>{
- for(const path of ['/access','/archive','/mark','/control','/decision','/answer','/chunk','/media','/review','/inventory','/handoff','/queue','/action','/future'])
+test('project grants authorize development separately from device and account management',()=>{
+ for(const path of ['/access','/quota','/project','/future'])
   assert.equal(guestAllowed(path,2,{}),false,path);
  for(const path of ['/send','/create']){
   assert.equal(guestAllowed(path,1,{}),false);
   assert.equal(guestAllowed(path,2,{files:[]}),true);
-  assert.equal(guestAllowed(path,2,{files:[{}]}),false);
+  assert.equal(guestAllowed(path,2,{files:[{}]}),true);
  }
  for(const path of ['/history','/stream','/text']){
   assert.equal(guestAllowed(path,0,{}),false);

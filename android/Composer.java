@@ -165,12 +165,12 @@ final class Composer {
   mode.toggle.setVisibility(answering?View.GONE:View.VISIBLE);
   surface.setVisibility(blocked||reviewing||answering&&(!a.questions.customAllowed()||a.questions.listening!=null)?View.GONE:View.VISIBLE);
   a.updateDirectory();
-  plus.setVisibility(answering||a.restricted?View.GONE:View.VISIBLE);
+  plus.setVisibility(answering||blocked?View.GONE:View.VISIBLE);
   row.setVisibility(answering?View.GONE:View.VISIBLE);
   if(voice!=null)voice.refreshMode();
   boolean running="running".equals(a.activity);
   boolean pending="input".equals(a.activity)||"approval".equals(a.activity);
-  boolean stop=!a.restricted&&running&&a.editor.length()==0&&files.isEmpty();
+  boolean stop=!blocked&&running&&a.editor.length()==0&&files.isEmpty();
   if(a.editor.length()==0&&a.editor.hasFocus()&&!prediction.isEmpty()&&files.isEmpty()&&!answering
      &&!TextUtils.equals(a.editor.getHint(),prediction+"  "+predictionKeys())){
    updateHint();mode.display();
@@ -250,7 +250,7 @@ final class Composer {
   a.editor.requestLayout();
  }
  void choose(){
-  if(a.restricted||a.mobile.viewOnly){a.toast("协作设备仅支持文字消息");return;}
+  if(a.mobile.readonly){a.toast("只读会话不能添加附件");return;}
   if(a.sending)return;
   if(files.size()>=10){a.toast("最多选择 10 项");return;}
   AttachMenu.show(a,plus,index->{int i=new int[]{2,0,1}[index];if(i==2){a.media.camera();return;}
@@ -265,7 +265,7 @@ final class Composer {
   });
  }
  void result(int code,Intent data){
-  if(a.restricted||a.mobile.viewOnly){a.toast("协作设备不支持附件");return;}
+  if(a.mobile.readonly){a.toast("只读会话不能添加附件");return;}
   ClipData clip=data.getClipData();
   for(int n=0;n<(clip==null?1:clip.getItemCount());n++){
    Uri u=clip==null?data.getData():clip.getItemAt(n).getUri();
