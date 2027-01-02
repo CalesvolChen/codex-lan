@@ -61,7 +61,7 @@ final class DraftFiles {
   for(int i=0;i<old.length();i++)removed.add(old.optJSONObject(i).optString("token"));
   for(Composer.Part p:c.files){
    if(!removed.remove(p.sendId))copy(a,p);
-   next.put(Workspace.obj("token",p.sendId,"name",p.name,"image",p.image));
+   next.put(Workspace.obj("token",p.sendId,"name",p.name,"image",p.image,"video",p.video));
   }
   if(next.length()==0)prefs.edit().remove(PREFIX+c.id).apply();
   else prefs.edit().putString(PREFIX+c.id,next.toString()).apply();
@@ -84,6 +84,7 @@ final class DraftFiles {
     Composer.Part source=pending.get(token);
     if(source==null&&!f.isFile())continue;
     Composer.Part p=new Composer.Part(source==null?Uri.fromFile(f):source.uri,item.getString("name"),item.getBoolean("image"));
+    p.video=!p.image&&item.optBoolean("video",p.video);
     p.sendId=token;
     if(source!=null)p.bytes=source.bytes;
     c.files.add(p);

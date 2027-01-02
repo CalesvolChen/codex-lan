@@ -3,6 +3,7 @@ package lan.codex.mobile;
 import android.app.Dialog;
 import android.graphics.*;
 import android.os.Build;
+import android.net.Uri;
 import android.view.*;
 import android.widget.*;
 import java.io.File;
@@ -13,6 +14,7 @@ final class ClipPlayer extends Dialog {
  final Main a;
  final Media media;
  final File file;
+ final Uri draft;
  final VideoView video;
  final SurfaceView surface;
  RangeVideo ranges;
@@ -34,16 +36,19 @@ final class ClipPlayer extends Dialog {
  };
  final org.json.JSONObject source;
  final java.util.List<org.json.JSONObject> album;
- ClipPlayer(Media media,File file,String name){this(media,file,name,null,null);}
+ ClipPlayer(Media media,Composer.Part part){this(media,null,part.name,null,null,part.uri);}
  ClipPlayer(Media media,File file,String name,org.json.JSONObject source,java.util.List<org.json.JSONObject> items){
+  this(media,file,name,source,items,null);
+ }
+ private ClipPlayer(Media media,File file,String name,org.json.JSONObject source,java.util.List<org.json.JSONObject> items,Uri draft){
   super(media.a,dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
-  this.source=source;album=source!=null&&source.optBoolean("album")?items:null;
+  this.draft=draft;this.source=source;album=source!=null&&source.optBoolean("album")?items:null;
   this.media=media;this.file=file;a=media.a;
   if(!a.ws.get("lock").isEmpty())getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   root=new FrameLayout(a);root.setBackgroundColor(dark?0xff191a1e:0xfff8f9fb);
   stage=new FrameLayout(a);root.addView(stage,-1,-1);
   video=new VideoView(a);stage.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
-  surface=file==null?new SurfaceView(a):null;
+  surface=file==null&&draft==null?new SurfaceView(a):null;
   if(surface!=null){
    video.setVisibility(View.GONE);
    stage.addView(surface,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
@@ -75,7 +80,7 @@ final class ClipPlayer extends Dialog {
     catch(Exception failure){a.h.post(()->a.toast("请重新打开视频后分享"));}
    });
   }),44,46);
-  a.add(bar,a.ui.action("save","保存",21,INK,()->{pause();if(file==null){media.fetch("/media",source,name,false);return;}media.pendingFile=file;media.save(name,null);}),44,46);
+  if(draft==null)a.add(bar,a.ui.action("save","保存",21,INK,()->{pause();if(file==null){media.fetch("/media",source,name,false);return;}media.pendingFile=file;media.save(name,null);}),44,46);
 
   bar.setClickable(true);
   deck=a.box(false);deck.setClickable(true);deck.setPadding(a.dp(9),0,a.dp(4),0);
@@ -111,7 +116,7 @@ final class ClipPlayer extends Dialog {
   };
   android.media.MediaPlayer.OnCompletionListener done=p->{finished=true;position(seek.getMax());state(false);};
   android.media.MediaPlayer.OnErrorListener failed=(p,what,extra)->{
-   ready=false;seek.setEnabled(false);state(false);a.toast("无法播放，请保存后打开");return true;
+   ready=false;seek.setEnabled(false);state(false);a.toast(draft!=null?"无法预览此视频":"无法播放，请保存后打开");return true;
   };
   if(surface==null){
    video.setOnPreparedListener(prepared);video.setOnCompletionListener(done);video.setOnErrorListener(failed);
@@ -156,7 +161,9 @@ final class ClipPlayer extends Dialog {
   int s=Math.max(0,ms/1000);return String.format(Locale.ROOT,"%02d:%02d",s/60,s%60);
  }
  void open(){
-  media.close();media.previewDialog=this;show();getWindow().setLayout(-1,-1);if(file!=null)video.setVideoPath(file.getAbsolutePath());
+  media.close();media.previewDialog=this;show();getWindow().setLayout(-1,-1);
+  if(draft!=null)video.setVideoURI(draft);
+  else if(file!=null)video.setVideoPath(file.getAbsolutePath());
  }
  void fitStream(){
   if(remote==null||!ready)return;

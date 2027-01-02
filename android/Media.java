@@ -4,6 +4,7 @@ import android.content.*;
 import android.graphics.*;
 import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
+import android.media.MediaMetadataRetriever;
 import android.os.*;
 import android.view.*;
 import android.view.inputmethod.*;
@@ -139,10 +140,19 @@ final class Media {
  }
  final java.util.WeakHashMap<Composer.Part,java.lang.ref.WeakReference<ImageView>> draftThumbs=new java.util.WeakHashMap<>();
  void thumbnail(FrameLayout row,Composer.Part p){
-  ImageView v=new ImageView(a);v.setContentDescription("编辑图片");Ui.click(v,x->{if(!a.sending)new Picture(a,p).open();});v.setBackground(a.ui.touch(a.LIGHT,15));v.setClipToOutline(true);
+  ImageView v=new ImageView(a);v.setBackground(a.ui.touch(a.LIGHT,15));v.setClipToOutline(true);
+  row.addView(v,new FrameLayout.LayoutParams(a.dp(74),a.dp(74),Gravity.START|Gravity.BOTTOM));
+  if(p.video){
+   v.setContentDescription("预览视频");
+   Ui.click(v,x->{if(!a.sending)new ClipPlayer(this,p).open();});
+   ImageView play=a.ui.glyph("play",Color.WHITE,15);play.setBackground(a.bg(0x99000000,16));
+   FrameLayout.LayoutParams badge=new FrameLayout.LayoutParams(a.dp(30),a.dp(30),Gravity.START|Gravity.BOTTOM);
+   badge.setMarginStart(a.dp(22));badge.bottomMargin=a.dp(22);row.addView(play,badge);
+   videoCover(v,p);return;
+  }
+  v.setContentDescription("编辑图片");Ui.click(v,x->{if(!a.sending)new Picture(a,p).open();});
   draftThumbs.put(p,new java.lang.ref.WeakReference<>(v));
   v.setImageDrawable(a.ui.icon("image",a.GREY,24));v.setScaleType(ImageView.ScaleType.CENTER);
-  row.addView(v,new FrameLayout.LayoutParams(a.dp(74),a.dp(74),Gravity.START|Gravity.BOTTOM));
   worker.execute(()->{try{
    BitmapFactory.Options opt=new BitmapFactory.Options();opt.inJustDecodeBounds=true;
    try(InputStream s=Transfers.open(a,p)){BitmapFactory.decodeStream(s,null,opt);}
@@ -151,6 +161,27 @@ final class Media {
    Bitmap b;try(InputStream s=Transfers.open(a,p)){b=BitmapFactory.decodeStream(s,null,opt);}
    if(b!=null)a.h.post(()->{v.setScaleType(ImageView.ScaleType.CENTER_CROP);v.setImageBitmap(b);});
   }catch(Exception ignored){}});
+ }
+ void videoCover(ImageView v,Composer.Part p){
+  String key="draft:"+p.sendId;
+  v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+  Bitmap cached=thumbnails.get(key);
+  if(cached!=null){v.setImageBitmap(cached);return;}
+  int rev=a.version;
+  worker.execute(()->{
+   if(a.version!=rev)return;
+   MediaMetadataRetriever r=new MediaMetadataRetriever();
+   try{
+    r.setDataSource(a,p.uri);
+    Bitmap frame=r.getScaledFrameAtTime(-1,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,320,320);
+    if(frame==null)frame=r.getScaledFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,320,320);
+    Bitmap cover=frame;
+    if(cover!=null)a.h.post(()->{
+     if(a.version==rev){thumbnails.put(key,cover);v.setImageBitmap(cover);}
+    });
+   }catch(Exception ignored){} // Keep playback available when the decoder cannot extract a cover.
+   finally{try{r.release();}catch(Exception ignored){}}
+  });
  }
  Bitmap decode(byte[] b,int max){
   BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(b,0,b.length,o);

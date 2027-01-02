@@ -45,10 +45,10 @@ final class Composer {
  static final int PHOTO=41,FILE=42;
  static class Part {
   String sendId=java.util.UUID.randomUUID().toString();
-  byte[] bytes;Uri uri;String name;boolean image;
+  byte[] bytes;Uri uri;String name;boolean image,video;
   File cameraFile;
   void discard(){if(cameraFile!=null){cameraFile.delete();cameraFile=null;}}
-  Part(Uri u,String n,boolean i){uri=u;name=n;image=i;}
+  Part(Uri u,String n,boolean i){uri=u;name=n;image=i;video=!i&&Clip.video(n);}
  }
  Composer(Main a,LinearLayout surface,LinearLayout dock){
   this.a=a;this.surface=surface;id=a.thread;
@@ -293,7 +293,9 @@ final class Composer {
     else if(!type.startsWith("video/")){a.toast("请选择图片或视频");continue;}
    }
    if(TextUtils.isEmpty(name))name=code==FILE?"file":image?"image.jpg":"video.mp4";
-   files.add(new Part(u,name,image));
+   Part part=new Part(u,name,image);
+   if(code==PHOTO)part.video=!image;
+   files.add(part);
   }
   render();
  }
@@ -301,8 +303,8 @@ final class Composer {
   DraftFiles.save(this);row.removeAllViews();hint();state();
   for(Part p:files){
    a.space(row,9);
-   ImageView remove=a.ui.action("clear",p.image?"移除图片":"移除 "+p.name,17,p.image?0xffffffff:a.GREY,()->{if(!a.sending){files.remove(p);p.discard();render();}});
-   if(p.image){
+   ImageView remove=a.ui.action("clear",p.image?"移除图片":p.video?"移除视频":"移除 "+p.name,17,p.image||p.video?0xffffffff:a.GREY,()->{if(!a.sending){files.remove(p);p.discard();render();}});
+   if(p.image||p.video){
     FrameLayout tile=new FrameLayout(a);
     a.media.thumbnail(tile,p);
     remove.setBackground(a.ui.touch(0xb3222326,15));
