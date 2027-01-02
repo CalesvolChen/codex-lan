@@ -250,6 +250,7 @@ final class Timeline {
  }
  final TreeMap<Long,View> rows=new TreeMap<>();
  volatile int generation;
+ int streamFailures;
  String active="",partial="",saved="",completed="";
  boolean stick=true,dragging,layingOut;
  int navigation;
@@ -719,7 +720,10 @@ final class Timeline {
    StringBuilder buf=new StringBuilder();
    try{
     link.request("/stream",new JSONObject().put("id",id).put("turn",turn),part->{
-     if(ticket!=generation||!turn.equals(part.optString("turn")))return false;
+     if(ticket!=generation||!turn.equals(part.optString("turn"))||!id.equals(part.optString("id",id)))return false;
+     if(part.optBoolean("append")&&part.optInt("offset",buf.length())!=buf.length())return false;
+     if(android.util.Log.isLoggable("LanStream",android.util.Log.DEBUG))
+      android.util.Log.d("LanStream",Integer.toHexString(id.hashCode())+" "+ticket+" "+part.optBoolean("append")+" "+part.optString("text").length()+" "+part.optBoolean("end"));
      if(part.optBoolean("append")&&part.optString("text").isEmpty()&&!part.optBoolean("end"))return true;
      if(!part.optBoolean("append"))buf.setLength(0);
      buf.append(part.optString("text"));String value=buf.toString();
@@ -727,13 +731,25 @@ final class Timeline {
      Markdown.Draft next=end&&value.isEmpty()?null:new Markdown.Draft(value);
      a.h.post(()->{
       if(ticket!=generation||a.timeline!=this||!turn.equals(a.turn))return;
+      streamFailures=0;
       if(next!=null){draft=next;if(!queued)flush();}
       if(end){completed=turn;a.etag="";a.refresh();}
      });
      return !end;
     });
    }catch(Exception ignored){}
-   a.h.post(()->{if(ticket==generation){active="";if(!turn.equals(completed))a.h.postDelayed(()->{if(ticket==generation&&a.timeline==this)connect();},850);}});
+   a.h.post(()->{
+    if(ticket!=generation||a.timeline!=this||!turn.equals(a.turn)||!id.equals(a.thread))return;
+    if(turn.equals(completed)){active="";return;}
+    int delay=(300<<Math.min(4,streamFailures++))+(int)(Math.random()*180);
+    a.h.postDelayed(()->{
+     if(ticket!=generation||a.timeline!=this)return;
+     active="";
+     if(a.resumed&&turn.equals(a.turn)&&id.equals(a.thread)){
+      a.etag="";a.refresh();connect();
+     }
+    },delay);
+   });
   },"LanReply").start();
  }
 }

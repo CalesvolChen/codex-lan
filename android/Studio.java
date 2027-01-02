@@ -185,9 +185,6 @@ final class Studio {
   else{v.setAlpha(1);v.setTranslationY(0);}
   a.h.postDelayed(hideReceipt,2200);
  }
- boolean canQueue(){
-  return a.composer.files.isEmpty()&&!a.editor.getText().toString().matches("(?s).*【(技能|插件)·.*");
- }
  void send(){
   if(a.sending||a.composer.queueing)return;
   if(a.composer.sendPrediction())return;
@@ -197,18 +194,14 @@ final class Studio {
   if(a.mobile.readonly){a.toast("只读模式");return;}
   switch(w.followUp()){
    case APPEND:a.submit();break;
-   case QUEUE:if(canQueue())enqueue();else chooseFollowUp();break;
+   case QUEUE:enqueue();break;
    case ASK:chooseFollowUp();break;
   }
  }
  void chooseFollowUp(){
   if(a.sending||a.composer.queueing||!"running".equals(a.activity))return;
   String turn=a.turn,id=a.thread;
-  boolean supported=canQueue();
-  String[] names=supported?new String[]{"追加到当前轮次","排队 · 完成后自动发送"}:
-    new String[]{"追加到当前轮次","取消"};
-  menu(supported?"本次发送方式":"附件或技能引用无法排队",supported?"send queue":"send clear",names,index->{
-   if(!supported&&index>0)return;
+  menu("本次发送方式","send queue",new String[]{"追加到当前轮次","排队 · 完成后自动发送"},index->{
    int i=index;
    if(!id.equals(a.thread)||!turn.equals(a.turn)||!"running".equals(a.activity)){a.toast("轮次已变化，请重新选择");return;}
    if(i==0)a.submit();if(i==1)enqueue();
@@ -217,18 +210,17 @@ final class Studio {
  void enqueue(){enqueue(null);}
  void enqueue(ContentPane queue){
   if(a.sending||a.composer.queueing||a.mobile.readonly)return;
-  if(a.editor.getText().toString().matches("(?s).*【(技能|插件)·.*")){a.toast("技能和插件引用请直接发送");return;}
-  if(!a.composer.files.isEmpty()){a.toast("自动队列只支持文字，请立即追加附件");return;}
   String draft=a.editor.getText().toString(),s=text(draft),id=a.thread,turn=a.turn;
-  if(s.trim().isEmpty()||s.length()>32000){a.toast("请输入 1 至 32000 字");return;}
+  if((s.trim().isEmpty()&&a.composer.files.isEmpty())||s.length()>32000){a.toast("请输入 1 至 32000 字");return;}
   if(a.composer.remind(()->enqueue(queue)))return;
   final String request=UUID.randomUUID().toString();
   Composer composer=a.composer;composer.queueing=true;composer.state();
+  ArrayList<Composer.Part> parts=new ArrayList<>(composer.files);Link link=a.link;
   Runnable done=()->{composer.queueing=false;composer.state();};
   Consumer<JSONObject> accepted=r->{
    done.run();
    if(a.composer!=composer)return;
-   if(s.equals(text(a.editor.getText().toString()))){composer.mode.sent();a.editor.setText("");quote("");a.save();}
+   if(parts.equals(composer.files)&&s.equals(text(a.editor.getText().toString()))){for(Composer.Part p:parts)p.discard();composer.files.clear();composer.render();composer.mode.sent();a.editor.setText("");quote("");a.save();}
    if(queue!=null&&queue.live()){
     if(r.has("items"))jobs(queue,r);
     else w.api("/queue",obj("id",id,"mine",a.restricted),fresh->jobs(queue,fresh),queue::failed);
@@ -239,15 +231,23 @@ final class Studio {
    done.run();
    if(a.composer==composer&&a.resumed&&!w.locked)a.toast("未确认入队，已保留输入，请先核对电脑队列和会话");
   };
-  w.api("/queue",obj("id",id,"mine",a.restricted),d->{
+  Consumer<JSONArray> submit=files->{
+   if(a.composer!=composer||a.link!=link||!id.equals(a.thread)||!a.resumed||w.locked){done.run();return;}
+   w.api("/queue",obj("id",id,"mine",a.restricted),d->{
    if(a.composer!=composer||a.mobile.readonly){done.run();return;}
-   w.api("/queue",obj("id",id,"turn",turn,"op","add","request",request,"revision",d.optInt("revision"),"text",s),accepted,()->{
+   w.api("/queue",obj("id",id,"turn",turn,"op","add","request",request,"files",files,"revision",d.optInt("revision"),"text",s),accepted,()->{
     if(a.composer!=composer||!a.resumed||w.locked){done.run();return;}
     w.api("/queue",obj("id",id,"mine",true,"receipt",request),r->{
      if(r.optBoolean("accepted"))accepted.accept(r);else uncertain.run();
     },uncertain,true);
    },true);
-  },done);
+   },done);
+  };
+  if(parts.isEmpty())submit.accept(new JSONArray());
+  else a.io.execute(()->{
+   try{JSONArray files=Transfers.upload(a,link,parts,id);a.h.post(()->submit.accept(files));}
+   catch(Exception e){a.h.post(()->{done.run();if(a.composer==composer)a.toast("附件上传失败，已保留输入");});}
+  });
  }
  void jobs(){
   ContentPane pane=new ContentPane(a,"电脑队列");
@@ -285,7 +285,7 @@ final class Studio {
    return;
   }
   ArrayList<String> names=new ArrayList<>();names.add(paused?"核对记录并恢复队列":"暂停队列");names.add("将输入框文字加入队列");names.add("本机草稿箱");
-  for(int i=0;i<arr.length();i++)names.add("排队消息 "+(i+1)+"\n"+arr.optJSONObject(i).optString("text"));
+  for(int i=0;i<arr.length();i++)names.add("排队消息 "+(i+1)+(arr.optJSONObject(i).optInt("fileCount")>0?" · 附件 "+arr.optJSONObject(i).optInt("fileCount"):"")+"\n"+arr.optJSONObject(i).optString("text"));
   pane.rows("电脑队列 · "+arr.length()+" 项  "+(arr.length()>1?"长按拖动排序 ":"")+data.optString("reason"),names.toArray(new String[0]),false,i->{
    if(i==0){if(arr.length()==0){a.toast("队列为空");return;}if(paused)w.confirm("请确认上轮记录。恢复后若任务已结束，队首会立即发送。",()->job(pane,data,"resume","",0,""));else job(pane,data,"pause","",0,"");return;}
    if(i==1){enqueue(pane);return;}if(i==2){w.queue(pane,()->jobs(pane,data));return;}

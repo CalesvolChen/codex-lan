@@ -8,7 +8,7 @@ export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Dat
  const store=db.prepare('INSERT OR REPLACE INTO queues VALUES(?,?)');
  const load=id=>JSON.parse(read.get(id)?.doc||'null')||{revision:0,items:[],paused:false,reason:''};
  const save=(id,d)=>{d.revision++;store.run(id,JSON.stringify(d));return expose(d)};
- const expose=d=>({...d,held:held(d),items:d.items.map(({owner,...rest})=>rest)});
+ const expose=d=>({...d,held:held(d),items:d.items.map(({owner,attachments,...rest})=>rest)});
  const held=d=>d.items.some(i=>i.held);
  const lock=d=>{d.paused=true;d.reason='等待管理员接管 · 设备权限已撤销'};
  function affected(match,cancel=false,commit=false,names=new Map()){
@@ -31,7 +31,7 @@ export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Dat
   return found;
  }
  const pause=(id,d,reason)=>{d.paused=true;d.reason=reason;return save(id,d)};
- function action(id,b,owner,cur,project){
+ function action(id,b,owner,cur,project,attachments){
   const d=load(id),op=b.op;
   if(!op)return expose(d);
   if(held(d)&&!['take','drop'].includes(op))return null;
@@ -39,11 +39,11 @@ export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Dat
   let i=d.items.findIndex(x=>x.key===b.key);
   if(op==='take'&&i>=0&&d.items[i].project&&d.items[i].project!==project)return null;
   if(op==='add'||op==='edit'){
-   if(typeof b.text!=='string'||!b.text.trim()||b.text.length>32000)return null;
+   if(typeof b.text!=='string'||(!b.text.trim()&&!(op==='add'?attachments:d.items[i]?.attachments))||b.text.length>32000)return null;
    if(op==='add'){
     if(!cur.turn||cur.turn!==b.turn||d.items.length>=30||!/^[-a-f0-9]{36}$/.test(b.request))return null;
     if(!d.items.length){d.anchor=b.turn;d.paused=false;d.reason=''}
-    d.items.push({key:randomUUID(),owner,project,text:b.text,model:b.model||'',fast:b.fast===true,effort:b.effort||'',at:Date.now()});
+    d.items.push({key:randomUUID(),owner,project,text:b.text,...(attachments?{attachments,fileCount:b.files.length}:{}),model:b.model||'',fast:b.fast===true,effort:b.effort||'',at:Date.now()});
    }else if(i>=0){d.items[i].text=b.text;d.items[i].owner=owner;d.items[i].project=project}else return null;
   }else if(op==='take'&&i>=0&&d.items[i].held&&cur.turn&&cur.turn===b.turn){
    const item=d.items[i];delete item.held;delete item.project;item.owner=owner;
@@ -131,7 +131,7 @@ export function queue(db,{claimed,state,deliver,authorized,timeout=16000,now=Dat
  db.exec("UPDATE queues SET doc=json_set(doc,'$.busy',0,'$.paused',1,'$.reason','电脑服务重启，先核对是否已送达') WHERE json_valid(doc) AND json_extract(doc,'$.busy')=1");
  return {action,tick,issues,affected,
   accepted(id,owner,key){return typeof key==='string'&&!!accepted.get(key,id,owner)},
-  mine(id,owner){const d=load(id);return {revision:d.revision,paused:d.paused,items:d.items.filter(i=>i.owner===owner&&!i.held).map(({text,key})=>({text,key}))}},
+  mine(id,owner){const d=load(id);return {revision:d.revision,paused:d.paused,items:d.items.filter(i=>i.owner===owner&&!i.held).map(({text,key,fileCount})=>({text,key,...(fileCount?{fileCount}:{})}))}},
   valid(id,key){return load(id).items.some(i=>i.key===key&&!i.held)}
  };
 }

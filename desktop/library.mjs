@@ -173,7 +173,7 @@ export function transfer(root,device,b){
  fs.appendFileSync(file,bytes);
  return {offset:length+bytes.length}
 }
-export async function assemble(root,device,text,files){
+export async function assemble(root,device,text,files,manifest){
  if(!Array.isArray(files)||files.length>128)throw Error('sum');
  const items=[];let i=0;
  for(const f of files){
@@ -189,6 +189,7 @@ export async function assemble(root,device,text,files){
   fs.mkdirSync(path.dirname(dst),{recursive:true});
   requireSpace(root,f.size);
   await fs.promises.copyFile(src,dst);
+  manifest?.push({name,path:dst,size:f.size,image:!!f.image,digest:f.digest});
   if(f.image)items.push({type:'localImage',path:dst});
   else text+='\n[附件 '+name+']('+dst.replaceAll('\\','/')+')';
  }

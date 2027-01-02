@@ -16,6 +16,7 @@ import {workspace,models,defaultModel,settings,find,tasks,media,assistantText,to
 import {createSocket} from 'node:dgram';
 import {answerReceipts,answerOnce} from './answer-receipts.mjs';
 import {question,batch,validate,questionStream} from './answers.mjs';
+import {liveStreams} from './live-streams.mjs';
 import {watcher} from './watch.mjs';
 import {wav} from './dictation.mjs';
 let dictating=false;
@@ -246,8 +247,9 @@ const jobs=queue(record,{claimed,authorized:queueAllowed,
   const cur=db('thread_history_1',d=>latest(d,id));
   if(cur.turn!==turn||cur.status==='inProgress')throw Error('stale');
   const target=threads().find(x=>x.id===id);if(!target)throw Error('missing thread');
-  if(item.text.includes("【技能·")||item.text.includes("【插件·"))throw Error('direct mentions only');
-  return followUp(target,cur,{text:item.text,items:[],queued:true},item.owner,null,null,()=>{
+  const input=await mentions(item.text,target.cwd);
+  const files=item.attachments||{items:[],text:''};
+  return followUp(target,cur,{text:input.text+files.text,items:[...files.items,...input.items],queued:true},item.owner,null,null,()=>{
    if(!jobs.valid(id,item.key)||!queueAllowed(item.owner,id,item.project))throw Error('Queue permission changed');
   })
  }});
@@ -273,7 +275,7 @@ function interruptTurns(turns){
   interrupt:(id,turn)=>call(id,turn,{control:'stop'})});
 }
 function disconnect(id){
- feeds.get(id)?.end();streams.get(id)?.end();
+ feeds.get(id)?.end();streams.closeDevice(id);
  for(const response of transfers.get(id)||[])response.destroy();
 }
 function revokeDevice(id,remove){
@@ -296,8 +298,11 @@ const mirror=composerSync({
 });
 if(!test)setInterval(()=>mirror.tick(true).catch(()=>{}),160).unref();
 if(!test)setInterval(()=>jobs.tick().catch(()=>console.error('Queue storage unavailable')),1800).unref();
+function mentions(text,cwd){
+ return expandMentions(text,cwd.replace(/^\\\\\?\\/,''),true,call);
+}
 async function pack(device,b,cwd){
- const input=await expandMentions(b.text,cwd.replace(/^\\\\\?\\/,''),true,call);
+ const input=await mentions(b.text,cwd);
  const packed=b.files?.some(f=>f.digest)?await assemble(root,device.id,input.text,b.files):prepare(root,input.text,b.files);
  packed.items.push(...input.items);
  return packed
@@ -317,7 +322,7 @@ function prune(revoked){
 }
 setInterval(()=>{try{prune()}catch{}},3600000).unref();
 const waiting=new Set();
-const streams=new Map();
+const streams=liveStreams(follow);
 function receiptStamp(b,create){
  return hash(JSON.stringify([...(create?[b.project]:[b.id,b.turn]),b.text,b.files,b.model,b.effort,...(b.fast===true?['fast']:[])]));
 }
@@ -519,7 +524,7 @@ async function route(q,b,reply,r){
  }
 
  if(q.url==='/watch'){
-  if(waiting.has(device.id)||waiting.size>=8)return reply(429);
+  if(waiting.has(device.id))return reply(429);
   const socket=q.socket;
   waiting.add(device.id);
   try{
@@ -680,6 +685,23 @@ async function route(q,b,reply,r){
   return result?reply(200,result):reply(400);
  }
  if(q.url==='/handoff'&&!test){
+  if(b.bundle){
+   const {rev,value}=sync.bundle(b.id);
+   if(b.bundle==='part'){
+    if(rev!==b.rev||!Number.isInteger(b.index)||!value?.files[b.index])return reply(409);
+    return reply(200,part(value.files[b.index],b.offset));
+   }
+   if(b.bundle==='read')return reply(200,{rev,draft:value?.draft,quote:value?.quote,
+    files:value?.files.map(({path,...meta})=>meta)});
+   if(b.rev!==rev)return reply(409);
+   if(b.bundle==='clear')return reply(200,sync.bundle(b.id,rev,null));
+   if(b.bundle!=='save'||typeof b.draft!=='string'||typeof b.quote!=='string'||b.draft.length>32000||b.quote.length>32000)return reply(400);
+   const files=[];
+   try{await assemble(root,device.id,'',b.files,files)}catch{return reply(422)}
+   if(!current()||!maySend(device.id,target))return reply(403);
+   const saved=sync.bundle(b.id,rev,{draft:b.draft,quote:b.quote,files});
+   return saved?reply(200,saved):reply(409);
+  }
   const result=sync.exchange(b.id,b);
   if(result&&!result.conflict&&Object.hasOwn(b,'draft')&&result.rev!==b.rev){
    watch.handoff(b.id,result.rev);
@@ -763,11 +785,15 @@ async function route(q,b,reply,r){
  }
  if(!test&&q.url==='/queue'){
   if(b.op==='add')b={...b,model:'',effort:'',fast:false};
-  if(['add','edit'].includes(b.op)&&/【(?:技能|插件)·/.test(b.text))return reply(422);
+  let attachments;
+  if(b.op==='add'&&b.files?.length){
+   try{attachments=await assemble(root,device.id,'',b.files)}catch{return reply(422)}
+   if(!current()||!maySend(device.id,target))return reply(403);
+  }
   if(!current())return reply(403);
   if(!b.op&&Object.hasOwn(b,'receipt'))return reply(200,{accepted:jobs.accepted(b.id,device.id,b.receipt)});
   if(guest&&b.op&&jobs.action(b.id,{}).held)return reply(403);
-  const data=jobs.action(b.id,b,device.id,db('thread_history_1',d=>latest(d,b.id)),guest?group(target).projectKey:b.op==='take'?groups(db,true)(target).projectKey:undefined);
+  const data=jobs.action(b.id,b,device.id,db('thread_history_1',d=>latest(d,b.id)),guest?group(target).projectKey:b.op==='take'?groups(db,true)(target).projectKey:undefined,attachments);
   if(data?.held&&!guest)for(const item of data.items)if(item.held)item.sender=item.sourceName||'已撤权设备';
   if(guest&&data?.held)return reply(200,{...jobs.mine(b.id,device.id),held:true});
   return reply(data?200:409,data||{})
@@ -887,21 +913,8 @@ async function route(q,b,reply,r){
   const cur=db('thread_history_1',d=>latest(d,b.id));
   if(!b.turn||cur.turn!==b.turn||cur.status!=='inProgress')return reply(409);
   if(!await ready(b.turn,'inProgress'))return;
-  if(!streams.has(device.id)&&streams.size>=5)return reply(429);
-  const old=streams.get(device.id);
-  if(old)old.end();
-  streams.set(device.id,r);
-  r.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'});
-  r.flushHeaders();
-  try{
-   await follow(b.id,b.turn,v=>{if(!current())return false;r.write(JSON.stringify(v)+'\n');return !r.destroyed},
-    ()=>!r.destroyed&&!r.writableEnded&&current(),
-    text=>db('thread_history_1',d=>questionStream(d,b.id,b.turn,text)));
-  }finally{
-   if(streams.get(device.id)===r)streams.delete(device.id);
-   r.end();
-  }
-  return;
+  return streams.subscribe(device.id,b.id,b.turn,r,current,
+   text=>db('thread_history_1',d=>questionStream(d,b.id,b.turn,text)));
  }
  if(q.url==='/predict'){
   const cur=db('thread_history_1',d=>latest(d,b.id));
@@ -1163,7 +1176,7 @@ server.listen(port,addr,()=>{
      setTimeout(()=>{try{fs.rmSync(dest,{force:true})}catch{}},15000).unref();
     }catch{console.error('Project access unavailable')}
    }
-   if(['enable','disable','remove'].includes(action)){feeds.get(id)?.end();streams.get(id)?.end()}
+   if(['enable','disable','remove'].includes(action)){feeds.get(id)?.end();streams.closeDevice(id)}
    if(action==='remove'||action==='disable')revokeDevice(id,action==='remove');
    if(action==='enable')devices.role(id,true);
    if(action==='cancel')clearCode();

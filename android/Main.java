@@ -575,6 +575,7 @@ public class Main extends Activity {
  void refresh(){load(0);}
  boolean changed;
  void signal(){
+  if(host==null)for(FullChat child:deck.pages.values())if(child.page.resumed)child.page.signal();
   lastList=0;
   if(busy){changed=true;return;}
   refresh();

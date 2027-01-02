@@ -34,11 +34,14 @@ final class TransferWire {
    }
  }
  static File download(Link l,JSONObject b,File file,String version,Consumer<String> save,BooleanSupplier valid)throws Exception{
+  return download(l,b,file,version,save,valid,"/media");
+ }
+ static File download(Link l,JSONObject b,File file,String version,Consumer<String> save,BooleanSupplier valid,String route)throws Exception{
   long offset=0;
   try(RandomAccessFile out=new RandomAccessFile(file,"rw")){
    while(true){
     if(!valid.getAsBoolean())throw new InterruptedIOException();
-    JSONObject page=l.post("/media",new JSONObject(b.toString()).put("offset",offset));
+    JSONObject page=l.post(route,new JSONObject(b.toString()).put("offset",offset));
     long size=page.getLong("size");if(size<0)throw new IOException("size");
     String tag=page.getString("version");
     if(offset==0){

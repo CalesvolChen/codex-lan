@@ -74,7 +74,18 @@ export function coordination(db){
   if(cur.pos!==b.pos||cur.fraction!==b.fraction)save.run(id,cur.rev+1,b.pos,b.fraction);
   return position.get(id)??cur;
  }
- return {exchange,annotate,reading};
+ // Explicit full snapshots are independent of automatic desktop text mirroring.
+ db.exec('CREATE TABLE IF NOT EXISTS draftBundles(thread TEXT PRIMARY KEY, rev INTEGER, body TEXT)');
+ const snapshot=db.prepare('SELECT rev,body FROM draftBundles WHERE thread=?');
+ const replace=db.prepare('INSERT OR REPLACE INTO draftBundles VALUES(?,?,?)');
+ function bundle(id,base,value){
+  const row=snapshot.get(id),rev=row?.rev||0;
+  if(base===undefined)return {rev,value:JSON.parse(row?.body||'null')};
+  if(base!==rev)return null;
+  replace.run(id,rev+1,JSON.stringify(value));
+  return {rev:rev+1};
+ }
+ return {exchange,annotate,reading,bundle};
 }
 function sample(){
  let idle=0,total=0;

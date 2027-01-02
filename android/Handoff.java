@@ -151,6 +151,7 @@ final class Handoff {
    });
   }
   if(!id.startsWith("new:")){
+   if(!a.mobile.readonly)m.add("edit","完整草稿 · 文字、引用和附件",()->new DraftBundle(a).open());
    if(enabled()&&(a.prefs.contains("conflict:"+id)||"blocked".equals(issue)))m.add("edit","解决草稿冲突",()->remote(id,false));
    if(enabled()||a.prefs.contains("base:"+id))m.add("|trash","清除电脑草稿",()->remote(id,true));
   }

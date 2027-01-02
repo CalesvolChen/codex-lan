@@ -207,7 +207,7 @@ async function inside(id,previous,prompt,review,handle){
   const t=await manager.getLatestTurnMessages(id);
   try{
    if(!t||t.turnId!==previous)return {end:true};
-   return {end:t.status!=='inProgress',text:typeof t.response==='string'?t.response.slice(0,65000):''};
+   return {end:t.status!=='inProgress',text:typeof t.response==='string'?t.response:''};
   }finally{t?.[Symbol.dispose]?.()}
  }
  if(review)return handle(manager,id,review.snapshot?review:null);
