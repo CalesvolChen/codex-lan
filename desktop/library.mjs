@@ -19,7 +19,7 @@ export function projectRoot(cwd,projects){
    .sort((a,b)=>b.length-a.length).find(real);
  }catch{return;}
 }
-function safe(s){
+export function safe(s){
  return typeof s==='string'&&s.split('/').every(x=>x&&!sensitive.test(x)&&!/^\.(?:config|codex|agents|local|npmrc|netrc|docker|pypirc)(?:$|[._-])/i.test(x)&&
   !/[\\:*?"<>|\x00-\x1f]|[ .]$|~\d|^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)|\.(?:pem|pfx|p12|jks|keystore|key)$/i.test(x));
 }

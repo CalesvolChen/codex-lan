@@ -32,7 +32,7 @@ export function permissions(registry,projects){
 
 const common=new Set(['/info','/apk','/list','/projects','/watch','/events','/delivery','/find','/machine']);
 const reading=new Set(['/history','/text','/tasks','/usage','/stream','/files','/attachments','/turnfiles',
- '/media','/review','/continuity','/pin','/goal','/modes']);
+ '/media','/preview','/review','/continuity','/pin','/goal','/modes']);
 const developing=new Set(['/create','/send','/receipt','/chunk','/inventory','/dictate','/predict','/answer',
  '/decision','/control','/action','/handoff','/reading','/mark','/archive']);
 export function guestAllowed(route,level,body){

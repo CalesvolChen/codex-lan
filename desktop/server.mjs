@@ -11,7 +11,8 @@ import {applySidebar} from './sidebar.mjs';
 import {revocations,stopRevoked} from './revocations.mjs';
 import {queue} from './queue.mjs';
 import {review,transfer,assemble,part,projectRoot} from './library.mjs';
-import {dirname,basename,resolve} from 'node:path';
+import {preview,disconnectPreview} from './preview.mjs';
+import {dirname,basename,resolve,relative} from 'node:path';
 import {workspace,models,defaultModel,settings,find,tasks,media,assistantText,toolParts} from './workspace.mjs';
 import {createSocket} from 'node:dgram';
 import {answerReceipts,answerOnce} from './answer-receipts.mjs';
@@ -172,7 +173,7 @@ function history(id,before,t,offset=0,anchor,viewer){
     if(info&&budget&&focus>=0&&Math.abs(index-focus)<=1&&text?.includes('![')){
      budget--;void videoPoster(f,info.posterKey);
     }
-    return {name:f.name,size:f.size,fileName:f.fileName,source:f.source,...info};
+    return {name:f.name,size:f.size,fileName:f.fileName,source:f.source,...(f.projectDoc&&t.folder&&/\.html?$/i.test(f.name)?{webPath:relative(t.folder,f.path).replaceAll('\\','/')}:{}),...info};
    });
    return {...flow.get(r.pos),...timing,...firstTurns.label(d,id,r,flow.get(r.pos)?.turnModel,labels?.get(r.pos)),...(questionOnly?{questionOnly:true}:{}),time:r.created_at_ms,files,id:m.id,pos:r.pos,user:m.type==='userMessage',text:(text||'〔非文本消息〕').slice(offset,offset+65000),total:text?.length||0,progress};
   });
@@ -275,7 +276,7 @@ function interruptTurns(turns){
   interrupt:(id,turn)=>call(id,turn,{control:'stop'})});
 }
 function disconnect(id){
- feeds.get(id)?.end();streams.closeDevice(id);
+ feeds.get(id)?.end();streams.closeDevice(id);disconnectPreview(id);
  for(const response of transfers.get(id)||[])response.destroy();
 }
 function revokeDevice(id,remove){
@@ -408,13 +409,17 @@ async function route(q,b,reply,r){
  const level=id=>scope.level(device,id);
  const group=guest?groups(db,true):null;
  const visible=t=>!guest||level(group(t).projectKey)>0;
- const archivedRead=['/history','/tasks','/media','/text','/attachments','/files','/turnfiles','/review'];
- if(!test&&(q.url==='/review'||q.url==='/media'&&b.projectPath!=null)&&typeof b.id==='string'&&b.id.startsWith('project:')){
+ const archivedRead=['/history','/tasks','/media','/text','/attachments','/files','/turnfiles','/review','/preview'];
+ if(!test&&(q.url==='/preview'||q.url==='/review'||q.url==='/media'&&b.projectPath!=null)&&typeof b.id==='string'&&b.id.startsWith('project:')){
   const key=b.id.slice(8);
   if(guest&&level(key)<1)return reply(403);
   const p=(localProjects||catalog()).find(p=>p.id===key);
   const folder=p&&projectRoot(p.rootPaths[0],[p]);
   if(!folder)return reply(403);
+  if(q.url==='/preview'){
+   try{return reply(200,await preview(root,folder,b,device.id,!guest||level(b.id.startsWith('project:')?b.id.slice(8):bound.key)===2))}
+   catch{return reply(422)}
+  }
   const request=q.url==='/media'?{op:'preview',path:b.projectPath,name:b.name,offset:b.offset,screen:b.screen}:b;
   try{return reply(200,await review(folder,request))}catch{return reply(422)}
  }
@@ -432,7 +437,7 @@ async function route(q,b,reply,r){
    if(thread&&visible(thread)){
     const key=group(thread).projectKey;
     grant=level(key);bound={key,cwd:thread.cwd};
-    if((!guestAllowed(q.url,1,b)||['/files','/media','/attachments','/review','/turnfiles'].includes(q.url))&&
+    if((!guestAllowed(q.url,1,b)||['/files','/media','/attachments','/review','/turnfiles','/preview'].includes(q.url))&&
        !projectRoot(thread.cwd,localProjects.filter(p=>p.id===key)))return reply(403);
    }
   }
@@ -722,7 +727,7 @@ async function route(q,b,reply,r){
    read:()=>threads(false,b.id).find(t=>t.id===b.id),authorized:current});
   return reply(status,{archived:!!b.archived});
  }
- if(!test&&['/review','/files','/history','/attachments','/text','/media'].includes(q.url)){
+ if(!test&&['/review','/files','/history','/attachments','/text','/media','/preview'].includes(q.url)){
   const roots=guest?localProjects.filter(p=>p.id===group(target).projectKey):projects(db);
   const folder=projectRoot(target.cwd,roots);
   if(folder||!guest)target={...target,projectFiles:true,folder};
@@ -798,9 +803,13 @@ async function route(q,b,reply,r){
   if(guest&&data?.held)return reply(200,{...jobs.mine(b.id,device.id),held:true});
   return reply(data?200:409,data||{})
  }
- if(!test&&(q.url==='/review'||q.url==='/media'&&b.projectPath!=null)){
+ if(!test&&(q.url==='/preview'||q.url==='/review'||q.url==='/media'&&b.projectPath!=null)){
   const folder=target.folder;
   if(!folder)return reply(403);
+  if(q.url==='/preview'){
+   try{return reply(200,await preview(root,folder,b,device.id,!guest||level(b.id.startsWith('project:')?b.id.slice(8):bound.key)===2))}
+   catch{return reply(422)}
+  }
   const request=q.url==='/media'?{op:'preview',path:b.projectPath,name:b.name,offset:b.offset,screen:b.screen}:b;
   try{return reply(200,await review(folder,request))}catch{return reply(422)}
  }
@@ -1176,7 +1185,7 @@ server.listen(port,addr,()=>{
      setTimeout(()=>{try{fs.rmSync(dest,{force:true})}catch{}},15000).unref();
     }catch{console.error('Project access unavailable')}
    }
-   if(['enable','disable','remove'].includes(action)){feeds.get(id)?.end();streams.closeDevice(id)}
+   if(['enable','disable','remove'].includes(action)){feeds.get(id)?.end();streams.closeDevice(id);disconnectPreview(id)}
    if(action==='remove'||action==='disable')revokeDevice(id,action==='remove');
    if(action==='enable')devices.role(id,true);
    if(action==='cancel')clearCode();

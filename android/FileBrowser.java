@@ -115,6 +115,14 @@ final class FileBrowser {
  }
  void previewProject(JSONObject f){
   String path=name(f);
+  if(path.toLowerCase(Locale.ROOT).matches(".*[.]html?")){
+   new Prompt(a).setTitle("网页预览").setMessage(path)
+    .setPositiveButton("运行网页",(d,i)->DevPreview.open(a,source,path,null))
+    .setNeutralButton("查看原文件",(d,i)->original(f)).setNegativeButton("取消",null).show();
+  }else original(f);
+ }
+ void original(JSONObject f){
+  String path=name(f);
   if(f.has("size")){
     String base=path.substring(path.lastIndexOf('/')+1);
     a.media.fetch("/media",obj("id",source,"projectPath",path,"name",base,"size",f.optLong("size")),base,true); // Unknown binary types can be saved from the preview.

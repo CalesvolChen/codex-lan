@@ -175,7 +175,7 @@ final class Media {
    boolean image=fileName.isEmpty()&&name.toLowerCase(Locale.ROOT).matches(".*[.](png|jpe?g|gif|webp|bmp|tiff?|avif|heic)");
    if(placed!=null&&placed.contains(i)||m.optBoolean("user")&&photosFirst!=image)continue;
    String label=!fileName.isEmpty()?fileName:image&&m.optBoolean("user")?"图片":name;
-   JSONObject b=Workspace.obj("id",owner,"pos",m.optLong("pos"),"index",i,"name",name,"size",f.optLong("size"),"displayName",label);
+   JSONObject b=Workspace.obj("id",owner,"pos",m.optLong("pos"),"index",i,"name",name,"size",f.optLong("size"),"displayName",label,"webPath",f.optString("webPath"));
    if(Clip.video(name)&&fileName.isEmpty()){Clip.add(this,row,b,name,true,f);continue;}
    boolean photo=image;
    if(photo){
@@ -276,6 +276,9 @@ final class Media {
  void fetch(String route,JSONObject b,String name,boolean preview){fetch(route,b,name,preview,null);}
  void fetch(String route,JSONObject b,String name,boolean preview,java.util.List<JSONObject> images){
   String lower=name.toLowerCase(Locale.ROOT);
+  if(preview&&!b.optString("webPath").isEmpty()){
+   DevPreview.open(a,b.optString("id"),b.optString("webPath"),null);return;
+  }
   if(preview&&route.equals("/media")&&(lower.endsWith(".html")&&b.optLong("size")>16777216)){
    if(lower.endsWith(".html"))a.toast("HTML 超过 16 MB，请保存后打开");
    fetch(route,b,name,false,images);return;

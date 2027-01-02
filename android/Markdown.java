@@ -249,11 +249,15 @@ final class Markdown {
   if(depth>40)throw new IllegalArgumentException();
   for(Node n=parent.getFirstChild();n!=null;n=n.getNext()){
    int start=s.length();Object style=null;
-   if(n instanceof Text)s.append(((Text)n).getLiteral());
+   if(n instanceof Text){
+    s.append(((Text)n).getLiteral());
+    if(!(parent instanceof org.commonmark.node.Link))DevPreview.links(a,s,start);
+   }
    else if(n instanceof SoftLineBreak||n instanceof HardLineBreak)s.append('\n');
    else if(n instanceof HtmlInline)s.append(((HtmlInline)n).getLiteral());
    else if(n instanceof Code){
     s.append(((Code)n).getLiteral());style=new TypefaceSpan("monospace");
+    if(!(parent instanceof org.commonmark.node.Link))DevPreview.links(a,s,start);
     s.setSpan(new BackgroundColorSpan(Main.LIGHT),start,s.length(),33);
    }else{
     int index=(paragraphMode||n instanceof org.commonmark.node.Link)?files.resolve(n):-1;
@@ -272,7 +276,7 @@ final class Markdown {
       placed.add(index);
       org.json.JSONObject f=message.optJSONArray("files").optJSONObject(index);
       String name=f.optString("name");
-      org.json.JSONObject b=Workspace.obj("id",a.thread,"pos",message.optLong("pos"),"index",index,"name",name,"size",f.optLong("size"));
+      org.json.JSONObject b=Workspace.obj("id",a.thread,"pos",message.optLong("pos"),"index",index,"name",name,"webPath",f.optString("webPath"),"size",f.optLong("size"));
       style=new ClickableSpan(){
        public void updateDrawState(TextPaint p){p.setColor(accent);p.setUnderlineText(false);}
        public void onClick(View v){Ui.tap(v);a.media.fetch("/media",b,name,true);}
@@ -280,7 +284,7 @@ final class Markdown {
      }else if(("https".equals(uri.getScheme())||"http".equals(uri.getScheme()))&&uri.getHost()!=null){
       style=new ClickableSpan(){
        public void updateDrawState(TextPaint p){p.setColor(accent);p.setUnderlineText(true);}
-       public void onClick(View v){Ui.tap(v);new Prompt(a).setTitle("在浏览器中打开？").setMessage(url)
+       public void onClick(View v){Ui.tap(v);if(DevPreview.local(uri)){DevPreview.open(a,a.thread,null,uri);return;}new Prompt(a).setTitle("在浏览器中打开？").setMessage(url)
         .setNegativeButton("取消",null).setPositiveButton("打开",(d,i)->{try{a.startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(Exception e){a.toast("无法打开链接");}}).show();}
       };
      }else style=new ClickableSpan(){
