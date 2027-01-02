@@ -27,8 +27,8 @@ test('preview serves project siblings without bypassing protected paths',async t
  const reg=file('preview-5173.json');
  fs.writeFileSync(reg,JSON.stringify({folder:root,nonce:'test'}));
  await assert.rejects(call(5173));
- await call(5173,true);
- assert.equal(fs.readFileSync(reg+'.test','utf8'),'/');
+ await assert.rejects(call(5173,true));
+ assert.equal(fs.existsSync(reg+'.test'),false);
  fs.writeFileSync(reg,JSON.stringify({folder:root+'2',nonce:'test'}));
  await assert.rejects(call(5173,true));
  fs.utimesSync(reg,0,0);

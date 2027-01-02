@@ -166,7 +166,7 @@ final class Studio {
  String stepName(String s){
   switch(s){case "commandExecution":return "命令";case "fileChange":return "文件变更";case "collabAgentToolCall":return "子任务";case "plan":return "计划";case "webSearch":return "搜索";case "mcpToolCall":return "工具";default:return s;}
  }
- void quote(String s){reference=s;if(a.composer!=null&&a.composer.voice!=null)a.composer.voice.refreshMode();quote.setText(s.isEmpty()?"":QuotedText.preview(s));a.ui.show(quote,!s.isEmpty());}
+ void quote(String s){reference=s;a.handoff.extrasChanged();if(a.composer!=null&&a.composer.voice!=null)a.composer.voice.refreshMode();quote.setText(s.isEmpty()?"":QuotedText.preview(s));a.ui.show(quote,!s.isEmpty());}
  String text(String draft){return quoted(reference,draft);}
  static String quoted(String reference,String draft){return reference.isEmpty()?draft:"> "+reference.replace("\n","\n> ")+"\n\n"+draft;}
  final Runnable hideReceipt=this::fadeReceipt;
@@ -328,6 +328,7 @@ final class Studio {
    }
    new Prompt(a).setTitle("文件变更").setMessage(summary.toString()).setNegativeButton("返回",null).show();
   });
+  if(!a.mobile.readonly)actions.add("tasks>","子代理进度",()->new NativeTools(a).open("agents"));
   if(!a.mobile.readonly)actions.add("queue>","排队消息",this::jobs);
   if(!a.tablet.split()||a.sidebar==null)actions.add("tasks>","任务中心",this::hub);
   if(running&&!a.mobile.readonly)actions.add("|stop","停止当前轮次",()->{if("running".equals(a.activity))w.stop();else a.toast("当前没有运行中的任务");});
@@ -343,7 +344,7 @@ final class Studio {
   void load(long before){
   if(loading||!pane.live())return;
   loading=true;
-  w.api("/tasks",obj("id",a.thread,"before",before),r->{
+  w.api("/tasks",obj("id",a.thread,"before",before,"compact",true),r->{
    loading=false;
    if(!pane.live())return;
    JSONArray rows=r.optJSONArray("steps");
@@ -364,6 +365,15 @@ final class Studio {
   }
  }
  void step(JSONObject x,int offset){
+  if(x.optBoolean("deferred")){
+   long pos=x.optLong("pos");
+   w.api("/tasks",obj("id",a.thread,"before",pos+1,"detail",true),r->{
+    JSONArray list=r.optJSONArray("steps");JSONObject full=list==null?null:list.optJSONObject(0);
+    if(full!=null&&full.optLong("pos")==pos&&!full.optBoolean("deferred"))step(full,0);
+    else a.toast("这条工具结果已变化，请刷新");
+   });
+   return;
+  }
   JSONArray assets=x.optJSONArray("assets");
   if(offset==0&&assets!=null&&assets.length()>0){
    String id=a.thread;
@@ -391,7 +401,6 @@ final class Studio {
   if(!a.mobile.readonly)items.add("tools>","快捷指令",a.mobile::commands);
   if(!fresh)items.add("|folder>","项目文件",()->new FileBrowser(a));
   if(!fresh)items.add("file>","Git 变更",()->FileBrowser.git(a));
-  if(!fresh&&!a.mobile.readonly)items.add("tools>","开发工作台",()->new Workbench(a).menu());
   if(a.files.shared!=null)items.add("share","接收的分享",a.files::applyShare);
   items.show();
  }

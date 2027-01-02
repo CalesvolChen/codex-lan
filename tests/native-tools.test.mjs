@@ -42,45 +42,16 @@ test('plan is per creation, without changes to model or native permissions',()=>
 });
 test('only current local thread timers, explicit resume and no stale edits',async()=>{
  const render=Function('return ('+desktopTools.toString()+')')();
- const items=[{id:'other',kind:'heartbeat',targetThreadId:'other',status:'ACTIVE'}];
- const api={list:async()=>({items}),create:async x=>{const item={...x,id:'a',updatedAt:2};items.push(item);return {item}},
-  update:async item=>({item})};
+ const items=[{id:'other',kind:'heartbeat',targetThreadId:'other',status:'ACTIVE'},
+  {id:'a',kind:'heartbeat',targetThreadId:'t',status:'PAUSED',updatedAt:2}];
+ const api={list:async()=>({items}),update:async item=>({item})};
  const run=(op,p={},ok=true)=>render(null,{localAutomations:api},'t',{op,...p},()=>ok);
- assert.deepEqual((await run('timers')).rows,[]);
- assert.ok((await run('timerCreate',{name:'test',text:'demo',hours:6})).ok);
- assert.equal(items[1].status,'PAUSED');assert.equal(items[1].targetThreadId,'t');
+ assert.deepEqual((await run('timers')).rows.map(x=>x.id),['a']);
+ for(const op of ['timerCreate','timerEdit','plugins','pluginInstall','pluginToggle'])
+  assert.equal((await run(op,{key:'a',updatedAt:2})).error,'unavailable');
  assert.equal((await run('timerResume',{key:'a',updatedAt:1})).error,'stale');
  assert.equal((await run('timerResume',{key:'a',updatedAt:2},false)).error,'unavailable');
  assert.ok((await run('timerResume',{key:'a',updatedAt:2})).ok);
-});
-test('plugin toggles bind to a unique native entry, omit private paths and verify the result',async()=>{
- const v={name:'example',id:'example@market',version:'1',installed:true,enabled:false,installPolicy:'AVAILABLE',availability:'AVAILABLE'};
- const manager={async sendRequest(method,args){
-  if(method==='plugin/list')return {marketplaces:[{path:'private',plugins:[v]}]};
-  assert.equal(method,'config/batchWrite');assert.equal(args.edits[0].keyPath,'plugins.example@market.enabled');
-  v.enabled=args.edits[0].value;
- }};
- const run=(op,key)=>desktopTools(manager,{},'t',{op,key,version:'1',enabled:true},()=>true);
- assert.equal((await run('plugins')).rows[0].path,undefined);
- assert.ok((await run('pluginToggle','other')).error);
- assert.ok((await run('pluginToggle',v.id)).ok);
-});
-test('installation respects desktop policy, interstitials and a fresh account check',async()=>{
- const v={id:'demo@local',name:'demo',source:{type:'local'},availability:'AVAILABLE',installPolicy:'AVAILABLE',authPolicy:'ON_USE'};
- let writes=0;
- const manager={async sendRequest(method,args){
-  if(method==='plugin/list')return {marketplaces:[{name:'local',path:'store',plugins:[v]}]};
-  assert.equal(method,'plugin/install');
-  assert.deepEqual(args,{marketplacePath:'store',pluginName:'demo'});
-  writes++;v.installed=true;
- }};
- const run=(auth=()=>true)=>desktopTools(manager,{},'t',{op:'pluginInstall',key:v.id,version:''},auth);
- for(const [field,value] of Object.entries({mustShowInstallationInterstitial:true,disabledReason:'policy',authPolicy:'ON_INSTALL',installPolicy:'NOT_AVAILABLE'})){
-  const before=v[field];v[field]=value;assert.ok((await run()).error);v[field]=before;
- }
- let authorized=true;
- assert.ok((await run(()=>{const ok=authorized;authorized=false;return ok})).error);
- assert.equal(writes,0);assert.ok((await run()).ok);assert.equal(writes,1);
 });
 test('children expose only direct, same-project, same-account agent output',()=>{
  const d=new DatabaseSync(':memory:');

@@ -101,7 +101,7 @@ final class Board {
   a.fill(heading,title);a.gap(body,5);
   if(result){
    String summary=PanelText.summary(t.optString("resultPreview"));
-   if(!summary.isEmpty()){TextView line=a.txt(summary,13,GREY,false);a.one(line);a.add(body,line,-1,-2);a.gap(body,5);}
+   if(!summary.isEmpty()&&!summary.equals(name)){TextView line=a.txt(summary,13,GREY,false);a.one(line);a.add(body,line,-1,-2);a.gap(body,5);}
   }
   LinearLayout meta=a.box(false);a.add(body,meta,-1,-2);
   TextView badge=a.txt(status,12,color,true);a.one(badge);a.ui.lead(badge,"dot",color,8,4);

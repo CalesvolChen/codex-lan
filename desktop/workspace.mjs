@@ -102,9 +102,10 @@ export function toolParts(m){
  });
 }
 export function tasks(db,t,b={}){
- const steps=db('thread_history_1',d=>d.prepare("SELECT rollout_ordinal AS pos,item_json FROM thread_items WHERE thread_id=? AND rollout_ordinal<? AND item_type IN ('commandExecution','fileChange','plan','collabAgentToolCall','mcpToolCall','webSearch') ORDER BY rollout_ordinal DESC LIMIT 30").all(t.id,b.before||Number.MAX_SAFE_INTEGER).map(r=>{
+ const steps=db('thread_history_1',d=>d.prepare("SELECT rollout_ordinal AS pos,item_json FROM thread_items WHERE thread_id=? AND rollout_ordinal<? AND item_type IN ('commandExecution','fileChange','plan','collabAgentToolCall','mcpToolCall','webSearch') ORDER BY rollout_ordinal DESC LIMIT ?").all(t.id,b.before||Number.MAX_SAFE_INTEGER,b.detail===true?1:30).map(r=>{
   const m=JSON.parse(r.item_json);
   let title=m.command||m.tool||m.query||m.type;
+  if(b.compact===true&&m.type==='mcpToolCall')return {pos:r.pos,title:String(title).slice(0,100),type:m.type,state:m.status||'',deferred:true};
   let body=m.aggregatedOutput??m.text??'';
   if(m.type==='commandExecution'&&typeof body==='string'&&body.includes('\uFFFD')){
    // The stored text has already lost bytes. Preserve readable lines and mark any gaps.

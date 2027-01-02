@@ -15,6 +15,17 @@ final class Handoff {
   if(!page.optBoolean("same"))issue=page.optString("syncWarning");
   String id=a.thread;
   boolean pending=a.prefs.contains("check:"+id);
+  if(!pending&&full()&&ready()&&!"input".equals(a.activity)&&!"approval".equals(a.activity)){
+   if(a.prefs.contains("bundle:"+id+":conflict")||bundleFailed){
+    a.status.setText(bundleFailed?"完整草稿未同步 · 点此重试":"草稿有冲突 · 点此选择版本");
+    a.status.setTextColor(a.AMBER);
+    Ui.click(a.status,v->{if(ready()&&id.equals(a.thread)&&full()){
+     if(a.prefs.contains("bundle:"+id+":conflict"))new DraftBundle(a).settings();
+     else{bundleFailed=false;extrasChanged();}
+    }});
+   }
+   return;
+  }
   if(!pending&&(!enabled()||!ready()||"input".equals(a.activity)||"approval".equals(a.activity)))return;
   boolean conflict=a.prefs.contains("conflict:"+id);
   String label=pending?"正在自动确认发送结果…":conflict?"文字有冲突 · 点此选择版本":
@@ -31,17 +42,32 @@ final class Handoff {
   }));
  }
  void resetStatus(){
-  issue="";failed=-1;
+  issue="";failed=-1;bundleFailed=false;bundleScheduled=false;a.h.removeCallbacks(bundleLater);bundleBusy=null;
  }
 
  boolean composing(){return android.view.inputmethod.BaseInputConnection.getComposingSpanStart(a.editor.getText())>=0;}
  int busy=-1;
  final Runnable saveLater=()->persist(true);
- boolean enabled(){return !a.mobile.readonly&&a.prefs.getBoolean("draftSync",false)&&!a.thread.startsWith("new:");}
+ volatile DraftBundle bundleBusy;
+ boolean bundleFailed,bundleScheduled;
+ boolean full(){return !a.mobile.readonly&&!a.thread.startsWith("new:")&&a.prefs.getBoolean("bundle:"+a.thread,false);}
+ final Runnable bundleLater=new Runnable(){
+  public void run(){
+   bundleScheduled=false;if(!a.resumed||!a.screen.equals("chat")||!full())return;
+   if(ready()&&bundleBusy==null&&!a.prefs.contains("bundle:"+a.thread+":conflict"))new DraftBundle(a).read(false);
+   bundleScheduled=true;a.h.postDelayed(this,bundleFailed?12000:4000);
+  }
+ };
+ void extrasChanged(){
+  if(!applying&&full()){
+   if(a.studio!=null&&a.studio.reference!=null&&!a.studio.reference.equals(a.ws.get("bundle:"+a.thread+":quote")))a.ws.put("bundle:"+a.thread+":quote",a.studio.reference);
+   bundleScheduled=true;a.h.removeCallbacks(bundleLater);a.h.postDelayed(bundleLater,650);}
+ }
+ boolean enabled(){return !full()&&!a.mobile.readonly&&a.prefs.getBoolean("draftSync",false)&&!a.thread.startsWith("new:");}
  boolean ready(){return a.editor!=null&&!a.thread.isEmpty()&&!a.ws.locked&&(a.questions==null||a.questions.draft==null);}
  void changed(){
   if(applying||!ready())return;
-  a.h.removeCallbacks(saveLater);a.h.postDelayed(saveLater,enabled()?220:700);
+  extrasChanged();a.h.removeCallbacks(saveLater);a.h.postDelayed(saveLater,enabled()?220:700);
  }
  void archive(String id,String text){
   if(text.isEmpty()||text.length()>32000)return;
@@ -77,6 +103,7 @@ final class Handoff {
   }
  }
  void check(long rev){
+  if(full()){if(!bundleScheduled)extrasChanged();return;}
   if(!ready()||composing()||!enabled()||busy==a.version||a.sending||a.composer.queueing)return;
   String id=a.thread;
   if(a.prefs.contains("check:"+id)||a.prefs.contains("conflict:"+id))return;
@@ -151,9 +178,9 @@ final class Handoff {
    });
   }
   if(!id.startsWith("new:")){
-   if(!a.mobile.readonly)m.add("edit","完整草稿 · 文字、引用和附件",()->new DraftBundle(a).open());
+   if(!a.mobile.readonly)m.add("edit",!full()?"自动同步完整草稿":a.prefs.contains("bundle:"+id+":conflict")?"解决完整草稿冲突":"完整草稿同步 · 已开启",()->new DraftBundle(a).settings());
    if(enabled()&&(a.prefs.contains("conflict:"+id)||"blocked".equals(issue)))m.add("edit","解决草稿冲突",()->remote(id,false));
-   if(enabled()||a.prefs.contains("base:"+id))m.add("|trash","清除电脑草稿",()->remote(id,true));
+   if(!full()&&(enabled()||a.prefs.contains("base:"+id)))m.add("|trash","清除电脑草稿",()->remote(id,true));
   }
   ContentPane pane=new ContentPane(a,"草稿历史");
   int clear=m.labels.indexOf("清除电脑草稿");

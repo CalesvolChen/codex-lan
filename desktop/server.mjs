@@ -10,8 +10,7 @@ import {alerts,coordination,sentDraft,machine,historyDelta,trafficSample} from '
 import {applySidebar} from './sidebar.mjs';
 import {revocations,stopRevoked} from './revocations.mjs';
 import {queue} from './queue.mjs';
-import {review,transfer,assemble,part,projectRoot} from './library.mjs';
-import {workbench} from './workbench.mjs';
+import {review,transfer,assemble,part,projectRoot,safe} from './library.mjs';
 import {children} from './native-tools.mjs';
 import {preview,disconnectPreview} from './preview.mjs';
 import {dirname,basename,resolve,relative} from 'node:path';
@@ -694,6 +693,12 @@ async function route(q,b,reply,r){
  if(q.url==='/handoff'&&!test){
   if(b.bundle){
    const {rev,value}=sync.bundle(b.id);
+   const allowedName=name=>typeof name==='string'&&!name.startsWith('.')&&!name.includes('/')&&safe(name);
+   if(b.bundle==='check'){
+    if(rev!==b.rev||!Array.isArray(b.names)||b.names.length>128||!b.names.every(allowedName))return reply(422);
+    return reply(200,{ok:true});
+   }
+   if(b.bundle!=='clear'&&value?.files.some(f=>!allowedName(f.name)))return reply(403);
    if(b.bundle==='part'){
     if(rev!==b.rev||!Number.isInteger(b.index)||!value?.files[b.index])return reply(409);
     return reply(200,part(value.files[b.index],b.offset));
@@ -703,8 +708,12 @@ async function route(q,b,reply,r){
    if(b.rev!==rev)return reply(409);
    if(b.bundle==='clear')return reply(200,sync.bundle(b.id,rev,null));
    if(b.bundle!=='save'||typeof b.draft!=='string'||typeof b.quote!=='string'||b.draft.length>32000||b.quote.length>32000)return reply(400);
-   const files=[];
-   try{await assemble(root,device.id,'',b.files,files)}catch{return reply(422)}
+   const files=b.reuse===true?value?.files:[];
+   if(!files)return reply(409);
+   if(b.reuse!==true){
+    if(!Array.isArray(b.files)||!b.files.every(f=>allowedName(f?.name)))return reply(422);
+    try{await assemble(root,device.id,'',b.files,files)}catch{return reply(422)}
+   }
    if(!current()||!maySend(device.id,target))return reply(403);
    const saved=sync.bundle(b.id,rev,{draft:b.draft,quote:b.quote,files});
    return saved?reply(200,saved):reply(409);
@@ -739,34 +748,19 @@ async function route(q,b,reply,r){
  if(q.url==='/continuity')return reply(200,await continuity(db,b.id,b.preview===true));
  if(q.url==='/usage')return reply(200,usage(db,b.id));
  if(!test&&q.url==='/modes')return reply(200,await call(b.id,null,{modes:true}));
- if(!test&&q.url==='/workbench'){
-  const roots=guest?localProjects.filter(p=>p.id===group(target).projectKey):projects(db);
-  const base=projectRoot(target.cwd,roots);
-  const allowed=()=>current()&&canReview()&&identity?.compatible&&identity.account===ownerAtStart.account&&
-   identity.user===ownerAtStart.user&&!target.archived&&base&&maySend(device.id,target);
-  if(!allowed())return reply(403);
-  const check=()=>{if(!allowed()||r.destroyed)throw Error('expired')};
-  try{
-   const result=await workbench(root,base,b,check);
-   check();return reply(200,result);
-  }catch{return reply(422)}
- }
  if(!test&&q.url==='/native'){
   const {op}=b;
-  if(!canReview()||target.archived||!['agents','plugins','pluginInstall','pluginToggle','timers','timerCreate','timerPause','timerResume','timerEdit'].includes(op))return reply(403);
-  if(op.startsWith('plugin')&&guest)return reply(403);
+  if(!canReview()||target.archived||!['agents','timers','timerPause','timerResume'].includes(op))return reply(403);
   if(op==='agents')return reply(200,children(db,target,identity));
-  const writing=!['plugins','timers'].includes(op);
-  const slot=op.startsWith('plugin')?'native:plugins':b.id;
+  const writing=op!=='timers',slot=b.id;
   if(writing){
    if(claimed.has(slot)||b.confirm!==true||!b.turn||db('thread_history_1',d=>latest(d,b.id)).turn!==b.turn)return reply(409);
    claimed.add(slot);
   }
   try{
    if(!await identify(true)||!identity?.compatible||!canReview()||!maySend(device.id,target))return reply(403);
-   const {key,enabled,version,hours,name,text,updatedAt}=b;
    const owner={account:identity.account,user:identity.user};
-   const nativeTools={op,key,enabled,version,hours,name,text,updatedAt,cwd:target.cwd.replace(/^\\\\\?\\/,'')};
+   const nativeTools={op,key:b.key,updatedAt:b.updatedAt};
    const result=await call(b.id,null,{owner,nativeTools},null,null,guard);
    if(result.error)return reply(result.error==='stale'?409:412);
    return reply(200,result);
@@ -1112,7 +1106,7 @@ const server=createServer({key,cert:key,minVersion:'TLSv1.2',requestTimeout:3500
  const reply=(status,data={})=>{const json=JSON.stringify(data);trafficSample(0,Buffer.byteLength(json));r.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','Content-Length':Buffer.byteLength(json)});r.end(json)};
  try{
   if(q.method!=='POST'||q.headers.origin||q.headers['content-type']!=='application/json'||(!test&&!allowed(q.socket.remoteAddress))||(overlay&&q.url==='/pair'))return reply(403);
-  const limit=q.url==='/chunk'&&devices.find(q.headers.authorization||'')?750000:q.url==='/dictate'&&devices.find(q.headers.authorization||'')?5200000:['/create','/send','/workbench'].includes(q.url)&&devices.find(q.headers.authorization||'')?12*1024*1024:160000;
+  const limit=q.url==='/chunk'&&devices.find(q.headers.authorization||'')?750000:q.url==='/dictate'&&devices.find(q.headers.authorization||'')?5200000:['/create','/send'].includes(q.url)&&devices.find(q.headers.authorization||'')?12*1024*1024:160000;
   let length=0,buf=[];
   for await(const part of q){length+=part.length;if(length>limit)return reply(413);buf.push(part)}
   trafficSample(length);await route(q,JSON.parse(Buffer.concat(buf)),reply,r);

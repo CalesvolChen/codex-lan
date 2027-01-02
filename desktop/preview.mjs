@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
-import {createInterface} from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {projectFile,safe} from './library.mjs';
 
@@ -49,13 +48,8 @@ function owner(port){
  return match[4];
 }
 const registration=(root,port)=>path.join(root,'preview-'+validPort(port)+'.json');
-function pagePath(input){
- const pathOnly=input.split(/[?#]/)[0];
- return location(pathOnly).route;
-}
 function share(root,port){
  const file=registration(root,port),pid=owner(port),folder=fs.realpathSync.native(process.cwd()),nonce=randomUUID();
- const page=file+'.'+nonce;
  const write=()=>{
   if(owner(port)!==pid)deny();
   fs.writeFileSync(file+'.'+nonce+'.tmp',JSON.stringify({folder,pid,nonce}));
@@ -63,21 +57,7 @@ function share(root,port){
  };
  write();
  console.log('Sharing project preview on port '+port+'. Press Ctrl+C to stop.');
- if(process.stdin.isTTY){
-  console.log('Paste a local URL to share its path, or press Enter to show the last shared page.');
-  createInterface({input:process.stdin}).on('line',line=>{
-   try{
-    if(line){
-     const u=new URL(line,'http://127.0.0.1:'+port);
-     if(!['127.0.0.1','localhost'].includes(u.hostname)||u.port!==String(port)||u.protocol!=='http:')deny();
-     fs.writeFileSync(page,pagePath(u.pathname));
-    }
-    console.log('http://127.0.0.1:'+port+pagePath(fs.readFileSync(page,'utf8')));
-   }catch{console.log('No available page')}
-  });
- }
  process.on('exit',()=>{
-  try{fs.unlinkSync(page)}catch{}
   try{if(JSON.parse(fs.readFileSync(file)).nonce===nonce)fs.unlinkSync(file)}catch{}});
  setInterval(()=>{try{write()}catch{process.exit(1)}},2000);
 }
@@ -135,12 +115,6 @@ export async function preview(root,folder,b,device,write){
  const url='http://127.0.0.1:'+b.port+route;
  if(b.action){
   if(!write)deny();
-  const page=file+'.'+reg.nonce;
-  if(b.action==='remember'){
-   fs.writeFileSync(page,pagePath(route));
-   return {};
-  }
-  if(b.action==='resume')return {route:pagePath(fs.readFileSync(page,'utf8'))};
   return messages(url,b,device,reg.nonce);
  }
  if(route==='/__codex_preview.js')return bytes('text/javascript',client);

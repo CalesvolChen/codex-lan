@@ -34,7 +34,17 @@ final class Composer {
  }
  void restoreExtras(){
   Extras saved=a.extras.remove(id);
-  if(saved==null){if(files.isEmpty())DraftFiles.restore(this);return;}
+  if(saved==null){
+   String savedQuote=a.ws.get("bundle:"+id+":quote");
+   if(files.isEmpty())DraftFiles.restore(this);
+   if(a.handoff.full()){
+    String key="bundle:"+id;
+    a.studio.quote(savedQuote);
+    if(a.prefs.contains(key+":files")&&!a.ws.get(key+":files").equals(SendRecovery.files(files)))
+     a.ws.put(key+":conflict","1");
+   }
+   return;
+  }
   files.addAll(saved.files);a.studio.quote(saved.quote);render();
  }
  final ArrayList<Part> files=new ArrayList<>();
@@ -300,7 +310,7 @@ final class Composer {
   render();
  }
  void render(){
-  DraftFiles.save(this);row.removeAllViews();hint();state();
+  DraftFiles.save(this);a.handoff.extrasChanged();row.removeAllViews();hint();state();
   for(Part p:files){
    a.space(row,9);
    ImageView remove=a.ui.action("clear",p.image?"移除图片":p.video?"移除视频":"移除 "+p.name,17,p.image||p.video?0xffffffff:a.GREY,()->{if(!a.sending){files.remove(p);p.discard();render();}});

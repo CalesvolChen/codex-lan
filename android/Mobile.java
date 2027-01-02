@@ -260,9 +260,7 @@ final class Mobile {
     }
     else modes();
    });
-  if(!fresh&&!a.restricted)actions.add("tools>","插件管理",()->new NativeTools(a).open("plugins"));
-  if(!fresh)actions.add("tasks>","子代理进度",()->new NativeTools(a).open("agents"))
-   .add("clock>","本会话自动化",()->new NativeTools(a).open("timers"));
+  if(!fresh)actions.add("clock>","本会话自动化",()->new NativeTools(a).open("timers"));
   if(!fresh)actions.add("|tasks","/goal    会话目标",this::goal)
    .add("select","/compact    压缩上下文",()->action("compact",0,""));
   actions.show();
@@ -301,7 +299,7 @@ final class Mobile {
    }
    pane.rows((skills?"技能":"插件")+(live?"":" · 本机缓存，仅引用名称")+" · "+refs.size()+" 项",labels,true,i->{
     JSONObject x=refs.get(i);String name=x.optString("name");
-    if(live&&!skills&&!x.optBoolean("enabled")){a.toast(a.restricted?"请联系管理员启用插件":"请在快捷指令的插件管理中启用");return;}
+    if(live&&!skills&&!x.optBoolean("enabled")){a.toast("请在电脑端启用插件");return;}
     if(live&&skills&&a.composer!=null)a.composer.picker.rememberLabel(x);
     pane.win.dismiss();w.insert(live?"【"+(skills?"技能":"插件")+"·"+name+"】 ":skills?"$"+name+" ":"请在可用时使用插件 "+name+" ");
    });

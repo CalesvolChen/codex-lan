@@ -43,12 +43,11 @@ public final class DevPreview extends Activity {
    .putExtra("port",url==null?0:url.getPort()).putExtra("route",route).putExtra("pin",a.link.pin));
  }
  WebView web;
- String id,entry,origin,key;
+ String id,entry,origin;
  int port;
  Link link;
  SharedPreferences prefs;
  TextView status;
- final ArrayDeque<String> console=new ArrayDeque<>();
  volatile boolean closed;
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
@@ -62,7 +61,6 @@ public final class DevPreview extends Activity {
   }catch(Exception e){finish();return;}
   String route=i.getStringExtra("route");
   origin="https://"+UUID.randomUUID()+".invalid"+(port==0?"":":"+port);
-  key="web:"+id+":"+port+":"+entry;
   LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
   layout.setBackgroundColor(Color.WHITE);
   layout.setOnApplyWindowInsetsListener((v,in)->{
@@ -75,21 +73,12 @@ public final class DevPreview extends Activity {
   status.setTextColor(0xff263544);status.setGravity(Gravity.CENTER_VERTICAL);
   bar.addView(status,new LinearLayout.LayoutParams(0,-1,1));
   button(bar,"刷新",()->web.reload());
-  button(bar,"接续",this::resumePage);
-  button(bar,"日志",this::logs);
   web=new WebView(this);layout.addView(web,new LinearLayout.LayoutParams(-1,0,1));
   WebSettings s=web.getSettings();s.setAllowFileAccess(false);s.setAllowContentAccess(false);
   s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);
   s.setBlockNetworkLoads(true);s.setCacheMode(WebSettings.LOAD_NO_CACHE);
   s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setUseWideViewPort(true);
   s.setSupportZoom(true);s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);
-  web.setWebChromeClient(new WebChromeClient(){
-   public boolean onConsoleMessage(ConsoleMessage m){
-    if(console.size()>=80)console.removeFirst();
-    String line=m.messageLevel()+" · "+m.lineNumber()+"  "+m.message();
-    console.addLast(line.substring(0,Math.min(800,line.length())));return true;
-   }
-  });
   web.setWebViewClient(new WebViewClient(){
    public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return !allowed(r.getUrl());}
    public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){return load(r);}
@@ -104,43 +93,6 @@ public final class DevPreview extends Activity {
  void button(LinearLayout row,String label,Runnable action){
   TextView b=new TextView(this);b.setText(label);b.setTextSize(15);b.setGravity(Gravity.CENTER);
   b.setTextColor(0xff265cb8);b.setOnClickListener(v->action.run());row.addView(b,dp(53),-1);
- }
- void logs(){
-  new AlertDialog.Builder(this).setTitle("网页控制台").setMessage(console.isEmpty()?"暂无日志":TextUtils.join("\n",console))
-   .setPositiveButton("关闭",null).setNeutralButton("清空",(d,i)->console.clear()).show();
- }
- void resumePage(){
-  if(port>0){
-   new AlertDialog.Builder(this).setTitle("浏览器接续").setMessage("与电脑和有开发权限的设备共享当前路径，不传递查询参数、登录信息或页面输入。")
-    .setPositiveButton("共享此页",(d,i)->handoff(true)).setNeutralButton("打开共享页",(d,i)->handoff(false))
-    .setNegativeButton("取消",null).show();
-   return;
-  }
-  String last=prefs.getString(key,"");
-  Uri current=Uri.parse(web.getUrl()==null?"":web.getUrl());
-  if(!allowed(current))return;
-  String path=current.getEncodedPath();
-  AlertDialog.Builder menu=new AlertDialog.Builder(this).setTitle("浏览器接续")
-   .setMessage("仅记住当前路径，不保存查询参数或登录信息。"+(last.isEmpty()?"":"\n上次保存  "+last))
-   .setPositiveButton("记住此页",(d,i)->prefs.edit().putString(key,path).apply())
-   .setNegativeButton("取消",null);
-  if(last.startsWith("/"))menu.setNeutralButton("返回保存页",(d,i)->web.loadUrl(origin+last));
-  menu.show();
- }
- void handoff(boolean save){
-  Uri current=Uri.parse(web.getUrl()==null?"":web.getUrl());
-  if(!allowed(current))return;
-  new Thread(()->{
-   try{
-    JSONObject b=obj("id",id,"port",port,"route",current.getEncodedPath(),"action",save?"remember":"resume");
-    JSONObject r=link.post("/preview",b);
-    runOnUiThread(()->{
-     if(closed)return;
-     if(save)Toast.makeText(this,"已共享页面路径",Toast.LENGTH_SHORT).show();
-     else if(r.optString("route").startsWith("/"))web.loadUrl(origin+r.optString("route"));
-    });
-   }catch(Exception e){runOnUiThread(()->{if(!closed)Toast.makeText(this,"未能接续，请检查共享页和项目开发权限",Toast.LENGTH_SHORT).show();});}
-  },"PreviewPage").start();
  }
  boolean allowed(Uri uri){return "https".equals(uri.getScheme())&&origin.equals("https://"+uri.getEncodedAuthority());}
  WebResourceResponse reply(int code,String type,byte[] data){
