@@ -191,6 +191,7 @@ final class ComposerMode {
   field.requestLayout();
  }
  void columns(){
+  if(a.deck.active()&&a.deck.wide()){a.deck.sidebar();return;}
   for(View view:new View[]{a.sidebar,a.mobile.divider,a.mobile.panel})
    if(view!=null)view.setVisibility(full?View.GONE:View.VISIBLE);
  }

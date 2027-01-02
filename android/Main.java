@@ -17,7 +17,6 @@ import java.util.regex.*;
 
 public class Main extends Activity {
  Main host;
- boolean edge;
  Main windowOwner(){return host==null?this:host;}
  ChatDeck workspaceDeck(){return windowOwner().deck;}
  public boolean hasWindowFocus(){return host==null?super.hasWindowFocus():host.hasWindowFocus()&&frame!=null&&frame.isShown();}
@@ -165,6 +164,11 @@ public class Main extends Activity {
    LinearLayout details=box(false);
    projectLabel=txt("",13,GREY,true);one(projectLabel);showProject();
    fill(details,projectLabel);fill(details,status);b.addView(details);
+   if(tablet.landscape()){
+    bar.setVisibility(View.GONE);
+    workspaceDeck().bar.update(thread,null);
+    return;
+   }
   }else b.addView(status);
 
   if(back){
@@ -658,6 +662,7 @@ public class Main extends Activity {
        status.setText(hint);
        status.setTextColor(idle?GREY:color(activity));ui.lead(status,"dot",idle?GREEN:color(activity),9,5);handoff.status(data);
       }
+      workspaceDeck().bar.update(id,null);
       composer.refresh(liveKnown&&"idle".equals(activity)&&"completed".equals(phase));if(!metadata&&!data.optBoolean("same"))timeline.receive(data,before,stamps);timeline.connect();studio.update(data);ws.refreshInfo();mobile.update(studio.last);if(!mobile.readonly&&studio.last!=null&&!studio.last.optBoolean("inherited"))ws.read();ws.locate();
       if(updateSide&&sidebar!=null&&rev==version&&SystemClock.elapsedRealtime()-lastList>5000)
        sidebar.refreshOnOpen();
@@ -676,7 +681,8 @@ public class Main extends Activity {
      renderList();
     }
     if(!prefs.contains("offlineSince"))prefs.edit().putLong("offlineSince",System.currentTimeMillis()).putString("lastDisconnect",new java.text.SimpleDateFormat("MM/dd HH:mm",java.util.Locale.CHINA).format(new java.util.Date())+" · "+e.getClass().getSimpleName()).apply();
-    if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);status.setOnClickListener(null);status.setClickable(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.disconnected();if(composer!=null)composer.state();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 点此诊断");Ui.click(status,v->ws.connection());});}
+    if(scroll instanceof RefreshList)((RefreshList)scroll).finish(false);status.setOnClickListener(null);status.setClickable(false);etag="";ws.offline();if(approvals!=null)approvals.unavailable();if(questions!=null)questions.disconnected();if(composer!=null)composer.state();status.setCompoundDrawables(null,null,null,null);status.setTextColor(AMBER);status.setText("HTTP412".equals(e.getMessage())?"请检查桌面版本与登录账号":"HTTP401".equals(e.getMessage())?"配对已失效，请重新配对":"连接中断 · 点此诊断");Ui.click(status,v->ws.connection());
+    workspaceDeck().bar.update(id,null);});}
   });
  }
  int retryStep;
@@ -749,6 +755,10 @@ public class Main extends Activity {
  final Drawer.Gesture drawerGesture=new Drawer.Gesture();
  public boolean dispatchTouchEvent(MotionEvent e){
   if(deck.shade!=null)return super.dispatchTouchEvent(e);
+  if(deck.active()&&deck.wide()){
+   if(deck.drag.handle(e))return true;
+   if(deck.drawerOpen())return super.dispatchTouchEvent(e);
+  }
   return deck.touched(e).handleTouch(e)||super.dispatchTouchEvent(e);
  }
  boolean handleTouch(MotionEvent e){

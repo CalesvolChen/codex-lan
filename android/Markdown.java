@@ -56,6 +56,7 @@ final class Markdown {
   if(chat&&size==16)ReplyRow.leading(a,v);
   else v.setLineSpacing(a.dp(4+a.studio.leading),1.08f);
   v.setTextIsSelectable(true);
+  if(chat&&a.tablet.landscape())v.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
   return v;
  }
  void gap(LinearLayout l,int n){if(l.getChildCount()>0)a.gap(l,n);}
@@ -338,7 +339,7 @@ final class Markdown {
     row.setBackgroundColor(head?Main.LIGHT:a.WHITE);
     for(Node c=r.getFirstChild();c!=null;c=c.getNext()){
      if(++count>500)throw new IllegalArgumentException();
-     TextView t=text(14);t.setMaxWidth(a.dp(240));a.pad(t,12,10);
+     TextView t=text(14);t.setMaxWidth(a.dp(240));a.pad(t,a.tablet.landscape()?6:12,10);
      if(head)t.setTypeface(Typeface.DEFAULT_BOLD);
      TableCell.Alignment align=((TableCell)c).getAlignment();
      if(align==TableCell.Alignment.RIGHT)t.setGravity(Gravity.END);

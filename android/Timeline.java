@@ -39,11 +39,30 @@ final class Timeline {
   }
   @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
    super.onSizeChanged(w,h,oldW,oldH);
-   if(owner!=null&&w!=oldW){
-    Main a=owner.a;
-    int pad=Math.max(a.dp(16),(w-a.dp(736))/2);
-    owner.body.setPadding(pad,a.dp(6),pad,a.dp(6));
+   if(owner!=null&&w!=oldW&&!main.tablet.landscape()){
+    int pad=Math.max(main.dp(16),(w-main.dp(736))/2);
+    owner.body.setPadding(pad,main.dp(6),pad,main.dp(6));
    }
+  }
+  @Override protected void onMeasure(int widthSpec,int heightSpec){
+   if(owner!=null&&main.tablet.landscape()&&MeasureSpec.getMode(widthSpec)==MeasureSpec.EXACTLY){
+    // Choose the readable width before measuring text. Changing padding in
+    // onSizeChanged leaves the last layout clipped until another traversal.
+    int w=MeasureSpec.getSize(widthSpec),pad=main.dp(16);
+    int capped=Math.min(w,main.dp(736)+2*pad);
+    DeckMotion drag=main.workspaceDeck().resize;
+    if(drag!=null&&drag.moving){
+     // Center a fitting text block between line breaks. Only the history
+     // changes in steps. The viewport, composer and header follow every frame.
+     int step=main.dp(40);
+     capped=Math.max(1,capped-capped%step);
+    }
+    FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)owner.body.getLayoutParams();
+    lp.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;
+    lp.width=capped;
+    if(owner.body.getPaddingLeft()!=pad)owner.body.setPadding(pad,main.dp(6),pad,main.dp(6));
+   }
+   super.onMeasure(widthSpec,heightSpec);
   }
   // ScrollView consumes DOWN to stop a fling. Only recover a stationary tap on
   // the same visible command header when the child never received that DOWN.

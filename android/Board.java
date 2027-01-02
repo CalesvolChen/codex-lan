@@ -63,7 +63,8 @@ final class Board {
   a.one(project);body.addView(project);
   a.tablet.row(card,t);
   Ui.click(card,v->open(t,false));
-  if(!t.optBoolean("viewOnly"))card.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(t));return true;});
+  if(side&&a.tablet.landscape())a.deck.drag.bind(card,t,t.optBoolean("viewOnly")?null:()->a.ui.from(card,()->a.ws.longPress(t)));
+  else if(!t.optBoolean("viewOnly"))card.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(t));return true;});
   a.add(root,card,-1,-2);
  }
  void group(LinearLayout root,String label,List<JSONObject> items,boolean side){
@@ -140,7 +141,9 @@ final class Board {
   };
   card.setTooltipText("长按查看任务操作");
   a.tablet.row(card,t);card.setOnContextClickListener(v->{a.ui.from(v,actions);return true;});
-  Ui.click(card,v->open(t));card.setOnLongClickListener(v->{a.ui.from(v,actions);return true;});
+  Ui.click(card,v->open(t));
+  if(side&&a.tablet.landscape())a.deck.drag.bind(card,t,()->a.ui.from(card,actions));
+  else card.setOnLongClickListener(v->{a.ui.from(v,actions);return true;});
   a.add(root,card,-1,-2);
  }
 }

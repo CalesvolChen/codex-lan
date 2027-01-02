@@ -214,7 +214,11 @@ final class Tablet implements InputManager.InputDeviceListener {
     case KEYCODE_K:if(fire&&a.timeline!=null)a.mobile.commands();return true;
     case KEYCODE_B:
      if(fire&&chat){
-      if(a.sidebar!=null){a.sidebar.search.requestFocus();a.sidebar.search.selectAll();}
+      Main host=a.windowOwner();
+      if(host.sidebar!=null){
+       if(!host.sidebar.isShown())host.deck.toggleSide();
+       host.sidebar.search.requestFocus();host.sidebar.search.selectAll();
+      }
       else a.ws.panel();
      }
      return true;

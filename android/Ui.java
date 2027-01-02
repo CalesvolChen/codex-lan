@@ -220,6 +220,7 @@ final class Ui {
      for(int y=9;y<=12;y+=3)for(int x=6;x<=18;x+=3)c.drawPoint(x,y,p);
      lines(c,8,15.5f,16,15.5f);break;
     case "columns":rect(c,2,4,22,20,4);lines(c,8,4,8,20);lines(c,16,4,16,20);break;
+    case "sidebar":rect(c,2,4,22,20,3);lines(c,9,4,9,20);lines(c,5,8,6,8);lines(c,5,11,6,11);break;
     case "menu":lines(c,3,7,21,7);lines(c,3,16,15,16);break;
     case "more":p.setStyle(Paint.Style.FILL);for(int x=5;x<22;x+=7)c.drawCircle(x,12,1.65f,p);break;
     case "search":c.drawCircle(10.5f,10.5f,7.2f,p);lines(c,16,16,21,21);break;

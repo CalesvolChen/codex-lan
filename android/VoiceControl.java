@@ -36,7 +36,8 @@ final class VoiceControl extends LinearLayout {
   hint=new Shortcut();a.pad(hint,4,0);
   a.add(this,hint,-2,38);a.space(this,7);
   c.surface.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-   if(r-l!=or-ol)v.post(()->{if(a.composer==owner){update();owner.hint();}});
+   if(or==ol||((r-l<a.dp(500))!=(or-ol<a.dp(500))))
+    v.post(()->{if(a.composer==owner){update();owner.hint();}});
   });
   group=a.box(false);group.setGravity(Gravity.CENTER_VERTICAL);a.add(this,group,-2,38);
   a.add(group,c.mic,40,38);

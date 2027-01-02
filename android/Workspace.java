@@ -123,9 +123,16 @@ final class Workspace {
  }
  void options(){
   if(!a.thread.isEmpty()){
-   if(a.thread.startsWith("new:"))return;
+   ChatDeck deck=a.workspaceDeck();
+   boolean tabs=deck.active()&&deck.wide();
+   if(a.thread.startsWith("new:")){
+    if(tabs){Studio.Menu menu=section(a.title);deck.bar.actions(a,menu);menu.show();}
+    return;
+   }
    boolean layout=a.tablet.split()&&a.mobile.fitsRail();
-   Studio.Menu items=section(a.title).add("tasks>","执行详情",a.studio::execution)
+   Studio.Menu items=section(a.title);
+   if(tabs)deck.bar.actions(a,items);
+   items.add("tasks>","执行详情",a.studio::execution)
     .add("search>","搜索本会话",()->search(a.thread));
    if(a.mobile.viewOnly)items.add("tools>","查看成果",a.studio::tools);
    else items.add("edit>","管理会话",this::currentManagement);

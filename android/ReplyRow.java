@@ -94,9 +94,21 @@ final class ReplyRow extends LinearLayout {
   content.setVisibility(visible?VISIBLE:GONE);
  }
  @Override protected void onMeasure(int widthSpec,int heightSpec){
+  DeckMotion resize=a.workspaceDeck().resize;
+  if(resize!=null&&resize.moving&&getHeight()>0&&timeline.positioning<0){
+   int top=timeline.scroll.getScrollY(),h=timeline.scroll.getHeight();
+   // Keep the entire old subtree (including its display list) outside the
+   // viewport. Leave extra rows ready for a change in wrapping at either edge.
+   int margin=h/3;
+   if(h>0&&(getBottom()<top-margin||getTop()>top+h+margin)){
+    resize.deferred.add(this);
+    setMeasuredDimension(getWidth(),getHeight());return;
+   }
+  }
   if(user){
    int width=MeasureSpec.getSize(widthSpec);
    int inset=Math.round(width*(width>=a.dp(560)?.30f:.14f));
+   if(a.deck.expanded)inset=Math.max(Math.round(width*.14f),Math.min(Math.round(width*.30f),width-a.dp(440)));
    if(content.getPaddingLeft()!=inset)content.setPadding(inset,content.getPaddingTop(),0,content.getPaddingBottom());
   }
   super.onMeasure(widthSpec,heightSpec);

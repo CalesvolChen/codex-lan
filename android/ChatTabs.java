@@ -34,7 +34,24 @@ final class ChatTabs {
   temporary.remove(old);
   return true;
  }
- void equal(){for(Group g:groups)g.weight=1;}
+ float splitRatio=.5f;
+ void equal(){
+  for(Group g:groups)g.weight=1;
+  if(adjustable()){
+   groups.get(0).weight=2*splitRatio;
+   groups.get(1).weight=2-groups.get(0).weight;
+  }
+ }
+ boolean adjustable(){return groups.size()==2;}
+ static int clampWidth(int proposed,int total,int minimum){
+  int min=Math.min(total/2,minimum);
+  return Math.max(min,Math.min(total-min,proposed));
+ }
+ boolean resize(Group left,Group right,int width,int total){
+  if(!adjustable()||groups.get(0)!=left||groups.get(1)!=right||width<=0||width>=total)return false;
+  splitRatio=(float)width/total;equal();
+  return true;
+ }
  void remove(String id){
   Group g=owner(id);if(g==null)return;
   temporary.remove(id);
@@ -42,10 +59,23 @@ final class ChatTabs {
   if(g.tabs.isEmpty()){groups.remove(g);equal();}
   else if(id.equals(g.selected))g.selected=g.tabs.get(Math.max(0,index-1));
  }
- void move(String id,Group target){
-  if(owner(id)==target||!groups.contains(target))return;
+ boolean canSplit(String id,Group target,int limit){
+  return groups.size()<limit&&groups.contains(target)&&(owner(id)!=target||target.tabs.size()>1);
+ }
+ // The target is a group, not an index. Removing the source may shift it.
+ boolean place(String id,Group target,int edge,int limit){
+  if(id.isEmpty()||!groups.contains(target)||edge!=0&&!canSplit(id,target,limit))return false;
+  if(edge==0&&owner(id)==target){target.selected=id;return true;}
   boolean temp=temporary.contains(id);
-  remove(id);add(target,id);if(temp)temporary.add(id);
+  remove(id);
+  if(edge==0)target.selectNew(id);
+  else{groups.add(groups.indexOf(target)+(edge>0?1:0),new Group(id));equal();}
+  if(temp)temporary.add(id);
+  return true;
+ }
+ static final float EDGE=.22f;
+ static int edge(float x,float y,float width,float header){
+  return y<header?0:x<width*EDGE?-1:x>width*(1-EDGE)?1:0;
  }
  void merge(int count){
   while(groups.size()>count){
@@ -53,13 +83,6 @@ final class ChatTabs {
    groups.get(count-1).tabs.addAll(last.tabs);
   }
   equal();
- }
- boolean split(){
-  if(groups.size()>=3)return false;
-  for(Group g:groups)for(String id:g.tabs)if(!id.equals(g.selected)){
-   g.tabs.remove(id);groups.add(new Group(id));equal();return true;
-  }
-  return false;
  }
  static boolean writable(String expected,String actual,boolean live,boolean readonly,String turn,String status){
   return !expected.isEmpty()&&expected.equals(actual)&&live&&!readonly&&!turn.isEmpty()&&

@@ -136,7 +136,6 @@ final class Composer {
   if(mode.full){mode.columns();margin=a.tablet.connected?84:12;}
   if(a.deck.expanded)margin=12;
   int px=a.dp(margin);
-  int right=a.deck.expanded&&a.edge&&a.tablet.connected?a.dp(76):px;
   for(View item:new View[]{a.mobile.activityBox,a.mobile.continuity==null?null:a.mobile.continuity.bar,
     a.studio.quote,a.studio.progress,a.studio.receipt,
     a.questions==null?null:a.questions.banner,a.approvals==null?null:a.approvals.banner}){
@@ -147,8 +146,8 @@ final class Composer {
     item.setLayoutParams(bar);
    }
   }
-  if(lp.leftMargin!=px||lp.rightMargin!=right){
-   lp.leftMargin=px;lp.rightMargin=right;surface.setLayoutParams(lp);
+  if(lp.leftMargin!=px||lp.rightMargin!=px){
+   lp.leftMargin=lp.rightMargin=px;surface.setLayoutParams(lp);
   }
  }
  boolean queueing,insertingDictation,marked;

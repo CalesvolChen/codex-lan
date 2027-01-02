@@ -1,7 +1,6 @@
 package lan.codex.mobile;
 
 import android.app.AlertDialog;
-import android.content.ClipData;
 import android.view.*;
 import android.widget.*;
 import org.json.*;
@@ -10,6 +9,52 @@ import static lan.codex.mobile.Main.*;
 
 final class ChatDeck {
  final Main a;
+ final DeckDrag drag=new DeckDrag(this);
+ final DeckBar bar=new DeckBar(this);
+ DeckMotion resize;
+ final Map<ChatTabs.Group,View> columns=new LinkedHashMap<>();
+ FrameLayout area,drawer;
+ boolean collapsed;
+ String current;
+ String selected(){return active()&&tabs.owner(current)!=null&&visible(current)?current:a.thread;}
+ int limit(){return a.mobile.width()>=1020?3:2;}
+ boolean floating(){return expanded&&(tabs.groups.size()==3||a.mobile.width()-a.mobile.leftWidth()<692);}
+ boolean drawerOpen(){return drawer!=null&&drawer.getVisibility()==View.VISIBLE;}
+ void hideDrawer(){
+  if(!drawerOpen())return;
+  if(a.sidebar.hasFocus()){a.hide();a.sidebar.clearFocus();}
+  drawer.setVisibility(View.GONE);
+ }
+ void toggleSide(){
+  if(!active()||!wide()||a.sidebar==null)return;
+  if(floating()){
+   if(drawerOpen())hideDrawer();
+   else{drawer.setVisibility(View.VISIBLE);a.sidebar.refreshOnOpen();}
+  }else{
+   collapsed=!collapsed;
+   if(collapsed&&a.sidebar.hasFocus()){a.hide();a.sidebar.clearFocus();}
+   layout();
+   if(!collapsed)a.sidebar.refreshOnOpen();
+  }
+ }
+ void sidebar(){
+  SideList side=a.sidebar;if(side==null)return;
+  boolean overlay=floating();
+  if(overlay&&drawer==null){
+   drawer=new FrameLayout(a);drawer.setBackgroundColor(0x33101826);
+   drawer.setOnClickListener(v->hideDrawer());drawer.setVisibility(View.GONE);
+   area.addView(drawer,-1,-1);
+  }
+  if(side.getParent()!=(overlay?drawer:a.frame)){
+   detach(side);
+   int width=a.dp(a.mobile.leftWidth());
+   if(overlay)drawer.addView(side,new FrameLayout.LayoutParams(width,-1,Gravity.START));
+   else a.frame.addView(side,0,new LinearLayout.LayoutParams(width,-1));
+  }
+  side.setVisibility(!overlay&&(collapsed||a.composer!=null&&a.composer.mode.full)?View.GONE:View.VISIBLE);
+  int rail=expanded||!visible(base)||a.composer!=null&&a.composer.mode.full?View.GONE:View.VISIBLE;
+  if(a.mobile.panel!=null){a.mobile.panel.setVisibility(rail);a.mobile.divider.setVisibility(rail);}
+ }
  final Map<String,FullChat> pages=new LinkedHashMap<>();
  Main touch;
  Main page(String id){
@@ -27,6 +72,12 @@ final class ChatDeck {
   if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
    touch=null;
    android.graphics.Rect rect=new android.graphics.Rect();
+   for(Map.Entry<ChatTabs.Group,View> entry:columns.entrySet())
+    if(entry.getValue().getGlobalVisibleRect(rect)&&rect.contains((int)e.getRawX(),(int)e.getRawY())){
+     current=entry.getKey().selected;
+     if(a.sidebar!=null)a.sidebar.update();
+     break;
+    }
    for(FullChat p:pages.values())if(p.shown&&p.page.frame.getGlobalVisibleRect(rect)
      &&rect.contains((int)e.getRawX(),(int)e.getRawY())){touch=p.page;break;}
   }
@@ -42,12 +93,13 @@ final class ChatDeck {
  }
  boolean select(String id){
   if(!active()||!wide()||tabs.owner(id)==null)return false;
-  tabs.owner(id).selected=id;solo=null;layout();return true;
+  current=id;tabs.owner(id).selected=id;solo=null;layout();return true;
  }
  void renamed(Main owner,String next,JSONObject row){
   if(!active()||!wide()||owner.thread.equals(next))return;
   String old=owner.thread;
   if(!tabs.replace(old,next))return;
+  if(old.equals(current))current=next;
   if(old.equals(solo))solo=next;
   rows.remove(old);rows.put(next,row);
   if(owner==a)base=next;
@@ -78,10 +130,10 @@ final class ChatDeck {
   init();layout();
  }
  void init(){
-  link=a.link;base=a.thread;tabs=new ChatTabs(base);
+  link=a.link;base=current=a.thread;tabs=new ChatTabs(base);
   rows.put(base,Workspace.obj("id",base,"title",a.title,"project",a.projectName,"projectKey",a.conversationProject));
  }
- void pause(){for(FullChat p:pages.values())p.show(false);for(ChatPane p:panes.values())p.stop();}
+ void pause(){drag.cancel();if(resize!=null)resize.cancel();hideDrawer();for(FullChat p:pages.values())p.show(false);for(ChatPane p:panes.values())p.stop();}
  void resume(){
   if(!active())return;
   syncPages();
@@ -92,7 +144,8 @@ final class ChatDeck {
   pause();for(String id:new ArrayList<>(pages.keySet()))forget(id);
   panes.clear();rows.clear();tabs=null;solo=null;expanded=false;
   if(stage!=null){
-   detach(a.column);detach(stage);stage=null;
+   sidebar();detach(a.column);detach(area);stage=null;drawer=area=null;
+   resize=null;columns.clear();bar.labels.clear();
    a.frame.addView(a.column,a.sidebar==null?0:1,new LinearLayout.LayoutParams(0,-1,1));
    if(a.sidebar!=null)a.sidebar.setVisibility(View.VISIBLE);
   }
@@ -142,6 +195,7 @@ final class ChatDeck {
   }
  }
  boolean back(){
+  if(drawerOpen()){hideDrawer();return true;}
   if(shade!=null){a.hide();clear();return true;}
   if(solo!=null){solo=null;layout();return true;}
   if(active()&&!tabs.temporary.isEmpty()){close(tabs.temporary.iterator().next());return true;}
@@ -156,7 +210,7 @@ final class ChatDeck {
    if(shade!=null)clear();
    init();phone=id;rows.put(id,row);tabs.add(null,id);popup(id);return;
   }
-  solo=null;rows.put(id,row);
+  solo=null;current=id;rows.put(id,row);
   ChatTabs.Group old=tabs.owner(id),here=tabs.owner(base);
   if(old!=null&&old!=here)old.selected=id;
   else{
@@ -228,104 +282,99 @@ final class ChatDeck {
    for(FullChat p:pages.values())if(p.page.sending||p.page.composer.queueing){a.toast("请等待发送完成");return;}
    closeBase();return;
   }
-  forget(id);rows.remove(id);tabs.remove(id);solo=null;layout();
+  ChatTabs.Group group=tabs.owner(id);
+  forget(id);rows.remove(id);tabs.remove(id);solo=null;
+  if(group!=null&&tabs.groups.contains(group))current=group.selected;
+  layout();
  }
- void choose(ChatTabs.Group target,int count){
+ void place(JSONObject row,ChatTabs.Group target,int edge){
+  if(!active()||!wide()||a.ws.locked||!a.resumed)return;
+  String id=row.optString("id");
+  if(edge==0&&visible(id)&&tabs.owner(id)==target){
+   current=id;hideDrawer();if(a.sidebar!=null)a.sidebar.update();return;
+  }
+  if(!tabs.place(id,target,edge,limit()))return;
+  rows.putIfAbsent(id,row);
+  current=id;solo=null;layout();
+  DeckMotion.arrive(a,columns.get(tabs.owner(id)),edge);
+ }
+ boolean fromSide(JSONObject row){
+  if(!active()||!wide()||a.ws.locked)return false;
+  String id=row.optString("id");
+  if(visible(id)){
+   hideDrawer();current=id;a.sidebar.update();
+   Main p=id.equals(base)?a:page(id);
+   if(TaskScope.unread(row)){p.ws.seen="";p.ws.read();}
+   if(p.tablet.active)p.tablet.focusEditor();
+   return true;
+  }
+  if(select(id))return true;
+  if(row.optBoolean("archived")||!row.optString("folder").isEmpty())return false;
+  if(rows.size()==1)return false;
+  place(row,tabs.owner(selected()),0);return true;
+ }
+ void choose(ChatTabs.Group target){
+  if(!active()||!tabs.groups.contains(target))return;
   List<JSONObject> source=new ArrayList<>();List<String> names=new ArrayList<>();
   JSONArray list=a.list.length()==0?a.ws.array("cache:"):a.list;
   for(int i=0;i<list.length();i++){
-   JSONObject r=list.optJSONObject(i);if(r==null||r.optString("id").isEmpty()||r.optBoolean("archived")||tabs.owner(r.optString("id"))!=null)continue;
+   JSONObject r=list.optJSONObject(i);
+   if(r==null||r.optString("id").isEmpty()||r.optBoolean("archived")||!r.optString("folder").isEmpty()||tabs.owner(r.optString("id"))!=null)continue;
    source.add(r);names.add(r.optString("title")+"  ·  "+r.optString("project"));
   }
   if(source.isEmpty()){a.toast("暂无其他会话，请先刷新会话列表");return;}
   ChatTabs saved=tabs;
   new AlertDialog.Builder(a).setTitle("打开会话").setItems(names.toArray(new String[0]),(d,n)->{
-   if(!active()||tabs!=saved||a.ws.locked)return;
-   JSONObject r=source.get(n);String id=r.optString("id");rows.put(id,r);tabs.add(target,id);solo=null;
-   layout();if(tabs.groups.size()<count)resize(count);
+   if(active()&&tabs==saved)place(source.get(n),target,0);
   }).show();
- }
- void resize(int count){
-  solo=null;
-  if(count==3&&a.mobile.width()<1020){a.toast("三栏至少需要 1020 dp");return;}
-  tabs.merge(count);
-  while(tabs.groups.size()<count)if(!tabs.split()){layout();choose(null,count);return;}
-  layout();
  }
  void layout(){
   if(!active())return;
-  touch=null;
+  if(resize!=null){resize.cancel();resize=null;}
+  drag.cancel();hideDrawer();touch=null;
   EditText focus=a.getCurrentFocus() instanceof EditText?(EditText)a.getCurrentFocus():null;
   if(stage==null){
-   stage=a.box(false);stage.setGravity(Gravity.TOP);a.frame.addView(stage,a.frame.indexOfChild(a.column),new LinearLayout.LayoutParams(0,-1,1));
+   area=new FrameLayout(a);stage=new LinearLayout(a){
+    protected void onMeasure(int w,int h){
+     if(resize!=null&&MeasureSpec.getMode(w)==MeasureSpec.EXACTLY)resize.measure(MeasureSpec.getSize(w));
+     super.onMeasure(w,h);
+    }
+   };stage.setGravity(Gravity.TOP);area.addView(stage,-1,-1);
+   // Weighted horizontal wrappers have no text baseline. Otherwise every
+   // wrapper first measures the complete history with an unspecified width.
+   a.frame.setBaselineAligned(false);stage.setBaselineAligned(false);
+   a.frame.addView(area,a.frame.indexOfChild(a.column),new LinearLayout.LayoutParams(0,-1,1));
   }
   expanded=tabs.groups.size()>1&&solo==null;
-  if(a.sidebar!=null)a.sidebar.setVisibility(expanded?View.GONE:View.VISIBLE);
-  int rail=expanded||!visible(base)?View.GONE:View.VISIBLE;
-  if(a.mobile.panel!=null){a.mobile.panel.setVisibility(rail);a.mobile.divider.setVisibility(rail);}
-  if(a.composer!=null)a.composer.layoutDock();
+  if(!visible(current))current=solo!=null?solo:tabs.groups.get(0).selected;
+  sidebar();
+  columns.clear();bar.labels.clear();
   detach(a.column);stage.removeAllViews();
   LinearLayout prev=null;ChatTabs.Group left=null;
   for(ChatTabs.Group g:tabs.groups){
    String id=g.selected;if(solo!=null&&!solo.equals(id))continue;
-   LinearLayout col=a.box(true);
+   LinearLayout col=new LinearLayout(a);
+   col.setOrientation(LinearLayout.VERTICAL);columns.put(g,col);
    if(prev!=null)divider(prev,col,left,g);
    stage.addView(col,new LinearLayout.LayoutParams(0,-1,g.weight));
-   LinearLayout top=a.box(false);top.setBackgroundColor(a.ui.soft);a.add(col,top,-1,47);
-   if(solo!=null)a.add(top,a.ui.action("back","返回分栏",20,INK,this::back),42,44);
-   HorizontalScrollView strip=new HorizontalScrollView(a);strip.setHorizontalScrollBarEnabled(false);
-   LinearLayout names=a.box(false);strip.addView(names);a.fill(top,strip);
-   for(String x:g.tabs){
-    LinearLayout tab=a.box(false);if(id.equals(x))tab.setBackground(a.bg(WHITE,12));
-    TextView t=a.txt(title(x)+(tabs.temporary.contains(x)?" · 临时":""),14,x.equals(id)?INK:GREY,x.equals(id));
-    t.setMaxWidth(a.dp(180));a.one(t);a.pad(t,11,0);a.add(tab,t,-2,42);
-    Ui.click(t,v->{g.selected=x;solo=null;layout();});
-    t.setOnLongClickListener(v->v.startDragAndDrop(ClipData.newPlainText("tab",""),new View.DragShadowBuilder(v),x,0));
-    a.add(tab,a.ui.action("clear","关闭标签 "+title(x),16,GREY,()->close(x)),34,42);
-    a.add(names,tab,-2,43);
-    if(id.equals(x))strip.post(()->strip.scrollTo(Math.max(0,tab.getRight()-strip.getWidth()),0));
-   }
-   if(tabs.temporary.contains(id))a.add(top,button("固定",()->{tabs.temporary.remove(id);layout();}),50,34);
-   if(solo==null&&tabs.groups.size()>1)a.add(top,a.ui.action("fullscreen","单独查看",17,GREY,()->enter(id)),32,40);
-   a.add(top,a.ui.action("plus","打开会话",19,INK,()->choose(g,0)),36,44);
-   if(g==tabs.groups.get(tabs.groups.size()-1)||solo!=null){
-    for(int count=1;count<=3;count++){
-     int size=count;TextView b=a.button(count+"栏",count==tabs.groups.size()&&solo==null?a.ui.shade(a.BLUE):0,INK,()->resize(size));
-     b.setTextSize(12);a.add(top,b,36,39);
-    }
-   }
-   col.setOnDragListener((v,e)->{
-    if(!(e.getLocalState() instanceof String)||tabs==null||tabs.owner((String)e.getLocalState())==null)return false;
-    if(e.getAction()==DragEvent.ACTION_DROP){tabs.move((String)e.getLocalState(),g);solo=null;layout();}
-    return true;
-   });
-   View body=content(id);detach(body);a.fill(col,body);
+   View body=content(id);detach(body);
    Main owner=id.equals(base)?a:page(id);
+   owner.frame.setBaselineAligned(false);
    owner.deck.expanded=expanded;
-   owner.edge=g==tabs.groups.get(tabs.groups.size()-1);
+   bar.build(col,g,owner,prev==null);
+   a.fill(col,body);
    owner.composer.layoutDock();
    prev=col;left=g;
   }
   if(focus!=null&&focus.isShown())focus.requestFocus();
   syncPages();stage.post(this::resume);
+  if(a.sidebar!=null)a.sidebar.update();
  }
  void divider(LinearLayout l,LinearLayout r,ChatTabs.Group x,ChatTabs.Group y){
-  FrameLayout handle=new FrameLayout(a);handle.setContentDescription("左右拖动调整会话宽度");View line=new View(a);line.setBackgroundColor(a.ui.line);
-  handle.addView(line,new FrameLayout.LayoutParams(a.dp(1),-1,Gravity.CENTER));
-  View knob=new View(a);knob.setBackground(a.bg(GREY,3));
-  handle.addView(knob,new FrameLayout.LayoutParams(a.dp(4),a.dp(40),Gravity.CENTER));a.add(stage,handle,15,-1);
-  handle.setOnTouchListener(new View.OnTouchListener(){
-   float start;int width,total;
-   public boolean onTouch(View v,MotionEvent e){
-    if(e.getActionMasked()==0){start=e.getRawX();width=l.getWidth();total=width+r.getWidth();}
-    if(e.getActionMasked()==2&&total>0){
-     float sum=x.weight+y.weight;
-     int min=Math.min(total/2,a.dp(335));
-     x.weight=sum*Math.max(min,Math.min(total-min,width+e.getRawX()-start))/total;y.weight=sum-x.weight;
-     ((LinearLayout.LayoutParams)l.getLayoutParams()).weight=x.weight;((LinearLayout.LayoutParams)r.getLayoutParams()).weight=y.weight;stage.requestLayout();
-    }
-    return true;
-   }
-  });
+  if(tabs.adjustable())resize=new DeckMotion(this,l,r,x,y);
+  else{
+   View rule=new View(a);rule.setBackgroundColor(a.ui.line);
+   a.add(stage,rule,1,-1);
+  }
  }
 }

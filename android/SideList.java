@@ -87,10 +87,27 @@ final class SideList extends TabSwipe {
  final Set<String> projects=new HashSet<>();
  final ScrollView sc;
  String sig="",located="";
+ // A tap in another pane only moves the highlight. Rebuilding the whole list
+ // here would detach the row under a pending long press and remeasure it all.
+ final Map<String,Runnable> highlights=new HashMap<>();
+ String selected="";
+ void selection(){
+  String next=a.deck.selected();if(next.equals(selected))return;
+  Runnable old=highlights.get(selected),current=highlights.get(next);
+  selected=next;
+  if(old!=null)old.run();
+  if(current!=null)current.run();
+ }
  final Set<String> searchFolds=new HashSet<>();
  SideList(Main owner){
   super(owner);a=owner;setOrientation(VERTICAL);setBackgroundColor(a.ui.soft);a.pad(this,12,10);
-  LinearLayout bar=a.box(false);a.pad(bar,6,0);heading=a.ui.heading("会话",a.tablet.split()?19:22);a.one(heading);a.fill(bar,heading);
+  LinearLayout bar=a.box(false);a.pad(bar,6,0);
+  if(a.tablet.landscape()){
+   setPadding(getPaddingLeft(),0,getPaddingRight(),getPaddingBottom());
+   setClickable(true);
+   a.add(bar,a.ui.action("sidebar","收起侧栏",20,a.INK,a.deck::toggleSide),44,44);
+  }
+  heading=a.ui.heading("会话",a.tablet.split()?19:22);a.one(heading);a.fill(bar,heading);
   if(a.tablet.split()){
    a.ui.trail(heading,"down",a.GREY,16);heading.setMinimumHeight(a.dp(44));heading.setGravity(Gravity.CENTER_VERTICAL);
    heading.setTooltipText("会话视图");Ui.click(heading,v->a.ui.from(v,this::chooseFilter));
@@ -98,7 +115,7 @@ final class SideList extends TabSwipe {
   fold=a.button("",0,a.GREY,this::toggleAll);fold.setTextSize(13);a.pad(fold,9,0);
   fold.setVisibility(GONE);a.add(bar,fold,-2,44);a.space(bar,4);
   a.add(bar,newChat=a.ui.action("compose","新对话",22,a.INK,()->{close();Composer.projects(a);}),44,44);
-  a.add(this,bar,-1,50);a.gap(this,6);
+  a.add(this,bar,-1,a.tablet.landscape()?48:50);a.gap(this,6);
   boolean split=a.tablet.split();
   viewKey=split?"tablet.sideView":"phone.sideView";
   String saved=a.ws.get(viewKey);
@@ -219,10 +236,23 @@ final class SideList extends TabSwipe {
   });
  }
  void close(){if(a.ws.drawer!=null&&a.ws.drawer.isShowing())a.ws.drawer.dismiss();}
+ private final Runnable resumeRows=()->{if(isAttachedToWindow())update();};
  void update(){
+  // A poll can replace the touched view before Android fires its long click.
+  // Keep the original target through the hold, then apply the newest snapshot.
+  removeCallbacks(resumeRows);
+  if(a.deck.drag.pending!=null){
+   postDelayed(resumeRows,ViewConfiguration.getLongPressTimeout());return;
+  }
+  if(a.deck.drag.row!=null)return;
   newChat.setVisibility(ProjectAccess.canCreate(a)?VISIBLE:GONE);
-  String next=System.identityHashCode(a.list)+":"+a.thread+a.hasSnapshot+":"+DraftFiles.marked(a,a.thread);
-  if(next.equals(sig))return;sig=next;rows.removeAllViews();
+  String next=System.identityHashCode(a.list)+":"+a.thread+":"+a.hasSnapshot+":"+DraftFiles.marked(a,a.thread);
+  if(next.equals(sig)){selection();return;}
+  sig=next;selected=a.deck.selected();highlights.clear();rows.removeAllViews();
+  if(a.deck.active()&&a.deck.wide())for(int i=0;i<a.list.length();i++){
+   JSONObject row=a.list.optJSONObject(i);
+   if(row!=null)a.deck.bar.update(row.optString("id"),row);
+  }
   if(a.restricted&&a.hasSnapshot&&a.list.length()==0&&(a.projectRows==null||a.projectRows.length()==0)&&!archived()){
    projects.clear();updateFoldButton();
    a.add(rows,a.ui.center("暂无授权项目",15,a.INK),-1,52);
@@ -290,16 +320,24 @@ final class SideList extends TabSwipe {
  void threads(LinearLayout box,List<JSONObject> g){
    for(JSONObject o:g){
     LinearLayout line=a.box(false);a.pad(line,10,10);
-    boolean open=o.optString("id").equals(a.thread);line.setBackground(a.ui.touch(open?a.ui.shade(a.BLUE):0,13));line.setSelected(open);
+    String id=o.optString("id");boolean open=id.equals(selected);
+    line.setBackground(a.ui.touch(open?a.ui.shade(a.BLUE):0,13));line.setSelected(open);
     Library.markers(a,line,o,true);
     TextView title=a.txt(o.optString("title"),15,open?a.BLUE:Main.INK,open);a.one(title);
+    if(a.tablet.landscape())highlights.put(id,()->{
+     boolean active=id.equals(selected);
+     line.setSelected(active);line.setBackground(a.ui.touch(active?a.ui.shade(a.BLUE):0,13));
+     title.setTextColor(active?a.BLUE:Main.INK);
+     title.setTypeface(active?android.graphics.Typeface.create("sans-serif-medium",0):android.graphics.Typeface.DEFAULT);
+    });
     if(o.has("creator")){
      LinearLayout col=a.box(true);a.fill(line,col);col.addView(title);
      TextView source=a.txt(Creators.caption(o),12,a.GREY,false);a.one(source);col.addView(source);
     }else a.fill(line,title);
     if(a.priority(a.state(o))<3)line.addView(a.badge(a.state(o)));
     Ui.click(line,v->{
-     if(!open)a.ws.open(o);
+     if(a.deck.fromSide(o))return;
+     if(!line.isSelected())a.ws.open(o);
      else{
       close();
       if(TaskScope.unread(o)){a.ws.seen="";a.ws.read();}
@@ -307,7 +345,8 @@ final class SideList extends TabSwipe {
      }
     });
     a.tablet.row(line,o);
-    if(!o.optBoolean("viewOnly"))line.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
+    if(a.tablet.landscape())a.deck.drag.bind(line,o,o.optBoolean("viewOnly")?null:()->a.ui.from(line,()->a.ws.longPress(o)));
+    else if(!o.optBoolean("viewOnly"))line.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
     a.add(box,line,-1,46);
    }
  }

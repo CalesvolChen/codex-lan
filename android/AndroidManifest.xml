@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="lan.codex.mobile" android:versionCode="171" android:versionName="1.11.49">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="lan.codex.mobile" android:versionCode="172" android:versionName="1.11.50">
  <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
  <uses-feature android:name="android.hardware.microphone" android:required="false"/>
