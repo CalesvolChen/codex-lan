@@ -12,6 +12,15 @@ const assets=/\.(png|jpe?g|gif|webp|mp4|webm|mov|m4v|mp3|wav|m4a|pdf|csv|docx|xl
 const browsable=name=>allowed.test(name)||assets.test(name);
 export function projectFile(base,name){
  if(!safe(name)||!browsable(name)||base===path.parse(base).root)throw Error('name');
+ return checkedFile(base,name);
+}
+// Only explicitly referenced screenshots, never directory browsing or document review.
+export function stillImage(base,name){
+ if(base===path.parse(base).root||!/^\.fusionhub\/(?:[a-z0-9_-]+-)?stills(?:-[a-z0-9_-]+)?\/[^/]+\.(?:png|jpe?g|gif|webp)$/i.test(name)||
+    !safe(name.slice('.fusionhub/'.length)))throw Error('name');
+ return checkedFile(base,name);
+}
+function checkedFile(base,name){
  const file=path.resolve(base,name);
  if(!file.startsWith(base+path.sep)||fs.realpathSync.native(file).toLowerCase()!==file.toLowerCase())throw Error('outside');
  const st=fs.lstatSync(file);

@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import {projectFile} from './library.mjs';
+import {projectFile,stillImage} from './library.mjs';
 import path from 'node:path';
 import {homedir,tmpdir} from 'node:os';
 export function models(){
@@ -222,8 +222,9 @@ export function media(m,t,root,visualRoot=path.join(homedir(),'.codex','visualiz
      const video=/\.(mp4|m4v|mov|webm)$/i.test(p),image=/\.(png|jpe?g|gif|webp)$/i.test(p);
      // Embedded images have the same project boundary whether the
      // destination is relative, angle-bracketed or a Windows drive path.
-     if(video||image&&(embedded||!path.isAbsolute(p)||source.startsWith("<"))||t.projectFiles){
-      const item=projectFile(base,relative);
+     const still=image&&/^\.fusionhub\//i.test(relative);
+     if(video||image&&(still||embedded||!path.isAbsolute(p)||source.startsWith("<"))||t.projectFiles){
+      const item=still?stillImage(base,relative):projectFile(base,relative);
       if((video||image)&&!imageHeader(resolved,video))continue;
       links.push({...item,source,projectDoc:!image&&!video});continue;
      }
