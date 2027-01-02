@@ -318,6 +318,7 @@ final class SideList extends TabSwipe {
   });
  }
  void threads(LinearLayout box,List<JSONObject> g){
+   boolean recent=view.equals("recent");
    for(JSONObject o:g){
     LinearLayout line=a.box(false);a.pad(line,10,10);
     String id=o.optString("id");boolean open=id.equals(selected);
@@ -330,9 +331,17 @@ final class SideList extends TabSwipe {
      title.setTextColor(active?a.BLUE:Main.INK);
      title.setTypeface(active?android.graphics.Typeface.create("sans-serif-medium",0):android.graphics.Typeface.DEFAULT);
     });
-    if(o.has("creator")){
+    if(recent||o.has("creator")){
      LinearLayout col=a.box(true);a.fill(line,col);col.addView(title);
-     TextView source=a.txt(Creators.caption(o),12,a.GREY,false);a.one(source);col.addView(source);
+     if(recent){
+      String name=o.optString("project").trim();
+      if(name.isEmpty())name="none".equals(o.optString("projectKey","none"))?"常规会话":"未命名项目";
+      TextView project=a.txt(name,13,a.GREY,false);a.one(project);
+      project.setContentDescription("所属项目："+name);col.addView(project);
+     }
+     if(o.has("creator")){
+      TextView source=a.txt(Creators.caption(o),12,a.GREY,false);a.one(source);col.addView(source);
+     }
     }else a.fill(line,title);
     if(a.priority(a.state(o))<3)line.addView(a.badge(a.state(o)));
     Ui.click(line,v->{
@@ -347,7 +356,7 @@ final class SideList extends TabSwipe {
     a.tablet.row(line,o);
     if(a.tablet.landscape())a.deck.drag.bind(line,o,o.optBoolean("viewOnly")?null:()->a.ui.from(line,()->a.ws.longPress(o)));
     else if(!o.optBoolean("viewOnly"))line.setOnLongClickListener(v->{a.ui.from(v,()->a.ws.longPress(o));return true;});
-    a.add(box,line,-1,46);
+    a.add(box,line,-1,recent?-2:46);
    }
  }
 }
